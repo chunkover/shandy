@@ -14,7 +14,7 @@ class ShaderSourceTest {
         ShaderResourceId id = new ShaderResourceId("shandy", "post/fullscreen");
         ShaderSource source = (requestedId, stage) -> {
             if (requestedId.equals(id) && stage == ShaderStage.VERTEX) {
-                return Optional.of("#version 150\\nvoid main() {}");
+                return Optional.of("#version 150\nvoid main() {}");
             }
             return Optional.empty();
         };
