@@ -72,6 +72,8 @@ This is only safe lifetime access to the compiled pipeline; it is not yet a comp
 
 Each loader now has a package-private `MinecraftFullscreenTarget`. It owns one `GpuTexture` and its `GpuTextureView` with both render-attachment and texture-binding usage, using the same `RGBA8_UNORM` format as `FULLSCREEN_COLOR`.
 
+The public loader adapters expose `registerFullscreenTargetListener(...)`. During the documented post-level callback, the adapter creates the target on first use, resizes it transactionally when the main color view dimensions change, and supplies a common `FullscreenTargetSnapshot<GpuTextureView>` containing the borrowed scene input and distinct Shandy-owned output view.
+
 - Construction allocates the requested positive dimensions.
 - `resize` is a no-op when dimensions are unchanged.
 - A resize allocates the replacement texture and view before retiring the previous pair, so allocation failure leaves the previous target intact.
@@ -79,8 +81,9 @@ Each loader now has a package-private `MinecraftFullscreenTarget`. It owns one `
 - `close` is idempotent; accessors reject use after close.
 - The target owns both GPU objects. Callers borrow the view and must not close it.
 - All methods that allocate, resize, access, or destroy GPU objects are render-thread-only.
+- Both snapshot views are callback-scoped. Consumers must record and submit any work synchronously before returning; retaining either view or deferring GPU work is invalid.
 
-This is the owned intermediate allocation primitive only. It is not yet registered in the backend resource registry, automatically resized from the window, connected to a frame stage, or fed with the main scene color.
+The adapter closes the target during client shutdown. The target is now automatically resized to the observed main color view dimensions, but it is not registered in the backend resource registry, fed with a copy of the main scene color, or composed back to Minecraft's output.
 
 ## 6. Shutdown
 
