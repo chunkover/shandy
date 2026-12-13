@@ -1,15 +1,19 @@
 plugins {
-    java
+    `java-library`
+    id("net.neoforged.moddev")
 }
 
-architectury {
-    platformSetupLoomIde()
-    neoForge()
+neoForge {
+    version = rootProject.property("neoforge_version").toString()
+
+    mods {
+        register("shandy") {
+            sourceSet(sourceSets.main.get())
+        }
+    }
 }
 
 dependencies {
-    add("minecraft", "com.mojang:minecraft:${rootProject.property("minecraft_version")}")
-    implementation("net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation(project(":common"))
 }
 
