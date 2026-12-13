@@ -163,7 +163,9 @@ The 26.4 NeoForge integration exposes the live `FrameGraphBuilder` through `Fram
 
 Shandy should not duplicate the platform graph's scheduling and lifetime machinery where it can safely delegate to it. Shandy still needs its own loader-independent logical graph for validation, diagnostics, and cross-loader semantics, then translate the supported compiled plan into the live Minecraft graph.
 
-The Fabric API 0.169.2 Javadocs inspected here expose render-stage events but do not document a matching public event that hands out the same live `FrameGraphBuilder`. This is a meaningful adapter asymmetry. Fabric's documented `AFTER_RENDER_PASS` hook permits opening a separate pass after the main pass closes, while NeoForge exposes a pre-vanilla graph setup hook. Do not pretend both adapters have identical insertion mechanics.
+The exact Fabric API `0.169.3+26.4` source was inspected from its release tag. Its `LevelRenderEvents` contract matches the 0.169.2 Javadocs used above, including the `AFTER_RENDER_PASS` semantics. Fabric's event contexts expose `GameRenderer`, `LevelRenderer`, and `LevelRenderState`; the post-pass context is a `LevelTerrainRenderContext`. It does not expose the same `FrameGraphBuilder` insertion event as NeoForge's `FrameGraphSetupEvent`.
+
+This is a meaningful adapter asymmetry. Fabric's documented `AFTER_RENDER_PASS` hook permits opening a separate pass after the main pass closes, while NeoForge exposes a pre-vanilla graph setup hook. Do not pretend both adapters have identical insertion mechanics. The common Shandy graph should remain loader-independent, but adapter compilation/execution may differ.
 
 ## 6. Render graph relationship
 
@@ -202,6 +204,8 @@ If the chosen callback cannot legally create a pass or access a valid input targ
 
 - Fabric: [Fabric for Minecraft 26.4](https://fabricmc.net/2026/12/08/264.html)
 - Fabric API 0.169.2+26.4 Javadocs: [LevelRenderEvents](https://maven.fabricmc.net/docs/fabric-api-0.169.2%2B26.4/net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderEvents.html)
+- Exact Fabric API 0.169.3+26.4 source: [LevelRenderEvents.java](https://raw.githubusercontent.com/FabricMC/fabric-api/0.169.3%2B26.4/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderEvents.java)
+- Exact Fabric API 0.169.3+26.4 source: [AbstractLevelRenderContext.java](https://raw.githubusercontent.com/FabricMC/fabric-api/0.169.3%2B26.4/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/level/AbstractLevelRenderContext.java)
 - Fabric API releases: [Fabric API releases](https://github.com/FabricMC/fabric-api/releases)
 - NeoForged: [Minecraft 26.3 -> 26.4 Mod Migration Primer](https://github.com/neoforged/.github/blob/main/primers/26.4/index.md)
 - Fabric rendering concepts: [Basic Rendering Concepts](https://docs.fabricmc.net/develop/rendering/basic-concepts)
