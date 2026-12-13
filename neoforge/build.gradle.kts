@@ -13,6 +13,14 @@ neoForge {
     }
 }
 
+    // Explicit client run configuration for reproducible local/CI smoke testing.
+    runs {
+        client {
+            client()
+        }
+    }
+
+
 dependencies {
     implementation(project(":common"))
 }
