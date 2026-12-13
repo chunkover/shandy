@@ -94,7 +94,7 @@ Retain prior-frame data for temporal effects. They need defined reset behavior w
 
 Intentionally made available to external consumers. They cannot be returned to an allocator until the external ownership/lease contract ends.
 
-Implemented common model: `ResourceHandle` is an opaque identifier plus `ResourceOwner`, `ResourceLifetime`, and `ResourceEpochToken`. It deliberately exposes no GPU object. `ResourceOwner` distinguishes Minecraft, Shandy, and external destruction responsibility; `ResourceLifetime` distinguishes imported, transient, persistent, history, and exported use. The model does not yet allocate resources, enforce leases, or transfer ownership.
+Implemented common model: `ResourceHandle` is an opaque identifier plus `ResourceOwner`, `ResourceLifetime`, and `ResourceEpochToken`. It deliberately exposes no GPU object. `ResourceOwner` distinguishes Minecraft, Shandy, and external destruction responsibility; `ResourceLifetime` distinguishes imported, transient, persistent, history, and exported use. `ResourceRegistry<T>` now stores backend-specific values behind these handles. `acquire()` returns a scoped `ResourceLease<T>`; acquisition and lease-count changes are synchronized with invalidation. `unregister()` rejects new acquisitions immediately, while existing leases keep the allocation alive. Invalidation/close retires all current handles and defers Shandy-owned destruction until outstanding leases close. Borrowed Minecraft/external values are never destroyed by the registry. Destroyers execute outside the registry monitor; GPU adapters remain responsible for dispatching them onto the render thread. The registry does not yet perform GPU allocation, descriptor compatibility checks, or ownership transfer.
 
 Raw GPU objects should not escape the backend unless the low-level API explicitly documents the risks and lifetime.
 
@@ -198,9 +198,10 @@ Implemented in `common/.../runtime/`:
 - `RenderBackend` loader-neutral SPI;
 - `AbstractRenderBackend`, which enforces render-thread-only initialization/shutdown, rejects duplicate initialization, cleans up partial initialization on explicit close, and permits retry after cleanup failure;
 - `ResourceEpoch` and `ResourceEpochToken` for stale-handle generation checks;
-- opaque `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` value types.
+- opaque `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` value types;
+- generic `ResourceRegistry<T>` and `ResourceLease<T>` with individual unregister, epoch invalidation, deferred owned-resource destruction, and borrowed-resource non-destruction.
 
-Not implemented: concrete Fabric/NeoForge backend instances, automatic lifecycle registration, GPU resource allocation/destruction, resource leases, render hooks, or pass execution. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
+Not implemented: concrete Fabric/NeoForge backend instances, automatic lifecycle registration, GPU resource allocation/destruction, descriptor-aware pooling, render hooks, or pass execution. The common lease registry is implemented, but its destroyer callbacks are not automatically marshalled to the render thread. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
 
 ## 13. Required tests
 
