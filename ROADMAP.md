@@ -1,37 +1,118 @@
 # Roadmap
 
-## Phase 0 — Project foundation
+This roadmap separates implemented foundations from proposed architecture. A checked build task does not imply that runtime rendering works.
+
+## Phase 0 — Project foundation (complete)
+
 - [x] Establish repository and project identity.
 - [x] Define loader-independent effect descriptors.
 - [x] Define immutable ordered pipeline model and builder.
 - [x] Add validation tests for the public API.
-- [x] Configure Architectury Loom multi-loader build.
-- [x] Add Fabric and NeoForge modules.
-- [x] Pin Minecraft 26.4, Java 25, and initial loader versions.
-- [ ] Add Gradle wrapper and CI.
+- [x] Configure Fabric and NeoForge modules.
+- [x] Pin initial Minecraft 26.4 and Java 25 targets.
+- [x] Add GitHub Actions build workflow.
+- [x] Verify a successful build of all loader variants (2026-12-13, commit `284a716`).
 
-## Phase 1 — First executable rendering path
-- [ ] Implement backend lifecycle and render-thread contract.
-- [ ] Register a client render stage on Fabric.
-- [ ] Register the equivalent client render stage on NeoForge.
-- [ ] Execute one built-in full-screen effect in-game.
-- [ ] Verify resize and resource-reload behavior.
+Still pending in this phase:
+- [ ] Add Gradle wrapper and verify wrapper-based local/CI builds.
+- [ ] Choose and add a project license.
 
-## Phase 2 — Developer experience
-- [ ] Add a consumer example mod.
-- [ ] Add high-level Java API for attaching effects to supported render stages.
-- [ ] Add custom shader registration and uniform binding.
-- [ ] Publish API documentation and compatibility matrix.
+## Phase 1 — Runtime foundation
 
-## Phase 3 — Pipeline engine
-- [ ] Add explicit render-pass inputs and outputs.
-- [ ] Add dependency validation and cycle detection.
-- [ ] Add transient render-target lifetime analysis.
-- [ ] Add safe pass fusion where semantics are preserved.
-- [ ] Add per-pass profiling.
+Goal: execute one minimal, real rendering pass safely on both loaders.
 
-## Phase 4 — Compatibility and ecosystem
-- [ ] Test Fabric and NeoForge independently.
-- [ ] Test coexistence with Sodium and Iris.
-- [ ] Document supported combinations and known limitations.
-- [ ] Stabilize public API before the first non-snapshot release.
+- [ ] Research and document exact Minecraft 26.4 render-stage APIs for Fabric and NeoForge.
+- [ ] Define backend lifecycle states and initialization/teardown contract.
+- [ ] Define render-thread executor and thread-affinity assertions.
+- [ ] Define backend capability reporting.
+- [ ] Import a real Minecraft-owned render input with explicit ownership.
+- [ ] Register a valid client render stage on Fabric.
+- [ ] Register the equivalent supported stage on NeoForge.
+- [ ] Execute one minimal pass in-game.
+- [ ] Implement resource creation/destruction on the render thread.
+- [ ] Test window resize and resource reload invalidation.
+- [ ] Test partial initialization failure and cleanup.
+
+Acceptance criteria:
+- A reproducible client run demonstrates actual output.
+- No common API type exposes loader-specific classes.
+- Resource lifecycle tests cover creation, invalidation, recreation, and disposal.
+- Unsupported capabilities fail with actionable diagnostics.
+
+## Phase 2 — First consumer experience
+
+Goal: prove that Shandy is usable by another mod, not just internally.
+
+- [ ] Add an example consumer mod.
+- [ ] Implement one useful built-in effect end-to-end.
+- [ ] Add high-level Java API for supported render stages.
+- [ ] Document effect parameters, color-space behavior, and supported domains.
+- [ ] Add a custom pass or shader extension example.
+- [ ] Publish API documentation and an initial compatibility matrix.
+
+Acceptance criteria:
+- Example compiles using only public Shandy API.
+- Example runs on both supported loaders.
+- Reload and resize behavior are demonstrated.
+- API docs distinguish supported behavior from future plans.
+
+## Phase 3 — Typed render graph
+
+Goal: evolve the ordered descriptor API into a validated dataflow model.
+
+- [ ] Define typed resource descriptors and ownership classes.
+- [ ] Define pass input/output declarations and resource versions.
+- [ ] Validate type, format, dimensions, sample count, and usage compatibility.
+- [ ] Detect dependency cycles and invalid read/write ordering.
+- [ ] Produce deterministic execution plans.
+- [ ] Map graph regions to valid Minecraft render stages.
+- [ ] Add graph diagnostics and plan dumps.
+- [ ] Add pure unit tests for validation and scheduling.
+
+Acceptance criteria:
+- Invalid graphs fail before GPU allocation.
+- Equivalent graph inputs produce stable plans.
+- Diagnostics identify the exact pass/resource and reason for failure.
+
+## Phase 4 — Resource lifetime and safe optimization
+
+- [ ] Model imported, transient, persistent, history, and exported resources.
+- [ ] Implement resource invalidation matrix for reload, resize, world/session changes, and backend recreation.
+- [ ] Add transient resource lifetime analysis.
+- [ ] Reuse compatible transient allocations only when live intervals do not overlap.
+- [ ] Eliminate dead passes and redundant copies when preconditions are proven.
+- [ ] Add pass fusion only with explicit semantic constraints.
+- [ ] Keep approximate quality changes separate and opt-in.
+- [ ] Add per-pass profiling and allocation diagnostics.
+
+Acceptance criteria:
+- Tests prove allocator does not alias overlapping live resources.
+- Optimizer tests verify declared semantic equivalence or explicitly mark approximation.
+- Before/after graph plans are inspectable.
+- Performance claims include reproducible benchmarks.
+
+## Phase 5 — Unified render domains
+
+- [ ] Specify Screen and HUD domain semantics and ordering.
+- [ ] Specify World-stage inputs and availability.
+- [ ] Design and test entity-local isolation/compositing strategy.
+- [ ] Define Block domain semantics (material path vs overlay/composite).
+- [ ] Define Texture import/transform/export ownership.
+- [ ] Define Custom domain extension contract.
+- [ ] Document domain-specific limitations and adapter differences.
+
+## Phase 6 — Compatibility and ecosystem
+
+- [ ] Test coexistence with Sodium and Iris where supported.
+- [ ] Maintain a versioned compatibility matrix.
+- [ ] Add diagnostics for unsupported renderer configurations.
+- [ ] Stabilize public API and semantic versioning policy.
+- [ ] Publish stable documentation and consumer examples.
+
+## Non-goals for early milestones
+
+- Transparent support for arbitrary GPU APIs.
+- Replacing Minecraft's renderer.
+- A full visual node editor.
+- A huge built-in effect catalogue before the execution model is reliable.
+- Claiming compatibility without actual test results.
