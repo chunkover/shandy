@@ -42,16 +42,17 @@ Implemented foundations currently include:
 
 Important limits:
 
-- The high-level effect descriptors and render-pipeline builder currently describe intent; they do not yet execute those descriptors.
-- The fullscreen shader path is a lower-level integration path and currently requires explicit program registration, pipeline lease acquisition, sampler ownership, and synchronous callback execution.
-- The bundled copy/grayscale shader files are not yet automatically registered by a finished high-level effect manager. The common catalog currently resolves only the grayscale descriptor to its bundled shader resource; it does not execute it.
+- The common `Shandy.postProcessing()` facade is now connected to both loader adapters. It can install the bundled grayscale fullscreen effect without exposing shader or GPU APIs to callers.
+- The current high-level facade supports exactly one effect per session. Multi-effect chains are rejected until ping-pong render targets are implemented.
+- Only `Effects.grayscale()` currently has a bundled shader binding. `blur`, `bloom`, and `vignette` remain descriptors without executable bundled programs.
+- Call `enable()` and close the returned session on Minecraft's render thread. The current implementation owns a frame listener and per-frame GPU resources for the session.
 - Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
 - Render-stage coverage is incomplete. Fabric's current hook and NeoForge's current hook are not semantically identical final-frame stages.
 - A typed render-graph compiler/scheduler, high-level effect manager, broad render-domain support, and alternate-renderer compatibility testing remain future work.
 
 A successful Gradle build proves source and dependency compatibility for the build tasks; it does not prove that a rendering effect appears correctly in-game. See [ROADMAP.md](ROADMAP.md) and the design documents for milestone status and acceptance criteria.
 
-## Modules
+## Quick start (current limited implementation)\n\nAfter Shandy has initialized on Fabric or NeoForge, a client-side mod can install the bundled grayscale effect:\n\n```java\nvar grayscale = Shandy.postProcessing()\n        .add(Effects.grayscale())\n        .enable();\n\n// When the effect is no longer needed, close the session on the render thread.\ngrayscale.close();\n```\n\n`enable()` currently supports one world-to-screen effect and must be called on the render thread. The only bundled effect currently executable through this facade is grayscale. Calling it with multiple effects or with descriptors such as blur, bloom, or vignette fails explicitly instead of silently doing nothing.\n\n## Modules
 
 - `common`: loader-independent API, effect descriptors, pipeline models, validation, and runtime lifecycle contracts.
 - `fabric`: Fabric entrypoint, resource reload integration, GPU pipeline compiler, and Fabric rendering adapter.
