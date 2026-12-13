@@ -1,6 +1,6 @@
 # Rendering Backend and Resource Lifecycle Contract
 
-> Status: common lifecycle contracts and a tested lifecycle-managed backend base are implemented; loader backend instances and GPU execution are not implemented yet.
+  > Status: common lifecycle contracts, frame-scoped borrowed main-color target callbacks on both loaders, and a tested lifecycle-managed backend base are implemented; GPU pass execution and owned GPU allocation are not implemented yet.
 > Last reviewed: 2026-12-13
 
 ## 1. Scope
@@ -142,7 +142,7 @@ A safe sequence is conceptually:
 5. recreate persistent resources lazily or eagerly according to policy;
 6. resume only after required dependencies are ready.
 
-The actual sequence must be mapped to verified Minecraft 26.4 lifecycle callbacks.
+The actual sequence must be mapped to verified Minecraft 26.4 lifecycle callbacks. The current target callbacks are read-only observations and do not yet own or recreate GPU allocations.
 
 ## 9. Error handling
 
@@ -195,6 +195,8 @@ Implemented in `common/.../runtime/`:
 - `RenderThreadExecutor` interface and thread assertion;
 - `DelegatingRenderThreadExecutor` with task/failure propagation;
 - Fabric and NeoForge client event-loop adapters using `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`;
+- `RenderTargetSnapshot<T>` as frame-scoped metadata for a borrowed GPU texture view;
+- Fabric `AFTER_RENDER_PASS` and NeoForge `RenderLevelStageEvent.AfterLevel` adapters that synchronously expose the main world color texture view to registered listeners;
 - `RenderBackend` loader-neutral SPI;
 - `AbstractRenderBackend`, which enforces render-thread-only initialization/shutdown and resource registration/invalidation, rejects duplicate initialization, cleans up partial initialization on explicit close, invalidates backend resources even when platform shutdown fails, and permits retry after cleanup failure;
 - backend-integrated resource operations (`registerResource`, `acquireResource`, `unregisterResource`, `invalidateResources`) backed by a registry that dispatches destroyers through the render-thread executor;
@@ -202,7 +204,7 @@ Implemented in `common/.../runtime/`:
 - opaque `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` value types;
 - generic `ResourceRegistry<T>` and `ResourceLease<T>` with individual unregister, epoch invalidation, deferred owned-resource destruction, and borrowed-resource non-destruction.
 
-Not implemented: concrete Fabric/NeoForge backend instances, automatic lifecycle registration, actual GPU resource allocation/destruction, descriptor-aware pooling, render hooks, or pass execution. The common registry and backend integration are implemented and route destruction to the render-thread executor, but they do not create or destroy actual GPU objects yet. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
+Not implemented: concrete GPU-capable Fabric/NeoForge backend instances, automatic backend lifecycle registration, actual GPU resource allocation/destruction, descriptor-aware pooling, or pass execution. The loader modules now register render-stage hooks and expose a borrowed main-color view synchronously, but this is not a render-pass execution path. The view must not escape the callback and is not registered as a durable `ResourceRegistry` entry. The common registry and backend integration are implemented and route destruction to the render-thread executor, but they do not create or destroy actual GPU objects yet. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
 
 ## 13. Required tests
 
