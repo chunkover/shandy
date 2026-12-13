@@ -1,22 +1,29 @@
 package dev.chunkover.shandy.api;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Resource bindings for built-in effects that have a bundled shader program.
+ * Resource and parameter bindings for built-in effect descriptors.
  *
- * <p>This catalog only resolves descriptor IDs to shader resource IDs. It does
- * not register programs with a loader runtime, acquire a pipeline, or execute
- * a render pass. An empty result means that no bundled program is currently
- * provided for the descriptor.</p>
+ * <p>A parameter schema describes CPU-side validation and packing only. An
+ * effect remains unavailable until it also has an executable shader binding.</p>
  */
 public final class BuiltinEffectCatalog {
     private static final Map<String, ShaderResourceId> PROGRAMS = Map.of(
             "shandy:grayscale", new ShaderResourceId("shandy", "examples/post/grayscale"),
             "shandy:invert", new ShaderResourceId("shandy", "examples/post/invert"),
             "shandy:sepia", new ShaderResourceId("shandy", "examples/post/sepia")
+    );
+
+    private static final Map<String, EffectParameterSchema> PARAMETER_SCHEMAS = Map.of(
+            "shandy:grayscale", EffectParameterSchema.empty(),
+            "shandy:invert", EffectParameterSchema.empty(),
+            "shandy:sepia", EffectParameterSchema.empty(),
+            "shandy:vignette", new EffectParameterSchema(List.of(
+                    new EffectParameterSchema.Field("strength", 0.0, 1.0)))
     );
 
     private static final ShaderResourceId FULLSCREEN_COMPOSITE =
@@ -30,24 +37,27 @@ public final class BuiltinEffectCatalog {
         return FULLSCREEN_COMPOSITE;
     }
 
+    /** Returns the CPU-side parameter schema for a known built-in effect. */
+    public static Optional<EffectParameterSchema> parameterSchema(RenderEffect effect) {
+        Objects.requireNonNull(effect, "effect");
+        return Optional.ofNullable(PARAMETER_SCHEMAS.get(effect.id()));
+    }
+
     /**
-     * Resolves a built-in effect to its bundled shader program when available.
-     *
-     * @param effect immutable effect descriptor
-     * @return the bundled shader program ID, or empty when no binding exists
+     * Validates parameters and resolves a built-in effect's bundled shader.
+     * A schema alone does not make an effect executable.
      */
     public static Optional<ShaderResourceId> shaderProgram(RenderEffect effect) {
         Objects.requireNonNull(effect, "effect");
-        ShaderResourceId program = PROGRAMS.get(effect.id());
-        if (program == null) {
+        EffectParameterSchema schema = PARAMETER_SCHEMAS.get(effect.id());
+        if (schema == null) {
             return Optional.empty();
         }
-
-        // A binding is valid only for the parameter shape it was authored for.
-        if ((effect.id().equals("shandy:grayscale") || effect.id().equals("shandy:invert")
-                || effect.id().equals("shandy:sepia")) && !effect.parameters().isEmpty()) {
+        try {
+            schema.pack(effect);
+        } catch (IllegalArgumentException invalidParameters) {
             return Optional.empty();
         }
-        return Optional.of(program);
+        return Optional.ofNullable(PROGRAMS.get(effect.id()));
     }
 }
