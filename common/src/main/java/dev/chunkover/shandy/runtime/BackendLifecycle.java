@@ -24,7 +24,7 @@ public final class BackendLifecycle {
             BackendState.RECREATING, EnumSet.of(
                     BackendState.READY, BackendState.FAILED, BackendState.SHUTTING_DOWN),
             BackendState.FAILED, EnumSet.of(BackendState.SHUTTING_DOWN),
-            BackendState.SHUTTING_DOWN, EnumSet.of(BackendState.UNINITIALIZED)
+            BackendState.SHUTTING_DOWN, EnumSet.of(BackendState.UNINITIALIZED, BackendState.FAILED)
     );
 
     private BackendState state = BackendState.UNINITIALIZED;
