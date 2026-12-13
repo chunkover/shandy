@@ -19,8 +19,15 @@ import java.util.Optional;
 public final class EffectRegistry {
     private final Map<String, Entry> definitions = new LinkedHashMap<>();
 
-    /** Creates an empty registry. Shandy's global registry includes built-ins. */
+    /** Creates an empty registry for isolated tooling and tests. */
     public EffectRegistry() {
+    }
+
+    /** Creates a registry preloaded with Shandy's built-in executable effects. */
+    public static EffectRegistry createDefault() {
+        EffectRegistry registry = new EffectRegistry();
+        BuiltinEffectCatalog.definitions().forEach(registry::registerBuiltin);
+        return registry;
     }
 
     /** Registers a community effect. IDs in the reserved {@code shandy} namespace are rejected. */
