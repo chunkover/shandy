@@ -1,6 +1,6 @@
 # Loader Shader Runtime Integration
 
-> Status: per-program runtime construction, reload wiring, and teardown are implemented for Fabric and NeoForge. End-to-end drawing and in-game verification remain pending.
+> Status: per-program runtime construction, reload wiring, and teardown are implemented for Fabric and NeoForge. The explicit fullscreen pipeline layout contract is now available; scheduling, target ownership, final composition, and in-game verification remain pending.
 
 ## 1. Ownership boundary
 
@@ -24,7 +24,7 @@ A loader integration registers a program with a stable `ShaderResourceId` and a 
 ```java
 FabricShaderRuntimeService.registerProgram(
     new ShaderResourceId("examplemod", "post/outline"),
-    RenderPassProfile.COLOR_ONLY
+    RenderPassProfile.FULLSCREEN_COLOR
 );
 ```
 
@@ -37,7 +37,12 @@ Registration must occur on Minecraft's render thread. The resource pair is loade
 
 Includes are loaded from `assets/<namespace>/shaders/shandy/include/<path>.glsl`.
 
-The profile selects the first subpass of the corresponding Minecraft 26.4 standard `RenderPassLayouts` layout. The caller is responsible for choosing a profile compatible with the actual intended attachments. This is not a runtime validation of an arbitrary live target. Registration immediately attempts compilation against the currently published source snapshot; later resource reloads trigger another reload automatically. If registration happens before the first resource snapshot is published, the initial attempt reports missing stages and the next resource reload retries.
+The profile selects the first subpass of its corresponding layout:
+
+- `COLOR_ONLY`, `COLOR_DEPTH`, and `DEPTH_ONLY` select Minecraft's standard `RenderPassLayouts`. Consumers must use these only with a compatible active attachment set; Shandy does not infer or validate arbitrary live target formats.
+- `FULLSCREEN_COLOR` selects the exact Shandy-owned `RenderPassLayout.simple(..., RGBA8_UNORM, 1)` layout used by the fullscreen-triangle executor. This is the correct compile profile for that executor and its single RGBA8 color output. It is an off-screen pass contract, not a declaration that the Minecraft main target is RGBA8.
+
+Registration immediately attempts compilation against the currently published source snapshot; later resource reloads trigger another reload automatically. If registration happens before the first resource snapshot is published, the initial attempt reports missing stages and the next resource reload retries.
 
 Pipeline identifiers are derived as `<namespace>:shandy/<path>`. Program IDs must therefore be unique within the loader service.
 
@@ -61,7 +66,7 @@ A preprocessing or compilation failure does not replace the last successfully pu
 
 The manager exposes `tryAcquire(id)`, and each loader service exposes `tryAcquirePipeline(id)`. The service method is render-thread-confined and returns an optional `PipelineCache.Lease<CompiledRenderPipeline>`. Empty means the program has not compiled successfully yet. The consumer must keep the lease alive until every command using the pipeline has been recorded and submitted, then close it. Unknown program IDs are rejected.
 
-This is only safe lifetime access to the compiled pipeline; it is not yet a complete public drawing API. In particular, the current fullscreen executor uses a dedicated RGBA8 layout that is not automatically equivalent to each standard profile's selected subpass. Do not pass a leased pipeline to that executor until a compatible compile profile/layout contract is established.
+This is only safe lifetime access to the compiled pipeline; it is not yet a complete public drawing API. A consumer using `FULLSCREEN_COLOR` may pass its lease to the matching loader fullscreen executor internally, but the executor is currently package-private and no public consumer-facing draw method is exposed. The input/output views and sampler remain caller-owned, and input/output must be distinct.
 
 ## 5. Shutdown
 
@@ -71,12 +76,14 @@ The loader's separate probe backend is shut down by its existing lifecycle hook.
 
 ## 6. Current limits
 
-This integration currently constructs and reloads compiled pipelines. It does **not** yet:
+This integration currently constructs and reloads compiled pipelines and has an explicit compatible layout for Shandy's fullscreen pass. It does **not** yet:
 
-- expose a public lease/acquisition API for consumers to draw a compiled pipeline;
-- allocate an intermediate render target or perform final composition;
+- expose a public drawing API for consumers;
+- allocate and resize an owned intermediate render target;
+- capture or import the main scene color as a sampleable input;
+- perform final composition back into a Minecraft-owned target;
 - schedule an effect into a supported visible render stage;
-- prove that the selected profile matches a live attachment set;
+- prove coexistence with alternate renderers;
 - demonstrate a visible effect in an actual client.
 
-The fullscreen-triangle executor exists as a lower-level primitive, but the full effect path is not connected. Do not interpret successful compilation as proof of visible rendering.
+Do not interpret successful compilation or the off-screen probe as proof of visible rendering.
