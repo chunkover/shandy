@@ -123,6 +123,21 @@ each scalar occupies a 16-byte std140-compatible slot and is read from the
 corresponding `vec4.x` component. This is intentionally simple but not yet a
 general-purpose typed uniform system.
 
+For a parameterized fullscreen shader, the current RenderPearl binding
+convention is:
+
+```glsl
+layout(set = 0, binding = 0) uniform sampler2D InSampler;
+layout(set = 0, binding = 1, std140) uniform EffectParameters {
+    vec4 effectParameter0;
+    vec4 effectParameter1;
+};
+```
+
+Schema fields are packed in declaration order: the first scalar is
+`effectParameter0.x`, the second is `effectParameter1.x`, and so on.
+Only the `.x` component of each 16-byte slot is currently populated.
+
 Before declaring the ABI stable, Shandy must document:
 - scalar ordering and byte offsets;
 - alignment and total block size;
