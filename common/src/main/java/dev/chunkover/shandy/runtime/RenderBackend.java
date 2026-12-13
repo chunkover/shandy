@@ -14,6 +14,28 @@ public interface RenderBackend extends AutoCloseable {
 
     RenderThreadExecutor renderThreadExecutor();
 
+    /** Registers a resource in this backend's epoch-scoped registry. */
+    ResourceHandle registerResource(
+            String id,
+            ResourceOwner owner,
+            ResourceLifetime lifetime,
+            Object value,
+            Runnable destroyer
+    );
+
+    /** Acquires a lease for a resource registered by this backend. */
+    ResourceLease<Object> acquireResource(ResourceHandle handle);
+
+    /** Retires one resource without invalidating unrelated handles. */
+    boolean unregisterResource(ResourceHandle handle);
+
+    /** Invalidates all current resource handles; must run on the render thread. */
+    void invalidateResources();
+
+    /** Number of resources currently registered with this backend. */
+    int registeredResourceCount();
+
+
     /**
      * Stops accepting work and releases resources owned by this backend.
      * Implementations must make repeated calls safe.
