@@ -22,6 +22,10 @@ The current common module contains:
 
 These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The common API now also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. These types establish resource identity and source lookup only: no resource-pack integration, GLSL compilation, reflection, uniform binding, or GPU pipeline execution is implemented yet. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
 
+### Shader source snapshots and reload publication
+
+`ShaderSourceMap` is an immutable in-memory collection of stage sources and GLSL includes. `ShaderSourceRepository` atomically publishes a fully prepared map as a monotonically increasing generation. A compilation must capture one `ShaderSourceRepository.Snapshot` and resolve all of its stages/includes through that snapshot; it must not repeatedly query the repository during one compile. Publishing a later generation does not mutate snapshots already held by in-flight compilation work. Resource I/O, loader reload listener registration, native include objects, GLSL compilation, and GPU pipeline creation remain adapter/runtime responsibilities.
+
 ## 3. Loader-specific frame input callbacks
 
 The Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view.
