@@ -87,12 +87,12 @@ Goal: prove that Shandy is usable by another mod, not just internally.
 - [x] Add high-level Java API for the currently supported world-to-screen post-processing stage.
 - [x] Document current effect availability, the supported world-to-screen domain, and the vignette parameter ABI.
 - [x] Add the initial loader-neutral community effect-provider SPI (`EffectRegistry`, `EffectDefinition`, `ShandyEffectProvider`) and connect custom effect resolution to both loader execution paths; client verification pending. See `docs/COMMUNITY_EFFECT_EXTENSIONS.md`.
-- [x] Add a minimal third-party namespaced GLSL effect example with a provider and parameterized high-level API usage; standalone loader build and client verification remain pending. See `examples/community-effect/`.
+- [x] Add Fabric and NeoForge consumer-mod examples with a namespaced parameterized GLSL effect, provider registration, and JAR-layout verification. Actual client execution remains pending. See `examples/community-effect/` and `examples/community-effect-neoforge/`.
 - [ ] Publish API documentation and an initial compatibility matrix.
 
 Acceptance criteria:
-- Example compiles using only public Shandy API.
-- Example runs on both supported loaders.
+- [x] Both example consumer mods compile against the public Shandy API and pass JAR-layout verification.
+- [ ] Verify both example consumer mods in actual Minecraft clients on their respective loaders.
 - Reload and resize behavior are demonstrated.
 - API docs distinguish supported behavior from future plans.
 
