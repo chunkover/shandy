@@ -122,6 +122,13 @@ final class MinecraftFullscreenPass {
         }
 
         CommandEncoder encoder = device.createCommandEncoder();
+        GpuBufferSlice parameterSlice = null;
+        if (parameters != null && !parameters.isEmpty()) {
+            parameterSlice = encoder.transientMemory().uploadGpu(
+                    parameters.data(),
+                    Math.max(1, device.getDeviceInfo().limits().minUniformOffsetAlignment()),
+                    GpuBuffer.USAGE_UNIFORM);
+        }
         try (RenderPass pass = encoder.createRenderPass(
                 () -> "Shandy fullscreen effect",
                 layout,
@@ -130,11 +137,7 @@ final class MinecraftFullscreenPass {
         )) {
             pass.setPipeline(pipeline);
             pass.setUniform("InSampler", input, sampler);
-            if (parameters != null && !parameters.isEmpty()) {
-                GpuBufferSlice parameterSlice = encoder.transientMemory().uploadGpu(
-                        parameters.data(),
-                        Math.max(1, device.getDeviceInfo().limits().minUniformOffsetAlignment()),
-                        GpuBuffer.USAGE_UNIFORM);
+            if (parameterSlice != null) {
                 pass.setUniform("EffectParameters", parameterSlice);
             }
             pass.setViewport(0, 0, width, height);
