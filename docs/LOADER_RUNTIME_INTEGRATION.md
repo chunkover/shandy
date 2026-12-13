@@ -1,6 +1,6 @@
 # Loader Shader Runtime Integration
 
-> Status: per-program runtime construction, reload wiring, teardown, and loader-owned resizable RGBA8 fullscreen targets are implemented for Fabric and NeoForge. Public draw scheduling, main-scene input capture, final composition, and in-game verification remain pending.
+> Status: per-program runtime construction, reload wiring, callback-scoped scene input, resizable RGBA8 fullscreen output, and synchronous off-screen fullscreen pass submission are implemented for Fabric and NeoForge. Final composition back to Minecraft's main target and in-game verification remain pending.
 
 ## 1. Ownership boundary
 
@@ -66,13 +66,15 @@ A preprocessing or compilation failure does not replace the last successfully pu
 
 The manager exposes `tryAcquire(id)`, and each loader service exposes `tryAcquirePipeline(id)`. The service method is render-thread-confined and returns an optional `PipelineCache.Lease<CompiledRenderPipeline>`. Empty means the program has not compiled successfully yet. The consumer must keep the lease alive until every command using the pipeline has been recorded and submitted, then close it. Unknown program IDs are rejected.
 
-This is only safe lifetime access to the compiled pipeline; it is not yet a complete public drawing API. A consumer using `FULLSCREEN_COLOR` may pass its lease to the matching loader fullscreen executor internally, but the executor is currently package-private and no public consumer-facing draw method is exposed. The input/output views and sampler remain caller-owned, and input/output must be distinct.
+A consumer can acquire a pipeline lease from `tryAcquirePipeline(id)` inside the fullscreen listener and pass it to `renderFullscreenEffect(snapshot, lease, sampler)`. The pass submits before the callback returns, so the lease can be closed immediately afterward. The adapter owns the intermediate target; the caller owns the sampler. The callback snapshot cannot be used outside its active callback.
 
 ## 5. Owned fullscreen intermediate target
 
 Each loader now has a package-private `MinecraftFullscreenTarget`. It owns one `GpuTexture` and its `GpuTextureView` with both render-attachment and texture-binding usage, using the same `RGBA8_UNORM` format as `FULLSCREEN_COLOR`.
 
-The public loader adapters expose `registerFullscreenTargetListener(...)`. During the documented post-level callback, the adapter creates the target on first use, resizes it transactionally when the main color view dimensions change, and supplies a common `FullscreenTargetSnapshot<GpuTextureView>` containing the borrowed scene input and distinct Shandy-owned output view.
+The public loader adapters expose `registerFullscreenTargetListener(...)`. During the documented post-level callback, the adapter creates the target on first use, resizes it transactionally when the main color view dimensions change, and supplies a common `FullscreenTargetSnapshot<GpuTextureView>` containing the borrowed scene input and distinct Shandy-owned output view. Before exposing the callback, it checks that the scene view and texture are open, that the texture has `USAGE_TEXTURE_BINDING`, and that its dimensions match the active RenderTarget. The listener is skipped if these conditions are not met.
+
+The same adapter exposes `createFullscreenSampler()` and `renderFullscreenEffect(snapshot, pipelineLease, sampler)`. The latter verifies that the exact snapshot is currently being delivered to a listener, that the scene and output are distinct textures, and that the output is an RGBA8 render attachment. It records a fullscreen triangle pass, samples the scene view through `InSampler`, closes the RenderPass, and submits the command encoder synchronously. The caller owns and must close the sampler on the render thread; the pipeline lease may be closed after the method returns. Register the shader program with `RenderPassProfile.FULLSCREEN_COLOR` and declare a compatible `InSampler` uniform in the shader pipeline.
 
 - Construction allocates the requested positive dimensions.
 - `resize` is a no-op when dimensions are unchanged.
@@ -96,8 +98,7 @@ The loader's separate probe backend is shut down by its existing lifecycle hook.
 This integration currently constructs and reloads compiled pipelines and has an explicit compatible layout for Shandy's fullscreen pass. It does **not** yet:
 
 - expose a public drawing API for consumers;
-- automatically resize the intermediate target from the active render viewport;
-- capture or import the main scene color as a sampleable input;
+- capture later overlays, see-through features, or all translucent/OIT stages in one universally equivalent hook;
 - perform final composition back into a Minecraft-owned target;
 - schedule an effect into a supported visible render stage;
 - prove coexistence with alternate renderers;
