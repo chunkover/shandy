@@ -114,12 +114,12 @@ class FullscreenEffectControllerTest {
         }
 
         @Override
-        public void renderEffect(String snapshot, String pipeline, FakeSampler sampler) {
+        public void renderEffect(String snapshot, FullscreenEffectController.Lease<String> pipeline, FakeSampler sampler) {
             events.add("effect:" + snapshot);
         }
 
         @Override
-        public void composite(String snapshot, String pipeline, FakeSampler sampler) {
+        public void composite(String snapshot, FullscreenEffectController.Lease<String> pipeline, FakeSampler sampler) {
             events.add("composite:" + snapshot);
         }
 

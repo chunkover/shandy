@@ -79,8 +79,8 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
         try (Lease<P> effectLease = effect.orElseThrow();
              Lease<P> compositeLease = composite.orElseThrow();
              A sampler = backend.createSampler()) {
-            backend.renderEffect(snapshot, effectLease.value(), sampler);
-            backend.composite(snapshot, compositeLease.value(), sampler);
+            backend.renderEffect(snapshot, effectLease, sampler);
+            backend.composite(snapshot, compositeLease, sampler);
         } catch (RuntimeException | Error failure) {
             throw failure;
         } catch (Exception failure) {
@@ -119,21 +119,26 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
 
     /** Loader-specific operations required by the common controller. */
     public interface Backend<S, P, A extends AutoCloseable> {
+        /** Registers a program with its required render-pass profile. */
         void registerProgram(ShaderResourceId id, RenderPassProfile profile);
 
+        /** Acquires a scoped lease for the latest published pipeline. */
         Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
 
+        /** Creates a sampler owned by the current frame callback. */
         A createSampler();
 
-        void renderEffect(S snapshot, P pipeline, A sampler);
+        void renderEffect(S snapshot, Lease<P> pipeline, A sampler);
 
-        void composite(S snapshot, P pipeline, A sampler);
+        void composite(S snapshot, Lease<P> pipeline, A sampler);
 
+        /** Registers a synchronous callback and returns its removal handle. */
         AutoCloseable registerFrameListener(Consumer<S> listener);
     }
 
     /** A scoped reference to one compiled pipeline generation. */
     public interface Lease<P> extends AutoCloseable {
+        /** Returns the compiled pipeline while this lease remains open. */
         P value();
 
         @Override
