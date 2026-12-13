@@ -103,9 +103,9 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
         if (closed) {
             return;
         }
-        closed = true;
         try {
             listenerRegistration.close();
+            closed = true;
         } catch (RuntimeException | Error failure) {
             throw failure;
         } catch (Exception failure) {
