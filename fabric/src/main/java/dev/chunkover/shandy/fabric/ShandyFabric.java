@@ -12,6 +12,7 @@ public final class ShandyFabric implements ModInitializer {
         FabricRenderTargetEvents.install();
         FabricShaderResources.install();
         FabricShaderRuntimeService.install();
+        FabricFullscreenEffects.installAsDefaultBackend();
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on Fabric");
     }
 }
