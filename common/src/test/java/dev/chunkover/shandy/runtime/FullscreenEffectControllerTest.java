@@ -2,6 +2,7 @@ package dev.chunkover.shandy.runtime;
 
 import dev.chunkover.shandy.api.EffectPlans;
 import dev.chunkover.shandy.api.Effects;
+import dev.chunkover.shandy.api.EffectParameterBlock;
 import dev.chunkover.shandy.api.FullscreenEffectPlan;
 import dev.chunkover.shandy.api.FullscreenEffectPlans;
 import dev.chunkover.shandy.api.RenderPassProfile;
@@ -150,7 +151,7 @@ class FullscreenEffectControllerTest {
         }
 
         @Override
-        public void renderEffect(String snapshot, FullscreenEffectController.Lease<String> pipeline, FakeSampler sampler) {
+        public void renderEffect(String snapshot, FullscreenEffectController.Lease<String> pipeline, FakeSampler sampler, EffectParameterBlock parameters) {
             events.add("effect:" + snapshot);
         }
 
