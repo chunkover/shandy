@@ -106,7 +106,7 @@ Implemented common runtime contracts in `dev.chunkover.shandy.runtime`:
 - `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` describe opaque resources without exposing GPU objects;
 - `ResourceRegistry<T>` and `ResourceLease<T>` provide lease-aware registration, unregistration, invalidation, and deferred destruction for owned resources; registry-scoped UUIDs reject cross-registry handles. `AbstractRenderBackend` integrates a registry and routes destroyers through its `RenderThreadExecutor`, while exposing resource operations without exposing the registry instance.
 
-These are common contracts and lifecycle primitives. `AbstractRenderBackend` provides a tested lifecycle implementation, but no concrete GPU-capable loader backend or GPU pass execution exists yet. Fabric and NeoForge have render-thread executor adapters that delegate to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`; they do not create an independent thread. Both loader modules now register a stage hook and synchronously expose a frame-scoped borrowed main-color `GpuTextureView`: Fabric uses `AFTER_RENDER_PASS`, while NeoForge uses `RenderLevelStageEvent.AfterLevel`. The view is valid only during the listener callback.
+These are common contracts and lifecycle primitives. Fabric and NeoForge now each have a concrete first `AbstractRenderBackend` adapter. On the first valid world-render callback, each adapter allocates a 1×1 RGBA8 texture/view, records and submits a RenderPearl clear pass, then releases the resource through the common lease-aware registry. The probe runs once per client session, is guarded by both Minecraft's client-thread adapter and `RenderSystem.assertOnRenderThread()`, and logs/disables itself on failure. It deliberately does not modify the visible framebuffer.\n\nBoth loader modules also synchronously expose a frame-scoped borrowed main-color `GpuTextureView`: Fabric uses `AFTER_RENDER_PASS`, while NeoForge uses `RenderLevelStageEvent.AfterLevel`. The view is valid only during the listener callback. Fabric and NeoForge render-thread executor adapters delegate to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`; they do not create an independent thread. The GPU probe compiles for both loader variants, but has not yet been smoke-tested in an actual Minecraft client.
 
 The planned core will define a backend contract rather than expose arbitrary GPU calls throughout the API.
 
@@ -166,7 +166,7 @@ Maintain a compatibility matrix containing:
 
 Implemented:
 - `common` descriptor-oriented source/target/effect/pipeline API;
-- common runtime lifecycle, capability, backend, render-thread, and frame-scoped target snapshot contracts with unit tests;\n- Fabric and NeoForge hooks that expose the borrowed main world color target synchronously;
+- common runtime lifecycle, capability, backend, render-thread, and frame-scoped target snapshot contracts with unit tests;\n- Fabric and NeoForge hooks that expose the borrowed main world color target synchronously;\n- one-time RenderPearl off-screen clear-pass probes using the common backend resource registry on both loaders (compiled; in-game behavior not yet verified);
 - initial validation tests;
 - Fabric and NeoForge entrypoints;
 - multi-loader Gradle build;
