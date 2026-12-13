@@ -13,6 +13,7 @@ public final class ShandyNeoForge {
         modEventBus.addListener(NeoForgeShaderResources::register);
         NeoForgeShaderRuntimeService.install();
         NeoForgeRenderTargetEvents.install();
+        NeoForgeFullscreenEffects.installAsDefaultBackend();
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on NeoForge");
     }
 }
