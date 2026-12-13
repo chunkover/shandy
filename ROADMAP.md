@@ -62,11 +62,12 @@ Acceptance criteria:
 - [x] Add a common lease-aware compiled-pipeline cache with atomic generation replacement and deferred disposal while old render operations hold leases.
 - [x] Add cache lifecycle tests for replacement, outstanding leases, shutdown, exactly-once disposal, and configured graphics-thread disposal dispatch.
 - [x] Add a stale-safe reload coordinator that serializes publication, rejects obsolete compilation results, and disposes discarded candidates on the configured graphics executor.
+- [x] Connect source-generation leases, paired-stage preprocessing, backend compilation futures, and newest-request-wins pipeline publication through `ShaderPipelineReloader`.
 - [x] Test overlapping reloads, explicit invalidation, empty results, compilation failures, and coordinator shutdown.
 - [x] Add matching Fabric and NeoForge fullscreen-triangle RenderPearl pass executors with explicit input/output separation, sampler binding, viewport setup, and command submission.
 - [ ] Connect preprocessed source snapshots, Minecraft pipeline compilation, PipelineCache publication, and fullscreen execution into one reload-safe effect runtime.
 
-Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can preprocess both stages of a program against one captured snapshot and produce compiler-ready text plus source maps. Both loader modules contain a Minecraft 26.4 pipeline compilation adapter and a matching fullscreen-triangle RenderPearl command executor. Common code coordinates asynchronous compilation with thread-affine finalization, lease-aware pipeline replacement, and stale-reload rejection. The compile/cache/reload/execution pieces are not yet wired into an end-to-end effect submission path.
+Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can now retain one source-generation lease across paired-stage preprocessing and the complete backend compilation future, then submit the compiled candidate to newest-request-wins publication. The loader modules contain Minecraft 26.4 pipeline compilation adapters and matching fullscreen-triangle RenderPearl command executors. This wires source ingestion, compilation, cache publication, and execution primitives together at the common orchestration layer; loader-specific runtime construction, actual effect scheduling, an owned intermediate target, and final composition are still pending.
 
 ## Phase 2 — First consumer experience
 
