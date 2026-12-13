@@ -60,6 +60,10 @@ public final class FabricShaderResources {
         return REPOSITORY.snapshot();
     }
 
+    static ShaderSourceRepository sourceRepository() {
+        return REPOSITORY;
+    }
+
     static void install() {
         ResourceLoader.get(PackType.CLIENT_RESOURCES)
                 .registerReloadListener(LISTENER_ID, new ReloadListener());
