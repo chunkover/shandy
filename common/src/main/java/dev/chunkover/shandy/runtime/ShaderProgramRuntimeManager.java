@@ -49,6 +49,22 @@ public final class ShaderProgramRuntimeManager<T extends AutoCloseable> implemen
                 java.util.Comparator.comparing(ShaderResourceId::toString)).toList();
     }
 
+    /**
+     * Acquires the latest published pipeline for a registered program.
+     *
+     * @return empty when the program is registered but has not compiled successfully yet
+     * @throws IllegalArgumentException when no runtime is registered for the identifier
+     */
+    public synchronized java.util.Optional<PipelineCache.Lease<T>> tryAcquire(ShaderResourceId id) {
+        ensureOpen();
+        Objects.requireNonNull(id, "id");
+        ManagedRuntime<T> managed = runtimes.get(id);
+        if (managed == null) {
+            throw new IllegalArgumentException("No shader runtime is registered: " + id);
+        }
+        return managed.runtime().tryAcquire();
+    }
+
     /** Requests a reload of every managed runtime. */
     public CompletableFuture<ShaderProgramRegistry.ReloadBatch> reloadAll() {
         synchronized (this) {
