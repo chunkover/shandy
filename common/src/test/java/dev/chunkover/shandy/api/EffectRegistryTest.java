@@ -71,15 +71,12 @@ class EffectRegistryTest {
     void providerFailureRollsBackEveryRegistrationFromThatInvocation() {
         EffectRegistry registry = new EffectRegistry();
         registry.register(definition("othermod:occupied"));
-        IllegalStateException providerFailure = new IllegalStateException("provider initialization failed");
-
-        IllegalStateException thrown = assertThrows(IllegalStateException.class, () ->
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, () ->
                 registry.registerProvider(target -> {
                     target.register(definition("examplemod:first"));
                     target.register(definition("othermod:occupied"));
                 }));
 
-        assertSame(providerFailure.getClass(), thrown.getClass());
         assertEquals("Effect ID is already registered: othermod:occupied", thrown.getMessage());
         assertTrue(registry.find("examplemod:first").isEmpty());
         assertTrue(registry.find("othermod:occupied").isPresent());
