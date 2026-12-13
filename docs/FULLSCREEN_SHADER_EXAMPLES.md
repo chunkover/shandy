@@ -6,7 +6,6 @@ same resource-pack override and reload rules as consumer shaders.
 
 ## Resources
 
-- `shandy:examples/post/fullscreen`: shared fullscreen-triangle vertex stage.
 - `shandy:examples/post/copy`: identity copy fragment stage.
 - `shandy:examples/post/grayscale`: Rec. 709 luminance grayscale fragment stage.
 
@@ -20,7 +19,6 @@ Register these on the Minecraft render thread after the shader runtime service
 has been installed:
 
 ```java
-ShaderResourceId vertex = new ShaderResourceId("shandy", "examples/post/fullscreen");
 ShaderResourceId copy = new ShaderResourceId("shandy", "examples/post/copy");
 ShaderResourceId grayscale = new ShaderResourceId("shandy", "examples/post/grayscale");
 
@@ -68,7 +66,6 @@ renderer exposes a compatible scene target or that the result has been
 verified in-game. The exact Minecraft 26.4 shader frontend and GPU backend
 must still be smoke-tested on Fabric and NeoForge.
 
-Both shader stages use the same fullscreen-triangle vertex source. Each
-program ID must have its own matching `.vsh` and `.fsh` pair; the resources
-are duplicated by design so the registry remains a simple program-ID-to-stage
-mapping.
+Each program ID has its own matching `.vsh` and `.fsh` pair. The vertex
+stage source is duplicated for the two programs because the current registry
+maps one program ID directly to exactly one vertex/fragment pair.
