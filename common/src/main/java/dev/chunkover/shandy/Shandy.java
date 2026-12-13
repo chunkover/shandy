@@ -28,8 +28,8 @@ public final class Shandy {
      * client initialization, after Shandy has initialized. Registration is
      * metadata-only and does not allocate GPU resources.
      */
-    public static void registerEffects(ShandyEffectProvider provider) {
-        Objects.requireNonNull(provider, "provider").register(EFFECTS);
+    public static EffectRegistry.RegistrationGroup registerEffects(ShandyEffectProvider provider) {
+        return EFFECTS.registerProvider(Objects.requireNonNull(provider, "provider"));
     }
 
     /** Returns a registered effect definition, primarily for diagnostics and integrations. */
