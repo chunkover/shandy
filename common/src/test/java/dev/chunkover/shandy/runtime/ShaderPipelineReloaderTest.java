@@ -1,0 +1,121 @@
+package dev.chunkover.shandy.runtime;
+
+import dev.chunkover.shandy.api.ShaderResourceId;
+import dev.chunkover.shandy.api.ShaderStage;
+import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ShaderPipelineReloaderTest {
+    private static final ShaderResourceId PROGRAM = ShaderResourceId.parse("example:post/test");
+
+    @Test
+    void preprocessesCompilesAndPublishesTheProgram() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "void main() {}")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "void main() {}")
+                .build());
+
+        TestPipeline initial = new TestPipeline();
+        TestPipeline replacement = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        AtomicInteger compileCalls = new AtomicInteger();
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> {
+                    compileCalls.incrementAndGet();
+                    assertEquals(PROGRAM, program.id());
+                    return CompletableFuture.completedFuture(Optional.of(replacement));
+                });
+
+        var result = reloader.reload(PROGRAM).join();
+
+        assertTrue(result.published());
+        assertTrue(result.preprocessingSuccessful());
+        assertEquals(1, compileCalls.get());
+        assertEquals(2, cache.generation());
+        assertTrue(initial.closed);
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(replacement.closed);
+    }
+
+    @Test
+    void preprocessingFailureDoesNotInvokeCompilerOrReplaceCurrentPipeline() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        TestPipeline initial = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        AtomicInteger compileCalls = new AtomicInteger();
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> {
+                    compileCalls.incrementAndGet();
+                    return CompletableFuture.completedFuture(Optional.empty());
+                });
+
+        var result = reloader.reload(PROGRAM).join();
+
+        assertFalse(result.published());
+        assertFalse(result.preprocessingSuccessful());
+        assertEquals(2, result.diagnostics().size());
+        assertEquals(0, compileCalls.get());
+        assertEquals(1, cache.generation());
+        assertFalse(initial.closed);
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(initial.closed);
+    }
+
+    @Test
+    void retainsSourceSnapshotUntilAsynchronousCompilationCompletes() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "vertex-old")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "fragment-old")
+                .build());
+        TestPipeline initial = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        CompletableFuture<Optional<TestPipeline>> pending = new CompletableFuture<>();
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> {
+                    assertEquals("vertex-old", program.vertex().source());
+                    return pending;
+                });
+
+        CompletableFuture<ShaderPipelineReloader.ReloadResult> result = reloader.reload(PROGRAM);
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "vertex-new")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "fragment-new")
+                .build());
+
+        TestPipeline replacement = new TestPipeline();
+        pending.complete(Optional.of(replacement));
+
+        assertTrue(result.join().published());
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(replacement.closed);
+    }
+
+    private static final class TestPipeline implements AutoCloseable {
+        private boolean closed;
+
+        @Override
+        public void close() {
+            assertFalse(closed, "pipeline must be closed exactly once");
+            closed = true;
+        }
+    }
+}
