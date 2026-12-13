@@ -53,12 +53,11 @@ Acceptance criteria:
 - [x] Define immutable shader source maps and atomic reload snapshots in common.
 - [x] Register Fabric client resource reload listener for Shandy shader assets.
 - [x] Load vertex, fragment, and include source text from active resource packs.
-- [ ] Add equivalent NeoForge resource reload integration.
+- [x] Add equivalent NeoForge resource reload integration.
 - [ ] Add loader-level tests for resource-pack priority, missing stages, and reload failure.
 - [ ] Connect loaded source snapshots to include preprocessing and Minecraft shader compilation.
 
-The Fabric adapter currently publishes source text only. It does not compile or render
-these shaders; the NeoForge adapter has not yet been connected to the source repository.
+Both Fabric and NeoForge adapters now publish source text snapshots from active client resource packs. Neither adapter compiles or renders these shaders yet.
 
 ## Phase 2 — First consumer experience
 
