@@ -152,17 +152,43 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
         if (closed || manager.programIds().isEmpty()) {
             return;
         }
-        manager.reloadAll().thenAccept(batch -> Shandy.LOGGER.log(
-                System.Logger.Level.INFO,
-                "Fabric shader reload completed: {0} published, {1} failed",
-                batch.publishedCount(),
-                batch.failedCount()
-        )).exceptionally(failure -> {
+        manager.reloadAll().thenAccept(batch -> {
+            Shandy.LOGGER.log(
+                    System.Logger.Level.INFO,
+                    "Fabric shader reload completed: {0} published, {1} failed",
+                    batch.publishedCount(),
+                    batch.failedCount()
+            );
+            batch.outcomes().forEach(outcome -> {
+                if (outcome.failure().isPresent()) {
+                    Shandy.LOGGER.log(
+                            System.Logger.Level.ERROR,
+                            "Fabric shader reload failed for " + outcome.programId(),
+                            outcome.failure().orElseThrow()
+                    );
+                } else {
+                    var result = outcome.result().orElseThrow();
+                    if (!result.preprocessingSuccessful()) {
+                        Shandy.LOGGER.log(
+                                System.Logger.Level.ERROR,
+                                "Fabric shader preprocessing failed for {0}: {1}",
+                                outcome.programId(),
+                                result.diagnostics()
+                        );
+                    } else if (!result.published()) {
+                        Shandy.LOGGER.log(
+                                System.Logger.Level.WARNING,
+                                "Fabric shader compiler produced no pipeline for {0}",
+                                outcome.programId()
+                        );
+                    }
+                }
+            });
+        }).exceptionally(failure -> {
             Shandy.LOGGER.log(System.Logger.Level.ERROR, "Fabric shader reload batch failed", failure);
             return null;
         });
     }
-
     private static FabricShaderRuntimeService requireInstance() {
         synchronized (FabricShaderRuntimeService.class) {
             if (instance == null) {
