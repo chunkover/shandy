@@ -26,10 +26,17 @@ public record EffectPlan(
     }
 
     /** One effect descriptor paired with its known bundled shader program. */
-    public record ResolvedEffect(RenderEffect effect, ShaderResourceId program) {
+    public record ResolvedEffect(RenderEffect effect, ShaderResourceId program, EffectParameterBlock parameters) {
         public ResolvedEffect {
             Objects.requireNonNull(effect, "effect");
             Objects.requireNonNull(program, "program");
+            Objects.requireNonNull(parameters, "parameters");
+        }
+
+        public ResolvedEffect(RenderEffect effect, ShaderResourceId program) {
+            this(effect, program, BuiltinEffectCatalog.parameterSchema(effect)
+                    .orElseThrow(() -> new IllegalArgumentException("No parameter schema for " + effect.id()))
+                    .pack(effect));
         }
     }
 }
