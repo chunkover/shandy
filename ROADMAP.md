@@ -29,11 +29,12 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 - [x] Define the loader-neutral render-thread executor contract and thread-affinity assertion.
 - [x] Define immutable backend capability reporting.
 - [x] Integrate the lease-aware resource registry into `AbstractRenderBackend`, including render-thread destruction dispatch, handle invalidation on shutdown, and cleanup-failure coverage.
-- [ ] Import a real Minecraft-owned render input with explicit ownership.
-- [ ] Register a valid client render stage on Fabric.
-- [ ] Register the equivalent supported stage on NeoForge.
-- [ ] Execute one minimal pass in-game.
-- [ ] Implement resource creation/destruction on the render thread.
+- [x] Import the Minecraft main color view as a frame-scoped borrowed input with explicit callback-only validity.
+- [x] Register Fabric API 0.169.3+26.4 `AFTER_RENDER_PASS` and expose the main color view synchronously.
+- [x] Register NeoForge 26.4.x `RenderLevelStageEvent.AfterLevel` and expose the main color view synchronously.
+- [x] Implement a one-time off-screen RenderPearl clear-pass probe on Fabric and NeoForge, using the backend-owned lease-aware resource registry (build verified; in-game smoke test pending).
+- [x] Implement render-thread creation/destruction for the probe's transient GPU texture and view.
+- [ ] Verify the minimal pass in an actual Minecraft client on both loaders.
 - [ ] Test window resize and resource reload invalidation of backend-owned GPU resources.
 - [ ] Test partial initialization failure and cleanup.
 
