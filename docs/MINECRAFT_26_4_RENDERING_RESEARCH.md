@@ -587,3 +587,25 @@ Repository: `mc-dataminning/build-changes`. The implementation is stronger evide
 
 **Implementation decision:** the next production component should be a loader-local pipeline compilation coordinator with an injected compile executor and render/finalization executor. It should produce a typed success/failure result, close the native shader source after compile completion, finalize the pending handle exactly once on the finalization executor, and transfer ownership of a non-null compiled pipeline to a closeable cache entry. No draw calls should be added until that lifecycle is independently tested.
 
+## 18. Common pipeline compilation lifecycle coordinator
+
+The common module now contains `PipelineCompilationCoordinator`:
+
+- `common/src/main/java/dev/chunkover/shandy/runtime/PipelineCompilationCoordinator.java`
+- tests: `common/src/test/java/dev/chunkover/shandy/runtime/PipelineCompilationCoordinatorTest.java`
+
+Its `finalizeOn` operation accepts an already-started compilation future, the closeable native shader source, the platform-supplied finalization executor, and a one-shot pending-result finalizer. It enforces this order:
+
+1. Wait for the actual compilation future to reach a terminal state.
+2. Close the shader source provider, whether compilation succeeded, failed, or was cancelled.
+3. If compilation failed, propagate the failure and do not finalize.
+4. Otherwise schedule pending finalization on the supplied executor.
+5. Convert a nullable compiled-pipeline result into `Optional`; empty means the backend returned its failure sentinel.
+6. If source closure also fails while compilation has failed, preserve the compilation failure and attach the close failure as suppressed.
+
+The coordinator deliberately does not select or discover the Minecraft render executor. The Fabric and NeoForge adapters must provide the correct executor from their runtime integration; the common module remains independent of Minecraft classes and thread APIs.
+
+The tests cover executor affinity, source-close ordering, nullable failure results, compile-failure propagation, and suppressed close failures. The first CI run found an overly strict assertion about `CompletableFuture`'s exception-unwrapping shape; the assertion was corrected to accept the documented wrapper variation while still requiring the original compilation exception and its suppressed close failure. The production coordinator compiled successfully in the preceding build. Recheck the latest test run before treating the corrected suite as green.
+
+**Scope limitation:** this component coordinates the lifetime boundary only. It does not construct `RenderPipeline`, invoke the Minecraft builder itself, create a GPU device, manage a compiled-pipeline cache, or issue draw commands. Those remain loader-adapter/runtime milestones.
+
