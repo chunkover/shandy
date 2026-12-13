@@ -45,7 +45,7 @@ class FullscreenEffectChainControllerTest {
   public void registerProgram(ShaderResourceId id,RenderPassProfile p){events.add("register:"+id.namespace()+":"+id.path());}
   public Optional<? extends FullscreenEffectChainController.Lease<String>> tryAcquirePipeline(ShaderResourceId id){events.add("acquire:"+id.namespace()+":"+id.path());if(++acquires==unavailableAt)return Optional.empty();return Optional.of(new L(id.namespace()+":"+id.path(),events));}
   public Sampler createSampler(){events.add("sampler");return new Sampler(events);}
-  public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a){events.add("pass:"+p.input()+":"+p.output());if(fail)throw new IllegalStateException("pass failure");}
+  public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a,EffectParameterBlock parameters){events.add("pass:"+p.input()+":"+p.output());if(fail)throw new IllegalStateException("pass failure");}
   public void composite(String s,FullscreenEffectChainPlan.Buffer f,FullscreenEffectChainController.Lease<String> l,Sampler a){events.add("composite:"+f);}
   public AutoCloseable registerFrameListener(Consumer<String> c){listener=c;if(nullRegistration)return null;return ()->{listenerCloseAttempts++;if(listenerCloseFailures-->0)throw new IllegalStateException("unregister failed");listenerCloses++;};}
  }
