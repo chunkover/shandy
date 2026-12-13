@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     java
     id("dev.architectury.loom-no-remap")
@@ -23,7 +25,7 @@ val verifyConsumerModJar by tasks.registering {
 
     doLast {
         val archive = jarTask.get().archiveFile.get().asFile
-        java.util.zip.ZipFile(archive).use { zip ->
+        ZipFile(archive).use { zip ->
             val requiredEntries = listOf(
                 "fabric.mod.json",
                 "examplemod/ExampleMod.class",
