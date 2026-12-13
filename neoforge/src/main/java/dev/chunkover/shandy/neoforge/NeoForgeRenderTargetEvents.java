@@ -78,12 +78,7 @@ public final class NeoForgeRenderTargetEvents {
     }
 
     private static void onClientStopping(ClientStoppingEvent event) {
-        NeoForgeShaderRuntimeService.shutdownIfInstalled();
-        closeFullscreenTarget();
-        if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
-            backend.close();
-        }
-        backend = null;
+        shutdownClientResources();
     }
 
     private static void onAfterLevel(RenderLevelStageEvent.AfterLevel event) {
@@ -161,6 +156,27 @@ public final class NeoForgeRenderTargetEvents {
             Shandy.LOGGER.log(
                     System.Logger.Level.ERROR,
                     "Unable to prepare NeoForge fullscreen target",
+                    failure
+            );
+        }
+    }
+
+    private static void shutdownClientResources() {
+        runShutdownStep("NeoForgeShaderRuntimeService shutdown", NeoForgeShaderRuntimeService::shutdownIfInstalled);
+        runShutdownStep("fullscreen target shutdown", NeoForgeRenderTargetEvents::closeFullscreenTarget);
+        if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
+            runShutdownStep("GPU backend shutdown", backend::close);
+        }
+        backend = null;
+    }
+
+    private static void runShutdownStep(String operation, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException | Error failure) {
+            Shandy.LOGGER.log(
+                    System.Logger.Level.ERROR,
+                    "Failed during " + operation,
                     failure
             );
         }
