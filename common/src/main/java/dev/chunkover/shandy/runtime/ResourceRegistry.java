@@ -13,9 +13,11 @@ import java.util.function.Consumer;
  *
  * <p>The registry owns only resources marked {@link ResourceOwner#SHANDY}.
  * Imported Minecraft/external resources are borrowed and are never destroyed
- * by this class. All supplied destroyers are invoked outside the registry
- * monitor. Callers must still arrange for GPU destroyers to run on the
- * rendering thread.</p>
+ * by this class. All supplied destroyers are dispatched outside the registry
+ * monitor through the configured dispatcher. The default constructor invokes
+ * them on the calling thread; backend-owned registries configure render-thread
+ * dispatch. Off-thread dispatch is asynchronous, so executor implementations
+ * are responsible for reporting failures that occur after enqueueing.</p>
  *
  * @param <T> backend-specific resource representation
  */
@@ -34,7 +36,8 @@ public final class ResourceRegistry<T> implements AutoCloseable {
     /**
      * Creates a registry that routes destruction through the supplied dispatcher.
      * The dispatcher should execute inline when already on the owning thread and
-     * enqueue otherwise.
+     * enqueue otherwise. It must not block waiting for work that requires the
+     * current thread, because destroyers are invoked outside the registry lock.
      */
     public ResourceRegistry(Consumer<Runnable> destroyerDispatcher) {
         this.destroyerDispatcher = Objects.requireNonNull(destroyerDispatcher, "destroyerDispatcher");
