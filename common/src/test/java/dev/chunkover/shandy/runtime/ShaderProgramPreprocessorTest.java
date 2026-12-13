@@ -49,6 +49,23 @@ class ShaderProgramPreprocessorTest {
     }
 
     @Test
+    void doesNotReturnPartialProgramWhenOnlyOneStageIsMissing() {
+        ShaderSourceMap source = ShaderSourceMap.builder()
+                .shader(id("example:incomplete"), ShaderStage.VERTEX, "void main() {}")
+                .build();
+
+        var result = ShaderProgramPreprocessor.preprocess(id("example:incomplete"), source);
+
+        assertFalse(result.successful());
+        assertTrue(result.program().isEmpty());
+        assertEquals(1, result.diagnostics().size());
+        var diagnostic = result.diagnostics().getFirst();
+        assertEquals(ShaderProgramPreprocessor.Code.MISSING_STAGE, diagnostic.code());
+        assertEquals(ShaderStage.FRAGMENT, diagnostic.stage());
+        assertTrue(diagnostic.includeDiagnostic().isEmpty());
+    }
+
+    @Test
     void reportsIncludeFailureWithStageAndOriginalDiagnostic() {
         ShaderSourceMap source = ShaderSourceMap.builder()
                 .shader(id("example:broken"), ShaderStage.VERTEX,
