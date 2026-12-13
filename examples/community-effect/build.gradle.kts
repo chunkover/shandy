@@ -16,3 +16,32 @@ tasks.processResources {
         expand("version" to project.version)
     }
 }
+
+val verifyConsumerModJar by tasks.registering {
+    val jarTask = tasks.named<Jar>("jar")
+    dependsOn(jarTask)
+
+    doLast {
+        val archive = jarTask.get().archiveFile.get().asFile
+        java.util.zip.ZipFile(archive).use { zip ->
+            val requiredEntries = listOf(
+                "fabric.mod.json",
+                "examplemod/ExampleMod.class",
+                "examplemod/ExampleEffects.class",
+                "assets/examplemod/shaders/shandy/post/contrast.vsh",
+                "assets/examplemod/shaders/shandy/post/contrast.fsh"
+            )
+            val missing = requiredEntries.filter { zip.getEntry(it) == null }
+            check(missing.isEmpty()) {
+                "Consumer mod JAR is missing required entries: $missing"
+            }
+            check(zip.getEntry("dev/chunkover/shandy/Shandy.class") == null) {
+                "Consumer mod JAR must not bundle Shandy classes; Shandy is a runtime dependency"
+            }
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(verifyConsumerModJar)
+}
