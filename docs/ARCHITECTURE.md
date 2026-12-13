@@ -1,39 +1,175 @@
 # Architecture
 
-## Goals
+> This document describes current module boundaries and the intended architecture. Future-state components are proposals unless marked implemented.
 
-Shandy is a Minecraft rendering framework, not a collection of shader files. It aims to offer a shader-optional high-level API while keeping lower-level extension points available to advanced mod developers.
+## 1. Product architecture
 
-## Target platform
+Shandy is a Minecraft rendering framework, not a collection of shader files. Its purpose is to let downstream mods describe rendering work, compose it, validate it, schedule it against Minecraft's rendering lifecycle, execute it through a platform adapter, and manage its GPU resources.
 
-The initial target is Minecraft **26.4**, Java **25**, Fabric, and NeoForge.
+The high-level effect API is only the front door. The central architectural asset is intended to be the render-work model and its execution/lifecycle contracts.
 
-The build uses **Architectury Loom's no-remap variant** to coordinate the multi-loader project. Minecraft 26.x is distributed unobfuscated, so the initial build does not need the older named/intermediary remapping pipeline. Architectury API is not a runtime dependency of the rendering core; use it only if a concrete loader-neutral need appears.
+See:
+- [Product vision](PRODUCT_VISION.md)
+- [Competitive analysis](COMPETITIVE_ANALYSIS.md)
+- [Render graph design](RENDER_GRAPH_DESIGN.md)
+- [API design](API_DESIGN.md)
 
-## Module boundaries
+## 2. Target platform and build
 
-- **common** owns loader-independent API types, effect descriptors, pipeline models, and validation.
-- **fabric** owns Fabric entrypoints, Minecraft rendering hooks, and the Fabric implementation of the rendering backend.
-- **neoforge** owns NeoForge entrypoints, Minecraft rendering hooks, and the NeoForge implementation of the rendering backend.
-- **examples** will contain a small consumer mod used to validate the public developer experience.
+Initial target:
+- Minecraft **26.4**
+- Java **25**
+- Fabric
+- NeoForge
 
-## Rendering layers
+Build integration:
+- Fabric module uses Architectury Loom's no-remap variant.
+- NeoForge module uses ModDevGradle.
+- Architectury API is not a runtime dependency of the rendering core.
 
-1. **High-level API** — built-in effects and convenient Java entrypoints.
-2. **Pipeline model** — ordered passes, sources, destinations, validation, and eventually graph scheduling.
-3. **Rendering core** — backend contracts, render-pass execution, shader and texture abstractions, resource lifetime.
-4. **Platform adapters** — Minecraft-version- and loader-specific integration.
+Minecraft and loader versions are pinned in `gradle.properties`. Do not casually upgrade these versions: rendering hooks and GPU APIs are version-sensitive and must be researched against the exact target version.
 
-## Important constraints
+## 3. Modules and ownership
 
-- The current API describes pipelines; it does not execute them yet.
-- No GPU resource may be allocated while a pipeline is being built.
-- Resource creation and destruction must occur on the appropriate render thread.
-- Resource reload and window resize must invalidate or recreate dependent resources.
-- Unsupported effects must fail clearly rather than silently rendering incorrectly.
-- Compatibility with Sodium and Iris must be tested explicitly; it must not be assumed.
-- The public common API should avoid exposing Fabric, NeoForge, Mixin, or Minecraft implementation classes unless a low-level escape hatch explicitly requires them.
+### `common`
 
-## Initial implementation scope
+Owns loader-independent public API types, effect descriptors, pipeline descriptions, graph validation, scheduling contracts, backend interfaces, and resource lifecycle contracts as these are implemented.
 
-The first milestone establishes a pure-Java pipeline description and effect descriptors. The next milestone adds a backend contract and a minimal in-game pass, then validates that integration on both loaders.
+Must not directly depend on Fabric or NeoForge implementation classes. Avoid Minecraft client implementation classes in public common API unless a clearly documented low-level extension point requires them.
+
+### `fabric`
+
+Owns Fabric entrypoints, Fabric-specific Minecraft render hooks, event registration, and the Fabric implementation of backend contracts.
+
+### `neoforge`
+
+Owns NeoForge entrypoints, NeoForge-specific Minecraft render hooks, event registration, and the NeoForge implementation of backend contracts.
+
+### Future `examples`
+
+Should contain a small consumer mod that uses only the public API. It must prove that an external mod author can use Shandy without relying on internal classes.
+
+## 4. Intended layers
+
+```text
++---------------------------------------------------+
+| High-Level API                                    |
+| Built-in effects, convenience APIs, animation    |
++---------------------------------------------------+
+| Pipeline / Render Graph                           |
+| Typed resources, dependencies, validation, plan  |
++---------------------------------------------------+
+| Rendering Core                                    |
+| Backend contracts, execution, resource lifetime  |
++---------------------------------------------------+
+| Minecraft Platform Adapters                       |
+| Fabric hooks                 NeoForge hooks        |
++---------------------------------------------------+
+| Minecraft rendering environment / GPU             |
++---------------------------------------------------+
+```
+
+This is a logical architecture, not a promise that Minecraft exposes identical functionality through both loaders or that the GPU API is fully interchangeable.
+
+### Layer responsibilities
+
+1. **High-level API:** convenient intent-oriented calls; built-in effect descriptors and defaults.
+2. **Pipeline/graph:** explicit inputs/outputs, dependency graph, resource descriptors, validation, scheduling plan.
+3. **Rendering core:** backend capability model, pass execution contracts, resource ownership and lifecycle.
+4. **Platform adapters:** map graph work onto real Minecraft render stages, obtain external inputs, and implement loader-specific lifecycle integration.
+
+## 5. Unified render domains
+
+The intended conceptual domains are Screen, HUD, World, Entity, Block, Texture, and Custom.
+
+A shared vocabulary does not mean a single hook can handle all of them:
+- Screen and HUD have different ordering and coordinate concerns.
+- World work depends on the exact world-render stage and available scene buffers.
+- Entity-local work may require object masks, depth/ID data, a separate render, or compositing.
+- Block work must distinguish material rendering from overlays or post-render compositing.
+- Texture work requires explicit resource ownership, format, dimensions, color space, and lifetime.
+- Custom work must declare its dependencies and side effects.
+
+The API must report unsupported target/stage combinations rather than silently applying an effect to a different domain.
+
+## 6. Backend and render-thread contracts
+
+The planned core will define a backend contract rather than expose arbitrary GPU calls throughout the API.
+
+Expected responsibilities include:
+- backend initialization and shutdown;
+- capability discovery;
+- render-thread identity/assertions and task scheduling;
+- creation, use, and destruction of supported resources;
+- execution of validated pass descriptions;
+- diagnostic context for runtime failures.
+
+Do not assume that "backend abstraction" means arbitrary OpenGL/Vulkan/Direct3D switching. The initial goal is to abstract the Minecraft rendering environment actually available to the supported versions. Cross-API portability is a long-term possibility, not an initial requirement.
+
+## 7. Resource lifecycle
+
+GPU resources must have explicit ownership and lifetime classes. The planned model distinguishes imported, transient, persistent, history, and exported resources.
+
+Events that may require invalidation or recreation include:
+- resource reload;
+- window or framebuffer resize;
+- render target dimension/scale change;
+- world or client-session transition;
+- backend/device recreation;
+- pipeline replacement or disposal.
+
+Creation and destruction must occur on the correct render thread. Cleanup must also be safe after partial initialization failures. A stale handle must not be reused after invalidation.
+
+The exact event-to-resource invalidation matrix is a required implementation and testing artifact, not an assumption.
+
+## 8. Graph compilation and optimization
+
+The planned graph compiler will validate resource connections, types, formats, dimensions, dependencies, cycles, stage availability, capabilities, and lifetimes before execution.
+
+Scheduling should be deterministic for the same graph and capability set. It must respect Minecraft stage boundaries and explicit side effects.
+
+Optimization policy:
+- semantics-preserving transformations may be enabled when their preconditions are proven;
+- approximate quality/performance trade-offs must be explicit and observable;
+- unknown custom passes are treated conservatively.
+
+Potential optimizations include dead-pass elimination, redundant-copy elimination, transient allocation reuse, duplicate input acquisition reduction, and carefully constrained pass fusion. None is implemented yet.
+
+## 9. Compatibility policy
+
+Compatibility with Sodium, Iris, and other renderer/shader mods must be tested explicitly. Do not assume that a hook or framebuffer is available or behaves identically under alternate renderers.
+
+Maintain a compatibility matrix containing:
+- Minecraft version;
+- loader and loader version;
+- Shandy version/commit;
+- renderer and version;
+- shader mod and version;
+- GPU and driver where relevant;
+- test scenario and result.
+
+## 10. Current implementation status
+
+Implemented:
+- `common` descriptor-oriented source/target/effect/pipeline API;
+- initial validation tests;
+- Fabric and NeoForge entrypoints;
+- multi-loader Gradle build;
+- GitHub Actions build workflow.
+
+Not implemented:
+- runtime render hooks;
+- executable render backend;
+- render-thread executor;
+- GPU resource manager;
+- render graph compiler/scheduler;
+- actual built-in shader/effect execution;
+- entity/block isolation paths;
+- profiling and optimization;
+- compatibility certification.
+
+The GitHub Actions build passed on 2026-12-13 for commit `284a716995e8ea5bfa8e03762766c617c388d15d`. This verifies the build pipeline at that commit; it does not verify in-game rendering behavior.
+
+## 11. Implementation rule
+
+Research the exact Minecraft 26.4 rendering API and loader integration before adding hooks. Prefer the narrowest working path over speculative abstractions. Keep common contracts testable without launching Minecraft, and verify adapter behavior in actual client runs.
