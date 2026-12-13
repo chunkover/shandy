@@ -94,6 +94,14 @@ The API must report unsupported target/stage combinations rather than silently a
 
 ## 6. Backend and render-thread contracts
 
+Implemented common runtime contracts in `dev.chunkover.shandy.runtime`:
+- `BackendState` and `BackendLifecycle` define and validate backend lifecycle transitions;
+- `RenderCapability` and immutable `BackendCapabilities` report explicitly supported features;
+- `RenderThreadExecutor` defines render-thread detection, task submission, and a fail-fast assertion;
+- `RenderBackend` is the loader-neutral backend SPI.
+
+These are pure common contracts. No Fabric or NeoForge backend implementation, render-thread task queue, or GPU pass execution exists yet.
+
 The planned core will define a backend contract rather than expose arbitrary GPU calls throughout the API.
 
 Expected responsibilities include:
@@ -152,6 +160,7 @@ Maintain a compatibility matrix containing:
 
 Implemented:
 - `common` descriptor-oriented source/target/effect/pipeline API;
+- common runtime lifecycle, capability, backend, and render-thread contracts with unit tests;
 - initial validation tests;
 - Fabric and NeoForge entrypoints;
 - multi-loader Gradle build;
@@ -160,7 +169,7 @@ Implemented:
 Not implemented:
 - runtime render hooks;
 - executable render backend;
-- render-thread executor;
+- loader-specific render-thread executor implementation;
 - GPU resource manager;
 - render graph compiler/scheduler;
 - actual built-in shader/effect execution;
@@ -168,7 +177,7 @@ Not implemented:
 - profiling and optimization;
 - compatibility certification.
 
-The GitHub Actions build passed on 2026-12-13 for commit `284a716995e8ea5bfa8e03762766c617c388d15d`. This verifies the build pipeline at that commit; it does not verify in-game rendering behavior.
+The GitHub Actions build passed on 2026-12-13 for commit `284a716995e8ea5bfa8e03762766c617c388d15d`. Later documentation and runtime-contract commits are undergoing CI verification; do not treat the older successful run as validation of the latest `main`. A successful build does not verify in-game rendering behavior.
 
 ## 11. Implementation rule
 
