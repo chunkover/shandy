@@ -25,6 +25,7 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 - [x] Inspect exact Fabric API 0.169.3+26.4 event/context sources and NeoForge 26.4.x event sources; record the loader asymmetry in the rendering research document.
 - [ ] Reconcile the inspected NeoForge 26.4.x branch source with the exact pinned NeoForge artifact version before implementing adapters.
 - [x] Define backend lifecycle states and a pure transition validator (`BackendLifecycle`).
+- [x] Implement a common lifecycle-managed backend base with render-thread guards, partial-init cleanup contract, idempotent close, and retryable cleanup failure.
 - [x] Define the loader-neutral render-thread executor contract and thread-affinity assertion.
 - [x] Define immutable backend capability reporting.
 - [ ] Import a real Minecraft-owned render input with explicit ownership.
