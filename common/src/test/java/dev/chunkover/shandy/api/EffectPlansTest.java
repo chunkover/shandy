@@ -27,6 +27,7 @@ class EffectPlansTest {
                 new ShaderResourceId("shandy", "examples/post/grayscale"),
                 plan.effects().getFirst().program()
         );
+        assertTrue(plan.effects().getFirst().parameters().isEmpty());
     }
 
     @Test
