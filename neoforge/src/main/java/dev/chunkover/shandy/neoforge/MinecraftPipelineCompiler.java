@@ -15,12 +15,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * Starts one Minecraft 26.4 pipeline compilation and finalizes it on the
- * caller-supplied render/reload executor.
+ * Starts Minecraft 26.4 pipeline setup on the supplied render executor,
+ * compiles asynchronously, and finalizes on that same executor.
  *
- * <p>The caller owns the returned compiled pipeline and must close it on the
- * render thread. Both executors must remain operational until the returned
- * future completes.</p>
+ * <p>PipelineBuilder construction and Pending.finishCompile() are both
+ * confined to {@code renderExecutor}. The compilation executor is used only
+ * for the asynchronous compile operation. The caller owns the returned
+ * compiled pipeline and must close it on the render thread.</p>
  */
 final class MinecraftPipelineCompiler {
     private MinecraftPipelineCompiler() {
@@ -32,60 +33,80 @@ final class MinecraftPipelineCompiler {
             Identifier pipelineId,
             RenderPassLayout.Subpass subpass,
             Executor compilationExecutor,
-            Executor finalizationExecutor
+            Executor renderExecutor
     ) {
         Objects.requireNonNull(device, "device");
         Objects.requireNonNull(program, "program");
         Objects.requireNonNull(pipelineId, "pipelineId");
         Objects.requireNonNull(subpass, "subpass");
         Objects.requireNonNull(compilationExecutor, "compilationExecutor");
-        Objects.requireNonNull(finalizationExecutor, "finalizationExecutor");
+        Objects.requireNonNull(renderExecutor, "renderExecutor");
 
-        MinecraftShaderSource source = new MinecraftShaderSource(program);
-        PipelineBuilder builder = new PipelineBuilder(device);
+        return PipelineCompilationCoordinator.startOn(renderExecutor, () -> {
+            MinecraftShaderSource source = null;
+            PipelineBuilder builder = null;
+            try {
+                source = new MinecraftShaderSource(program);
+                builder = new PipelineBuilder(device);
+                RenderPipeline pipeline = MinecraftShaderApi.createPipeline(
+                        pipelineId, source.vertexId(), source.fragmentId());
+                MinecraftShaderSource compilationSource = source;
+                PipelineBuilder compilationBuilder = builder;
+                CompletableFuture<CompiledRenderPipeline.Pending> compilation =
+                        MinecraftShaderApi.compileAsync(
+                                compilationBuilder, pipeline, subpass, compilationSource, compilationExecutor);
+                return PipelineCompilationCoordinator.finalizeOn(
+                        compilation,
+                        () -> closeSetupResources(compilationSource, compilationBuilder),
+                        renderExecutor,
+                        CompiledRenderPipeline.Pending::finishCompile
+                );
+            } catch (RuntimeException | Error failure) {
+                closeAfterSetupFailure(source, builder, failure);
+                throw failure;
+            }
+        });
+    }
+
+    private static void closeSetupResources(MinecraftShaderSource source, PipelineBuilder builder) {
+        RuntimeException failure = null;
         try {
-            RenderPipeline pipeline = MinecraftShaderApi.createPipeline(
-                    pipelineId, source.vertexId(), source.fragmentId());
-            CompletableFuture<CompiledRenderPipeline.Pending> compilation =
-                    MinecraftShaderApi.compileAsync(
-                            builder, pipeline, subpass, source, compilationExecutor);
-            return PipelineCompilationCoordinator.finalizeOn(
-                    compilation,
-                    () -> {
-                        RuntimeException failure = null;
-                        try {
-                            source.close();
-                        } catch (RuntimeException closeFailure) {
-                            failure = closeFailure;
-                        }
-                        try {
-                            builder.close();
-                        } catch (RuntimeException closeFailure) {
-                            if (failure == null) {
-                                failure = closeFailure;
-                            } else {
-                                failure.addSuppressed(closeFailure);
-                            }
-                        }
-                        if (failure != null) {
-                            throw failure;
-                        }
-                    },
-                    finalizationExecutor,
-                    CompiledRenderPipeline.Pending::finishCompile
-            );
-        } catch (RuntimeException | Error failure) {
+            source.close();
+        } catch (RuntimeException closeFailure) {
+            failure = closeFailure;
+        }
+        try {
+            builder.close();
+        } catch (RuntimeException closeFailure) {
+            if (failure == null) {
+                failure = closeFailure;
+            } else {
+                failure.addSuppressed(closeFailure);
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private static void closeAfterSetupFailure(
+            MinecraftShaderSource source,
+            PipelineBuilder builder,
+            Throwable failure
+    ) {
+        if (source != null) {
             try {
                 source.close();
             } catch (RuntimeException closeFailure) {
                 failure.addSuppressed(closeFailure);
             }
+        }
+        if (builder != null) {
             try {
                 builder.close();
             } catch (RuntimeException closeFailure) {
                 failure.addSuppressed(closeFailure);
             }
-            throw failure;
         }
     }
 }
