@@ -138,7 +138,7 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
         }
     }
 
-    private static final class Generation<T> {
+    private static final class Generation<T extends AutoCloseable> {
         private final long id;
         private final T value;
         private int leases;
