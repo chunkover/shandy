@@ -17,6 +17,8 @@ class EffectParameterSchemaTest {
         EffectParameterBlock block = VIGNETTE.pack(Effects.vignette(0.375));
         var data = block.data();
         assertEquals(16, block.byteSize());
+        assertEquals(1, block.parameterCount());
+        org.junit.jupiter.api.Assertions.assertFalse(block.isEmpty());
         assertEquals(ByteOrder.nativeOrder(), data.order());
         assertEquals(0.375f, data.getFloat(0));
     }
