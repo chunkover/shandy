@@ -5,7 +5,7 @@ import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderTarget;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
