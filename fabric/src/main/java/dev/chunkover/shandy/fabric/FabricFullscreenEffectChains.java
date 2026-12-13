@@ -3,6 +3,7 @@ package dev.chunkover.shandy.fabric;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import dev.chunkover.shandy.api.EffectParameterBlock;
 import dev.chunkover.shandy.api.FullscreenEffectChainPlan;
 import dev.chunkover.shandy.api.RenderPassProfile;
 import dev.chunkover.shandy.api.ShaderResourceId;
@@ -42,8 +43,8 @@ public final class FabricFullscreenEffectChains {
 
         @Override public void renderPass(FullscreenChainTargetSnapshot<GpuTextureView> snapshot,
                 FullscreenEffectChainPlan.Pass pass,
-                FullscreenEffectChainController.Lease<CompiledRenderPipeline> lease, GpuSampler sampler) {
-            FabricRenderTargetEvents.renderFullscreenChainPass(snapshot, pass, unwrap(lease), sampler);
+                FullscreenEffectChainController.Lease<CompiledRenderPipeline> lease, GpuSampler sampler, EffectParameterBlock parameters) {
+            FabricRenderTargetEvents.renderFullscreenChainPass(snapshot, pass, unwrap(lease), sampler, parameters);
         }
 
         @Override public void composite(FullscreenChainTargetSnapshot<GpuTextureView> snapshot,
