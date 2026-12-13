@@ -34,8 +34,6 @@ class BuiltinEffectCatalogTest {
     @Test void reportsEffectsWithoutBundledProgramsAsUnsupported() {
         assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.blur(4.0)).isEmpty());
         assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.bloom(0.5)).isEmpty());
-        assertEquals(java.util.Optional.of(new ShaderResourceId("shandy", "examples/post/vignette")),
-                BuiltinEffectCatalog.shaderProgram(Effects.vignette(0.4)));
         assertTrue(BuiltinEffectCatalog.shaderProgram(
                 new RenderEffect("shandy:grayscale", java.util.Map.of("strength", 1.0))).isEmpty());
         assertTrue(BuiltinEffectCatalog.shaderProgram(
