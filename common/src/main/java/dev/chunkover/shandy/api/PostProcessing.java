@@ -79,7 +79,7 @@ public final class PostProcessing {
             EffectResolution resolution = EffectPlans.resolve(pipeline);
             if (resolution.plan().isEmpty()) {
                 throw new UnsupportedOperationException(
-                        "No bundled shader is available for effect(s): " + resolution.unsupportedEffects());
+                        "No bundled shader is available for effect(s): " + resolution.unsupportedEffectIds());
             }
             FullscreenEffectPlan fullscreen = FullscreenEffectPlans.resolve(
                     resolution.plan().orElseThrow()).orElseThrow(() ->
