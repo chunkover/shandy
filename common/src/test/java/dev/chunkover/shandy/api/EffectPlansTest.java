@@ -31,6 +31,20 @@ class EffectPlansTest {
     }
 
     @Test
+    void resolvesVignetteAndPreservesItsPackedParameter() {
+        RenderPipeline pipeline = RenderPipelines.create().source(RenderSource.WORLD)
+                .effect(Effects.vignette(0.65)).output(RenderTarget.SCREEN).build();
+
+        EffectPlan plan = EffectPlans.resolve(pipeline).plan().orElseThrow();
+        EffectPlan.ResolvedEffect vignette = plan.effects().getFirst();
+
+        assertEquals(new ShaderResourceId("shandy", "examples/post/vignette"), vignette.program());
+        assertEquals(1, vignette.parameters().parameterCount());
+        assertEquals(16, vignette.parameters().byteSize());
+        assertEquals(0.65f, vignette.parameters().data().getFloat(0), 0.00001f);
+    }
+
+    @Test
     void resolvesInvertAndSepiaInDeclaredOrder() {
         RenderPipeline pipeline = RenderPipelines.create().source(RenderSource.WORLD)
                 .effect(Effects.invert()).effect(Effects.sepia()).output(RenderTarget.SCREEN).build();
