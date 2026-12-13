@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "shandy_community_effect_example",
+  "version": "${version}",
+  "name": "Shandy Community Effect Example",
+  "description": "A minimal Fabric consumer mod demonstrating a Shandy-registered GLSL effect.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "examplemod.ExampleMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "shandy": "*"
+  }
+}
