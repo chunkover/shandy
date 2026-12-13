@@ -90,6 +90,7 @@ Read these before changing architecture or public APIs:
 - [Community effect extensions](docs/COMMUNITY_EFFECT_EXTENSIONS.md) — add namespaced GLSL effects through the provider API
 - [Community effect consumer example](examples/community-effect/README.md) — runnable Fabric mod with provider registration and parameterized GLSL resources
 - [Loader runtime integration](docs/LOADER_RUNTIME_INTEGRATION.md)
+- [Client runtime smoke testing](docs/CLIENT_RUNTIME_SMOKE_TESTING.md) — client-launch, GPU-submission, reload, and visual-verification acceptance gates
 - [Contributor and AI agent guide](CONTRIBUTING.md)
 - [Roadmap](ROADMAP.md)
 
