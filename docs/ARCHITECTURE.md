@@ -98,7 +98,8 @@ Implemented common runtime contracts in `dev.chunkover.shandy.runtime`:
 - `BackendState` and `BackendLifecycle` define and validate backend lifecycle transitions;
 - `RenderCapability` and immutable `BackendCapabilities` report explicitly supported features;
 - `RenderThreadExecutor` defines render-thread detection, task submission, and a fail-fast assertion;
-- `RenderBackend` is the loader-neutral backend SPI.
+- `RenderBackend` is the loader-neutral backend SPI;
+- `ResourceEpoch` / `ResourceEpochToken` provide generation-based stale-handle detection.
 
 These are pure common contracts. No Fabric or NeoForge backend implementation, render-thread task queue, or GPU pass execution exists yet.
 
@@ -170,6 +171,7 @@ Not implemented:
 - runtime render hooks;
 - executable render backend;
 - loader-specific render-thread executor implementation;
+- GPU resource handles and their lease/access semantics (the epoch primitive alone is not a complete resource manager);
 - GPU resource manager;
 - render graph compiler/scheduler;
 - actual built-in shader/effect execution;
