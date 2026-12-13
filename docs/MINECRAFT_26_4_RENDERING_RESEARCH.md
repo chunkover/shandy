@@ -230,3 +230,83 @@ The Fabric rendering guide currently identifies itself as 26.3 in its version na
 - Which renderer modifications preserve the relevant event contract?
 
 These questions must be answered from the pinned source and a working client before the adapter is marked implemented.
+
+
+## 10. RenderPearl API surface inspected for the first shader pass
+
+A decompilation of the Minecraft 26.4-rc-1 client was inspected on 2026-12-13 to establish the actual public API shape. This is a source-level research aid, **not** a substitute for compiling against Shandy's exact pinned Minecraft artifact. Reconcile signatures against that artifact before implementation.
+
+### 10.1 Command encoder operations
+
+The inspected `com.mojang.renderpearl.api.commands.CommandEncoder` exposes:
+
+- `createRenderPass(RenderPassDescriptor)`;
+- `clearColorTexture`, `clearColorAndDepthTextures`, `clearDepthTexture`, and `clearStencilTexture`;
+- `writeToTexture`;
+- `copyBufferToTexture`;
+- `copyTextureToBuffer`;
+- `copyTextureToTexture`;
+- `createFence`;
+- `submit()`.
+
+There is no encoder `close()` method in this interface. A command encoder is submitted explicitly. Render passes are closeable and must be closed before submission.
+
+The texture copy method takes a source texture, destination texture, mip level, destination offset, source offset, and extent. This makes a copy-based intermediate path technically possible, but it does **not** prove that an imported Minecraft target has copy-source usage, compatible format/sample count, or a safe lifetime at every loader callback. Do not add a main-target copy until those conditions are checked at runtime and in the pinned API.
+
+### 10.2 Texture usage flags
+
+The inspected `GpuTexture` declares:
+- `USAGE_COPY_DST`;
+- `USAGE_COPY_SRC`;
+- `USAGE_TEXTURE_BINDING`;
+- `USAGE_RENDER_ATTACHMENT`;
+- `USAGE_CUBEMAP_COMPATIBLE`.
+
+A Shandy-owned intermediate texture intended for both sampling and render attachment must request the corresponding usage flags at creation. Copy usage must be requested explicitly when using copy commands. Do not infer usage from the fact that a `GpuTextureView` exists.
+
+### 10.3 Render pass attachment contract
+
+`RenderPassDescriptor` is built with a `RenderPassLayout` and ordered attachments. The builder validates attachment count, format equality against the layout, and matching view dimensions. Each attachment records load/store behavior and an optional clear value.
+
+The default `CommandEncoder#createRenderPass(label, layout, colorView, clearColor)` overload builds a descriptor and a render area matching the color view. For multi-attachment passes, construct the descriptor explicitly so load/store and depth semantics remain visible in Shandy's adapter.
+
+### 10.4 Shader pipeline path
+
+The inspected client exposes the following division:
+
+1. `com.mojang.blaze3d.pipeline.RenderPipeline` describes shader identifiers, bind-group layouts, color target state, vertex format, topology, culling, depth/stencil state, and push-constant size.
+2. `ShaderSource` supplies shader text and include contents.
+3. `GlslCompiler.compileToSpv(...)` compiles GLSL to SPIR-V using device information and shader defines.
+4. `GpuDevice.createSpvModule(...)` creates a RenderPearl shader module.
+5. `CompiledRenderPipeline.CreateInfo` carries shader modules, vertex bindings/attributes, uniforms, attachment subpass, and pipeline state.
+6. `GpuDevice.compilePipeline(createInfo)` returns a pending compiled pipeline.
+7. `RenderPass.setPipeline(...)`, `setUniform(...)`, vertex/index buffer binding, and draw methods execute the pipeline inside a compatible pass.
+
+Minecraft also has `PipelineBuilder` and `PipelineCache`, which compile a vanilla `RenderPipeline` against a `ShaderSource` and a specific `RenderPassLayout.Subpass`. Shandy should investigate reuse of this supported path before implementing its own shader compiler/cache. The common Shandy API should not expose these Minecraft-specific types.
+
+### 10.5 Fullscreen pass constraints
+
+A visible post-process pass needs more than a shader file. Before implementation, the adapter must settle:
+- the source target's actual usage flags, format, dimensions, and sample count;
+- whether the source can be sampled in the selected callback;
+- a separate output attachment (never sample and render to the same texture in one pass);
+- a pipeline compiled for the exact output attachment layout/subpass;
+- a valid vertex-input strategy (or a verified vertex-buffer-free path);
+- sampler and uniform binding declarations matching shader reflection;
+- load/store behavior that preserves the destination when required;
+- resource lifetime through command submission and GPU completion.
+
+The next implementation should first produce a loader-local, Shandy-owned off-screen fullscreen pass. Only after that passes runtime validation should Shandy attempt to composite into a borrowed Minecraft main target. This avoids risking the game's primary color buffer while shader compilation, binding, and draw semantics are still being proven.
+
+### 10.6 Reference source
+
+The source-level inspection used the public decompilation repository:
+- [Minecraft 26.4-rc-1 client decompilation](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1)
+- [CommandEncoder.java](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1/blob/main/sources/com/mojang/renderpearl/api/commands/CommandEncoder.java)
+- [GpuDevice.java](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1/blob/main/sources/com/mojang/renderpearl/api/device/GpuDevice.java)
+- [CompiledRenderPipeline.java](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1/blob/main/sources/com/mojang/renderpearl/api/pipeline/CompiledRenderPipeline.java)
+- [RenderPassDescriptor.java](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1/blob/main/sources/com/mojang/renderpearl/api/commands/RenderPassDescriptor.java)
+- [RenderPipeline.java](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1/blob/main/sources/com/mojang/blaze3d/pipeline/RenderPipeline.java)
+- [PipelineBuilder.java](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1/blob/main/sources/com/mojang/blaze3d/pipeline/PipelineBuilder.java)
+
+Because this is an RC decompilation mirror, verify every method against the resolved stable 26.4 dependency and the exact NeoForge/Fabric runtime before relying on it.
