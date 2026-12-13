@@ -57,6 +57,7 @@ Acceptance criteria:
 - [x] Load vertex, fragment, and include source text from active resource packs.
 - [x] Add equivalent NeoForge resource reload integration.
 - [x] Centralize loader-relative shader/include path mapping in a common resource catalog and cover namespace, stage, include, duplicate, and builder-lifecycle behavior with unit tests.
+- [x] Share transactional source-read/catalog-build/publication logic across Fabric and NeoForge, with tests proving failed reads and invalid catalogs preserve the previous generation.
 - [ ] Add loader-level tests for resource-pack priority, missing stages, and reload failure.
 - [x] Add loader-neutral recursive GLSL include preprocessing with cycle detection, diagnostics, and source-line mapping.
 - [x] Prepare complete vertex/fragment programs against one resolver, with immutable per-stage source maps and structured failure diagnostics.
