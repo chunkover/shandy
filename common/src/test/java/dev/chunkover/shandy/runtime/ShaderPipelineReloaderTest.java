@@ -256,7 +256,7 @@ class ShaderPipelineReloaderTest {
     void recoversAfterMissingIncludeAppearsInLaterSourceGeneration() {
         ShaderSourceRepository sources = new ShaderSourceRepository();
         sources.publish(ShaderSourceMap.builder()
-                .shader(PROGRAM, ShaderStage.VERTEX, "#include \\"example:common/math\\"\\nvoid main() {}")
+                .shader(PROGRAM, ShaderStage.VERTEX, "#include \"example:common/math\"\nvoid main() {}")
                 .shader(PROGRAM, ShaderStage.FRAGMENT, "void main() {}")
                 .build());
         TestPipeline initial = new TestPipeline();
@@ -281,7 +281,7 @@ class ShaderPipelineReloaderTest {
         assertFalse(initial.closed);
 
         sources.publish(ShaderSourceMap.builder()
-                .shader(PROGRAM, ShaderStage.VERTEX, "#include \\"example:common/math\\"\\nvoid main() {}")
+                .shader(PROGRAM, ShaderStage.VERTEX, "#include \"example:common/math\"\nvoid main() {}")
                 .shader(PROGRAM, ShaderStage.FRAGMENT, "void main() {}")
                 .include(ShaderResourceId.parse("example:common/math"),
                         "float square(float x) { return x * x; }")
