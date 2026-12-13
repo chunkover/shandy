@@ -14,6 +14,7 @@ import org.joml.Vector4f;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * Records a full-screen triangle pass using Minecraft 26.4 RenderPearl.
@@ -42,7 +43,7 @@ final class MinecraftFullscreenPass {
                 FilterMode.LINEAR,
                 FilterMode.LINEAR,
                 1,
-                Optional.empty()
+                OptionalDouble.empty()
         );
     }
 
