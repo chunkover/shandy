@@ -172,3 +172,20 @@ The two adapters intentionally use their loader-native registration APIs:
 Fabric's `ResourceLoader` and NeoForge's `AddClientReloadListenersEvent`.
 Their public accessors expose the same common
 `ShaderSourceRepository.Snapshot` type.
+
+
+## 13. Loader-neutral GLSL include preprocessing (implemented)
+
+The common runtime provides `GlslIncludePreprocessor`. It accepts a root
+shader identifier, source text, and one `ShaderSource` resolver (normally a
+captured `ShaderSourceRepository.Snapshot`). It expands complete-line
+`#include "namespace:path"` directives recursively. Include IDs are absolute
+Shandy resource IDs; relative paths, macro-generated directives, and angle
+bracket syntax are intentionally unsupported in this initial contract.
+
+The preprocessor reports malformed directives, invalid IDs, missing includes,
+cycles, and nesting beyond 64 levels. A failed result has no expanded source.
+Successful results include an output-line-to-original-resource/line map for
+compiler diagnostics. It does not inject GLSL `#line` directives, compile
+GLSL, allocate native shaderc include objects, or change source snapshot
+ownership. Callers must use one immutable snapshot throughout preprocessing.
