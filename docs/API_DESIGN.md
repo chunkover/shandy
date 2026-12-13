@@ -359,3 +359,24 @@ runtime. The API hides shader and GPU implementation details from ordinary
 callers, but this first facade is not yet a complete effect manager: automatic
 resize policy, multi-effect scheduling, render-stage selection, and in-game
 smoke-test coverage remain outstanding.
+
+
+## 21. Ping-pong chain planning (implemented; execution pending)
+
+`FullscreenEffectPlans.resolveChain(EffectPlan)` now produces a deterministic,
+CPU-only pass assignment for an ordered world-to-screen effect sequence.
+Pass zero reads the borrowed scene input and writes buffer A; subsequent
+passes alternate A and B. Every pass reads the previous pass output, and the
+plan records which buffer must be composited to the screen. The immutable plan
+validates dependency continuity, final-buffer identity, and read/write
+non-aliasing before any GPU allocation is considered.
+
+This is an execution-planning foundation, not a claim that effect chains are
+rendered in-game. The current Fabric and NeoForge adapters still expose only
+one intermediate output target and the single-effect controller. The
+`PostProcessing` facade therefore continues to reject multiple effects.
+The bundled catalog also still provides only the grayscale shader; repeating
+grayscale is useful for exercising planner correctness but is not a meaningful
+multi-effect product feature. Next runtime work must allocate and resize two
+owned targets transactionally, route each pass to the correct views, acquire
+all required pipeline leases safely, and composite the final buffer.

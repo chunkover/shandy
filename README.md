@@ -43,7 +43,7 @@ Implemented foundations currently include:
 Important limits:
 
 - The common `Shandy.postProcessing()` facade is now connected to both loader adapters. It can install the bundled grayscale fullscreen effect without exposing shader or GPU APIs to callers.
-- The current high-level facade supports exactly one effect per session. Multi-effect chains are rejected until ping-pong render targets are implemented.
+- A CPU-only ping-pong chain planner now assigns ordered passes to alternating intermediate buffers and validates non-aliasing/dependencies. The high-level facade and loader runtime still support exactly one effect per session; multi-effect execution remains disabled until the two-target lifecycle and pass routing are implemented.
 - Only `Effects.grayscale()` currently has a bundled shader binding. `blur`, `bloom`, and `vignette` remain descriptors without executable bundled programs.
 - Call `enable()` and close the returned session on Minecraft's render thread. The current implementation owns a frame listener and per-frame GPU resources for the session.
 - Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
