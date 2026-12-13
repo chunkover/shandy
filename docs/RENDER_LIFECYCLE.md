@@ -1,6 +1,6 @@
 # Rendering Backend and Resource Lifecycle Contract
 
-> Status: common lifecycle contracts, frame-scoped borrowed main-color target callbacks on both loaders, and a tested lifecycle-managed backend base are implemented; GPU pass execution and owned GPU allocation are not implemented yet.
+> Status: common lifecycle contracts, frame-scoped borrowed main-color target callbacks, and a first off-screen RenderPearl clear-pass backend on both loaders are implemented. In-game smoke testing and general-purpose rendering remain pending.
 > Last reviewed: 2026-12-13
 
 ## 1. Scope
@@ -142,7 +142,7 @@ A safe sequence is conceptually:
 5. recreate persistent resources lazily or eagerly according to policy;
 6. resume only after required dependencies are ready.
 
-The actual sequence must be mapped to verified Minecraft 26.4 lifecycle callbacks. The current target callbacks are read-only observations and do not yet own or recreate GPU allocations.
+The actual sequence must be mapped to verified Minecraft 26.4 lifecycle callbacks. The current main-color target callbacks are read-only observations; the one-time probe uses a separate Shandy-owned off-screen texture and does not yet recreate persistent allocations on resize or reload.
 
 ## 9. Error handling
 
@@ -189,23 +189,33 @@ If initialization fails halfway through, all successfully created resources and 
 ## 12. Current implementation boundary
 
 Implemented in `common/.../runtime/`:
-- `BackendState` lifecycle vocabulary;
-- `BackendLifecycle` transition validation;
+- `BackendState` lifecycle vocabulary and `BackendLifecycle` transition validation;
 - `RenderCapability` and immutable `BackendCapabilities`;
-- `RenderThreadExecutor` interface and thread assertion;
-- `DelegatingRenderThreadExecutor` with task/failure propagation;
-- Fabric and NeoForge client event-loop adapters using `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`;
+- `RenderThreadExecutor` and `DelegatingRenderThreadExecutor` with task/failure propagation;
+- Fabric and NeoForge client event-loop adapters, with GPU adapters additionally asserting `RenderSystem.assertOnRenderThread()`;
 - `RenderTargetSnapshot<T>` as frame-scoped metadata for a borrowed GPU texture view;
-- Fabric `AFTER_RENDER_PASS` and NeoForge `RenderLevelStageEvent.AfterLevel` adapters that synchronously expose the main world color texture view to registered listeners;
-- `RenderBackend` loader-neutral SPI;
-- `AbstractRenderBackend`, which enforces render-thread-only initialization/shutdown and resource registration/invalidation, rejects duplicate initialization, cleans up partial initialization on explicit close, invalidates backend resources even when platform shutdown fails, and permits retry after cleanup failure;
-- backend-integrated resource operations (`registerResource`, `acquireResource`, `unregisterResource`, `invalidateResources`) backed by a registry that dispatches destroyers through the render-thread executor;
-- `ResourceEpoch` and `ResourceEpochToken` for stale-handle generation checks;
-- opaque `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` value types;
+- `RenderBackend` and `AbstractRenderBackend` with render-thread lifecycle/resource guards and retryable cleanup;
+- `ResourceEpoch` / `ResourceEpochToken`, opaque `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime`;
 - generic `ResourceRegistry<T>` and `ResourceLease<T>` with individual unregister, epoch invalidation, deferred owned-resource destruction, and borrowed-resource non-destruction.
 
-Implemented in the loader modules: a first concrete `AbstractRenderBackend` adapter on Fabric and NeoForge, lazily initialized from the valid render stage and closed during client shutdown; a one-time 1×1 RGBA8 Shandy-owned texture/view allocation; a RenderPearl render pass that clears the off-screen target; command submission; and lease-aware registry unregistration/destruction on the render thread. Probe failures are logged and disable further attempts for the client session rather than escaping into Minecraft's render callback. This is a GPU execution proof, not a visible effect: it does not modify the main framebuffer.\n\nStill not implemented or verified: an end-to-end in-game smoke test on both loaders, a user-facing shader/pipeline pass, persistent or resize-dependent GPU allocations, descriptor-aware pooling, resource reload recreation, or renderer compatibility. The borrowed main-color view remains callback-scoped and is not registered as a durable `ResourceRegistry` entry. The common registry and backend integration are implemented and route destruction to the render-thread executor, but they do not create or destroy actual GPU objects yet. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
+Implemented in the loader modules:
+- Fabric `LevelRenderEvents.AFTER_RENDER_PASS` and NeoForge `RenderLevelStageEvent.AfterLevel` hooks;
+- synchronous listener APIs that expose the borrowed main world color `GpuTextureView` only for the callback duration;
+- concrete first GPU backend adapters that lazily initialize on the render thread and close during client shutdown;
+- a one-time 1×1 RGBA8 Shandy-owned texture/view allocation per client session;
+- a RenderPearl render pass that clears that off-screen target, submits the command encoder, and releases the resource through the common lease-aware registry;
+- probe failure containment: failures are logged and disable further attempts for that client session rather than escaping into Minecraft's render callback.
 
+This is an actual GPU command/pass implementation in source, but it is only an off-screen clear probe. It does not modify the visible framebuffer or implement a user-facing shader/effect. Both loader variants compile in CI; actual in-game execution still requires smoke testing.
+
+Still not implemented or verified:
+- in-game smoke test on both loaders and multiple graphics backends;
+- a public Shandy-owned pass/shader API and visible output;
+- persistent or resize-dependent GPU allocations and descriptor-aware pooling;
+- automatic invalidation/recreation for resource reload, resize, world/session changes, and device recreation;
+- renderer compatibility certification.
+
+The main-color view remains callback-scoped and is not registered as a durable `ResourceRegistry` entry.
 ## 13. Required tests
 
 - backend state transition tests;
