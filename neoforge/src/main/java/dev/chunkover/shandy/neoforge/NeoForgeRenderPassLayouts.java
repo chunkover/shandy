@@ -30,3 +30,4 @@ public final class NeoForgeRenderPassLayouts {
         };
         return layout.subpass(0);
     }
+}
