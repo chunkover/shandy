@@ -516,3 +516,74 @@ For both commits, the GitHub Actions `Build all loader variants` step completed 
 
 The next implementation gate is therefore not another guessed wrapper: inspect the stable 26.4 implementation/bytecode for `finishCompile()` and the producer of `Pending`, then design an owner that finalizes exactly once on the correct thread and closes the resulting compiled pipeline on the correct lifecycle boundary.
 
+## 17. Pending compilation lifecycle and render-executor contract (2026-12-13)
+
+The previous section left the pending result's nullability and finalization scheduling unresolved. The following source-level implementation evidence closes those design questions sufficiently to implement a safe orchestration layer, while still keeping runtime validation separate.
+
+### 17.1 Stable compile-classpath contract
+
+Both loader-local API probes now also compile against:
+
+- `PipelineBuilder#compilePipeline(RenderPipeline, RenderPassLayout.Subpass, ShaderSource, Executor)`, returning `CompletableFuture<CompiledRenderPipeline.Pending>`;
+- `CompiledRenderPipeline.Pending#finishCompile()`, explicitly treated as nullable via `org.jspecify.annotations.Nullable`.
+
+Probe commits:
+- Fabric: `6432fa53a02cb83dc3781e3771edbc26e9037d2b`;
+- NeoForge: `0a72421403cde0f7e0d9602aff48cd075bbf232a`.
+
+These probes are compile-time checks only; the workflows determine whether the exact loader classpaths accept these signatures.
+
+### 17.2 PipelineBuilder failure behavior
+
+The inspected 26.4 source implementation of `com.mojang.blaze3d.pipeline.PipelineBuilder` shows:
+
+1. The executor overload delegates through `CompletableFuture.supplyAsync(..., executor)`. Shader lookup, preprocessing/compilation, reflection, and backend pipeline creation are therefore performed by the supplied executor.
+2. The synchronous overload builds backend create information and calls `GpuDevice.compilePipeline(createInfo)`.
+3. If shader source is missing or shader compilation fails, the builder returns `CompiledRenderPipeline.Pending.NULL`.
+4. Otherwise, it returns the backend's pending pipeline object.
+5. Temporary SPIR-V shader modules are closed after the backend pending object has been created.
+
+The public `Pending.NULL` implementation returns `null` from `finishCompile()`. A successful future completion therefore does **not** guarantee a usable compiled pipeline: the result of `finishCompile()` must be checked for null and converted into an explicit Shandy compilation failure/diagnostic.
+
+### 17.3 Vanilla's scheduling contract
+
+The inspected 26.4 `net.minecraft.client.renderer.ShaderManager` implementation schedules each pipeline approximately as follows:
+
+```java
+pipelineBuilder.compilePipeline(pipeline, subpass, shaderSource, taskExecutor)
+    .thenApplyAsync(CompiledRenderPipeline.Pending::finishCompile, reloadExecutor)
+```
+
+This establishes a deliberate two-executor lifecycle:
+
+- compile work is submitted to `taskExecutor`;
+- `finishCompile()` is submitted to `reloadExecutor`;
+- the resource-reload coordinator later applies the completed pipeline set on that same reload executor.
+
+Vanilla's `PipelineCache` also has a synchronous fallback path: it calls `compilePipeline(...).finishCompile()` directly in the cache lookup path. That path is intended for the renderer's synchronous pipeline lookup and can block; Shandy should not copy it for ordinary asynchronous compilation.
+
+The render-thread requirement is particularly important for the OpenGL backend, whose final driver shader/pipeline creation requires the graphics context. The vanilla scheduling pattern is the correct compatibility model: do not call `finishCompile()` inside the worker task, and do not assume that an arbitrary completion thread is safe. Shandy should accept/inject the platform's render/reload executor and finalize there. This does not mean the common module should import `RenderSystem` or otherwise hard-code a loader-specific thread API.
+
+### 17.4 Ownership and failure handling
+
+The source also confirms these lifecycle rules:
+
+- A null result from `finishCompile()` is a normal compile-failure outcome, not a successful pipeline.
+- A non-null `CompiledRenderPipeline` is a closeable GPU resource and must have one clear owner.
+- The pending object is a one-shot completion handle by design; Shandy must call `finishCompile()` once, on the designated finalization executor.
+- The shader-source adapter must remain open until the asynchronous compile stage has finished reading it. It can be closed after the compile future completes, not merely when finalization completes, because the frontend compile path has already closed its temporary shader modules before returning the pending backend object.
+- The resulting compiled pipeline must remain open while any render pass can bind it, and be closed only after it is removed from the active cache and no in-flight render pass can use it.
+- Cancellation of a dependent future must not be treated as proof that underlying compilation has stopped. Release the shader source only after the actual compile task/future has reached a terminal state.
+
+### 17.5 Evidence and version caveat
+
+The source implementation inspected for this section is the 26.4 decompiled/source mirror repository:
+- `src/com/mojang/blaze3d/pipeline/PipelineBuilder.java`;
+- `src/com/mojang/renderpearl/backend/api/BackendRenderPipeline.java`;
+- `src/com/mojang/blaze3d/pipeline/PipelineCache.java`;
+- `src/net/minecraft/client/renderer/ShaderManager.java`.
+
+Repository: `mc-dataminning/build-changes`. The implementation is stronger evidence than older 26.3 Javadocs or the 26.4-rc-1 mirror, but it is still a third-party source mirror rather than Mojang's published source. The exact method signatures are independently compile-checked by Shandy against both pinned loader classpaths. Keep this distinction in mind when updating Minecraft: re-check the corresponding stable source and repeat the compile probes.
+
+**Implementation decision:** the next production component should be a loader-local pipeline compilation coordinator with an injected compile executor and render/finalization executor. It should produce a typed success/failure result, close the native shader source after compile completion, finalize the pending handle exactly once on the finalization executor, and transfer ownership of a non-null compiled pipeline to a closeable cache entry. No draw calls should be added until that lifecycle is independently tested.
+
