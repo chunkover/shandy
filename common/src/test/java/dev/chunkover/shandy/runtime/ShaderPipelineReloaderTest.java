@@ -109,6 +109,71 @@ class ShaderPipelineReloaderTest {
         assertTrue(replacement.closed);
     }
 
+    @Test
+    void synchronousCompilerFailureReleasesSourceLeaseAndPreservesCurrentPipeline() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        AtomicInteger disposed = new AtomicInteger();
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "vertex")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "fragment")
+                .build(), disposed::incrementAndGet);
+        TestPipeline initial = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        IllegalStateException compilerFailure = new IllegalStateException("compiler setup failed");
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> {
+                    throw compilerFailure;
+                });
+
+        var result = reloader.reload(PROGRAM);
+
+        assertSame(compilerFailure, assertThrows(
+                java.util.concurrent.CompletionException.class, result::join).getCause());
+        assertEquals(0, disposed.get());
+        sources.publish(ShaderSourceMap.builder().build());
+        assertEquals(1, disposed.get());
+        assertEquals(1, cache.generation());
+        assertFalse(initial.closed);
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(initial.closed);
+    }
+
+    @Test
+    void asynchronousCompilerFailureReleasesSourceLeaseAndPreservesCurrentPipeline() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        AtomicInteger disposed = new AtomicInteger();
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "vertex")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "fragment")
+                .build(), disposed::incrementAndGet);
+        TestPipeline initial = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        CompletableFuture<Optional<TestPipeline>> pending = new CompletableFuture<>();
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> pending);
+
+        var result = reloader.reload(PROGRAM);
+        sources.publish(ShaderSourceMap.builder().build());
+        assertEquals(0, disposed.get());
+
+        pending.completeExceptionally(new IllegalArgumentException("shader compile failed"));
+
+        assertThrows(java.util.concurrent.CompletionException.class, result::join);
+        assertEquals(1, disposed.get());
+        assertEquals(1, cache.generation());
+        assertFalse(initial.closed);
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(initial.closed);
+    }
+
     private static final class TestPipeline implements AutoCloseable {
         private boolean closed;
 
