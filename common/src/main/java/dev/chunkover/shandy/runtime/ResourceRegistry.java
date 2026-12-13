@@ -84,6 +84,29 @@ public final class ResourceRegistry<T> implements AutoCloseable {
     }
 
     /**
+     * Unregisters one resource. Existing leases remain valid until closed,
+     * while new acquisitions are rejected immediately.
+     *
+     * @return true when the exact handle was registered and removed
+     */
+    public boolean unregister(ResourceHandle handle) {
+        Objects.requireNonNull(handle, "handle");
+        List<Runnable> destroyers = new ArrayList<>(1);
+        synchronized (this) {
+            ensureOpen();
+            Entry<T> entry = entries.get(handle.id());
+            if (entry == null || !entry.handle.equals(handle) || entry.retired) {
+                return false;
+            }
+            entries.remove(handle.id());
+            entry.retired = true;
+            collectDestroyer(entry, destroyers);
+        }
+        runDestroyers(destroyers);
+        return true;
+    }
+
+    /**
      * Invalidates all current handles and retires every registered resource.
      * Active leases remain usable until closed; owned values are destroyed
      * after their final lease is released.
