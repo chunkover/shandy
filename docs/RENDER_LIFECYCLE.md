@@ -1,0 +1,195 @@
+# Rendering Backend and Resource Lifecycle Contract
+
+> Status: proposed contract; no runtime backend is implemented yet.
+> Last reviewed: 2026-12-13
+
+## 1. Scope
+
+This document specifies the responsibilities expected of the future rendering backend and the lifecycle rules that every adapter must honor.
+
+The first implementation target is not an abstract universal GPU API. It is the rendering environment exposed by the supported Minecraft 26.4 client and the two loader integrations. Abstraction should follow verified platform capabilities rather than inventing unsupported portability.
+
+## 2. Backend responsibilities
+
+A backend implementation is expected to provide:
+
+1. Initialization and shutdown.
+2. Render-thread identification and task dispatch.
+3. Capability discovery.
+4. Import of Minecraft-owned render inputs.
+5. Creation and destruction of Shandy-owned resources.
+6. Execution of supported pass types.
+7. Resource invalidation and recreation.
+8. Runtime diagnostics and failure reporting.
+
+The common API should describe these operations through interfaces and value types. The Fabric and NeoForge modules implement them using their actual supported hooks and rendering APIs.
+
+## 3. Lifecycle state machine
+
+Proposed backend states:
+
+- `UNINITIALIZED`: no backend resources exist.
+- `INITIALIZING`: platform integration and required resources are being prepared.
+- `READY`: backend may accept graph executions.
+- `INVALIDATING`: current resources are being marked unusable due to reload, resize, or context change.
+- `RECREATING`: dependent resources are being recreated.
+- `SHUTTING_DOWN`: registrations and owned resources are being released.
+- `FAILED`: initialization or recovery failed; execution is disabled until an explicit recovery path.
+
+Expected transitions:
+
+```text
+UNINITIALIZED -> INITIALIZING -> READY
+READY -> INVALIDATING -> RECREATING -> READY
+READY -> SHUTTING_DOWN -> UNINITIALIZED
+INITIALIZING -> FAILED
+RECREATING -> FAILED
+FAILED -> SHUTTING_DOWN -> UNINITIALIZED
+```
+
+The implementation may refine this state machine, but it must preserve the core guarantees:
+- no graph executes before the backend is ready;
+- invalidated handles cannot be used;
+- shutdown is idempotent;
+- partial initialization is cleaned up;
+- failure is visible to the caller and diagnostics.
+
+## 4. Render-thread contract
+
+The backend must define which operations require the render thread. At minimum, GPU resource creation, GPU resource destruction, binding, and command submission are expected to be render-thread-bound unless the exact Minecraft API documents otherwise.
+
+A future `RenderThreadExecutor` should provide:
+- `isRenderThread()` or equivalent assertion;
+- immediate execution when already on the render thread where safe;
+- enqueue/submit for work that must run later;
+- clear behavior during shutdown;
+- error propagation or reporting for rejected tasks.
+
+Do not block the render thread waiting for work that itself must execute on that thread. Avoid synchronous cross-thread waits that can deadlock.
+
+Common code should not assume the render thread is the Java main thread. Those concepts may coincide in some contexts but must not be conflated in the contract.
+
+## 5. Resource ownership
+
+Every resource handle must communicate or imply a clear owner.
+
+### Imported resources
+
+Created and owned by Minecraft or another integration. Shandy may borrow them under a documented validity window. Shandy must not destroy them unless ownership is explicitly transferred.
+
+Examples may include the main color target or depth data exposed by a verified render stage.
+
+### Transient resources
+
+Owned by Shandy and intended for a limited graph execution/frame. They may be reused only after lifetime analysis proves that previous contents are no longer needed and the resource descriptor is compatible.
+
+### Persistent resources
+
+Owned by a pipeline or subsystem across multiple frames. They require explicit disposal and invalidation behavior.
+
+### History resources
+
+Retain prior-frame data for temporal effects. They need defined reset behavior when camera, world, dimensions, render scale, or other relevant inputs change.
+
+### Exported resources
+
+Intentionally made available to external consumers. They cannot be returned to an allocator until the external ownership/lease contract ends.
+
+Raw GPU objects should not escape the backend unless the low-level API explicitly documents the risks and lifetime.
+
+## 6. Invalidation matrix
+
+The following is the initial expected matrix. Each resource type may refine it, and implementation tests must verify it.
+
+| Event | Imported handles | Transient resources | Persistent resources | History resources |
+| --- | --- | --- | --- | --- |
+| Resource reload | Reacquire if source identity/validity changes | Discard active allocations as needed | Rebuild if dependent on reloaded assets | Reset if shader/assets/inputs changed |
+| Window resize | Reacquire current target and dimensions | Recreate dimension-dependent allocations | Recreate if dimensions are part of descriptor | Reset temporal history |
+| Render scale change | Re-evaluate dimensions | Recreate dimension-dependent allocations | Recreate if dimension-dependent | Reset history |
+| World/session change | Reacquire world-owned inputs | End current execution scope | Dispose world-scoped resources | Reset world-dependent history |
+| Backend recreation | Re-import all external resources | Destroy all backend allocations | Recreate from descriptors | Reset all history |
+| Pipeline disposal | Stop borrowing for this pipeline | Release after execution ends | Dispose owned resources | Dispose history resources |
+
+A handle should carry a generation/epoch or equivalent validity mechanism so stale references can be rejected after recreation.
+
+## 7. Resize and dimension policy
+
+Dimensions must not be assumed to equal the window's logical GUI dimensions.
+
+The model should distinguish:
+- physical framebuffer dimensions;
+- GUI-scaled dimensions;
+- render target dimensions;
+- per-pass resolution scale;
+- viewport/scissor dimensions.
+
+A resource descriptor should resolve its dimensions against a specific frame/context. If dimensions change, dimension-dependent allocations must be recreated safely.
+
+Zero-sized or temporarily unavailable targets must be handled explicitly; do not allocate invalid textures or divide by zero.
+
+## 8. Resource reload
+
+Reload handling must coordinate shader/program recreation and other assets that may be reloaded by Minecraft.
+
+A safe sequence is conceptually:
+1. stop scheduling affected pipelines;
+2. mark dependent resources invalid;
+3. dispose owned resources on the correct thread;
+4. rebuild shader/program state and descriptors;
+5. recreate persistent resources lazily or eagerly according to policy;
+6. resume only after required dependencies are ready.
+
+The actual sequence must be mapped to verified Minecraft 26.4 lifecycle callbacks.
+
+## 9. Error handling
+
+Backend failures should carry:
+- backend identity and state;
+- pipeline and pass identifier;
+- operation being attempted;
+- resource identifier and descriptor, if relevant;
+- original exception/cause;
+- whether the pipeline was disabled or partially executed.
+
+The framework must define recovery behavior. It must not silently continue using invalid resources or return a stale prior-frame result unless the fallback is explicitly declared.
+
+## 10. Capabilities
+
+Capabilities should be discovered from the actual backend and runtime configuration, not inferred from the loader name alone.
+
+Potential capability dimensions include:
+- supported texture formats and usages;
+- depth/stencil availability at a stage;
+- multisample support and resolve behavior;
+- shader language/profile features exposed by Minecraft;
+- compute or storage access, if genuinely available;
+- maximum texture dimensions;
+- supported sampling/filtering modes;
+- external target import support.
+
+A graph should declare requirements and be rejected with diagnostics if they are unavailable. Do not design the first milestone around capabilities that the target Minecraft renderer does not expose.
+
+## 11. Teardown and partial failure
+
+Shutdown must:
+- prevent new graph submissions;
+- drain or reject pending tasks according to a documented policy;
+- release Shandy-owned resources on the correct thread;
+- unregister platform callbacks;
+- invalidate all outstanding handles;
+- be safe to call more than once.
+
+If initialization fails halfway through, all successfully created resources and registrations must be released. Tests should inject failures at multiple initialization points.
+
+## 12. Required tests
+
+- backend state transition tests;
+- wrong-thread operation assertions;
+- queued task behavior before readiness and during shutdown;
+- resource generation invalidation;
+- resize and reload recreation;
+- world/session transition cleanup;
+- partial initialization rollback;
+- repeated shutdown;
+- capability mismatch diagnostics;
+- no use-after-dispose in pass execution.
