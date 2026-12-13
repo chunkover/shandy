@@ -1,6 +1,6 @@
 # Client Runtime Smoke Testing
 
-> Status: test strategy documented; no automated Minecraft client launch is wired into CI yet.
+ > Status: staging execution is automated; actual Minecraft client launch and rendering remain unverified.
 > Last reviewed: 2026-12-13
 
 ## Purpose
@@ -16,9 +16,9 @@ The current build uses Fabric Loom for the Fabric module and ModDevGradle for Ne
 - Fabric: `:fabric:runClient`
 - NeoForge: `:neoforge:runClient`
 
-Both task configurations are now verified in CI with Gradle `--dry-run`. Each run task depends on a staging task that builds the matching community-effect example JAR and copies it into that loader's development run directory. This makes the intended consumer example part of the launch classpath/mods folder rather than merely compiling it as a separate artifact.
+Both task configurations are verified in CI with Gradle `--dry-run`. CI also executes both staging tasks and inspects the resulting JARs in their intended development `mods` directories, including loader metadata, the consumer entrypoint, and shader assets. Each run task depends on its corresponding staging task.
 
-The dry-run verifies task registration and dependency wiring only. It does not execute the copy, start Minecraft, initialize a graphics device, or prove a Shandy effect rendered. A client process remaining open is not a passing test, and a successful launch alone does not prove visible output.
+The staging check proves that the example JAR is actually copied to the configured directory. The dry-run verifies task registration and dependency wiring. Neither check starts Minecraft, initializes a graphics device, or proves a Shandy effect rendered. A client process remaining open is not a passing test, and a successful launch alone does not prove visible output.
 
 ## Verification layers
 
@@ -80,6 +80,7 @@ The repository's exact client task names are confirmed by CI dry-runs, but the h
 - [x] Fabric and NeoForge consumer example JARs are checked for required metadata, entrypoints, and shader assets.
 - [x] Resolve the Fabric and NeoForge client launch task graphs in CI.
 - [x] Wire each client launch task to stage its matching community example JAR.
+- [x] Execute both staging tasks in CI and inspect the staged JAR contents.
 - [ ] Launch a Fabric 26.4 client with the community example.
 - [ ] Launch a NeoForge 26.4 client with the community example.
 - [ ] Observe successful effect and composite pipeline publication in both clients.
