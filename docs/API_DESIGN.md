@@ -20,7 +20,7 @@ The current common module contains:
 - `RenderPipeline`: immutable source/effect/target description.
 - `RenderPipelines`: builder for the current descriptor model.
 
-These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The runtime now also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
+These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The common API now also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. These types establish resource identity and source lookup only: no resource-pack integration, GLSL compilation, reflection, uniform binding, or GPU pipeline execution is implemented yet. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
 
 ## 3. Loader-specific frame input callbacks
 
