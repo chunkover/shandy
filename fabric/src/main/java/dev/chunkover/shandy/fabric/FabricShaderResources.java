@@ -116,14 +116,6 @@ public final class FabricShaderResources {
             return path.substring(root.length() + 1);
         }
 
-        private static String stripExtension(String path) {
-            return path.substring(0, path.lastIndexOf('.'));
-        }
-
-        private static ShaderResourceId id(Identifier location, String path) {
-            return new ShaderResourceId(location.getNamespace(), path);
-        }
-
         private static String read(Identifier location, Resource resource) {
             try {
                 return resource.readAllAsString();
