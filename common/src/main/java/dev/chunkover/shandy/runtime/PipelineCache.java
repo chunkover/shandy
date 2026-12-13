@@ -1,6 +1,7 @@
 package dev.chunkover.shandy.runtime;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -8,10 +9,11 @@ import java.util.function.Consumer;
  * Owns the currently published compiled pipeline and retires replaced
  * pipelines only after all render operations holding a lease have completed.
  *
- * <p>All values are closed exactly once. The disposal dispatcher controls the
- * thread on which native pipeline destruction occurs. Use a dispatcher that
- * executes inline on the graphics thread and enqueues otherwise. Asynchronous
- * dispatchers are responsible for reporting failures after enqueueing.</p>
+ * <p>The cache may start empty so a runtime can be constructed before its
+ * first resource-pack compilation succeeds. Until the first publication,
+ * {@link #tryAcquire()} returns an empty result and {@link #acquire()} fails
+ * fast. All values are closed exactly once. The disposal dispatcher controls
+ * the thread on which native pipeline destruction occurs.</p>
  *
  * @param <T> compiled, closeable backend pipeline
  */
@@ -19,41 +21,57 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
     private final Object lock = new Object();
     private final Consumer<Runnable> disposalDispatcher;
     private Generation<T> current;
-    private long nextGeneration = 1;
+    private long nextGeneration;
     private boolean closed;
 
-    /** Creates a cache that disposes pipelines on the calling thread. */
+    /** Creates an empty cache that disposes pipelines on the calling thread. */
+    public PipelineCache() {
+        this(Runnable::run);
+    }
+
+    /** Creates an empty cache with explicit native-resource disposal dispatch. */
+    public PipelineCache(Consumer<Runnable> disposalDispatcher) {
+        this.disposalDispatcher = Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
+    }
+
+    /** Creates a cache with an initial published pipeline. */
     public PipelineCache(T initial) {
         this(initial, Runnable::run);
     }
 
-    /**
-     * Creates a cache with explicit native-resource disposal dispatch.
-     *
-     * <p>The dispatcher must not block waiting for work that requires the
-     * calling thread. It should execute inline when already on the graphics
-     * thread and enqueue otherwise.</p>
-     */
+    /** Creates a cache with an initial pipeline and explicit disposal dispatch. */
     public PipelineCache(T initial, Consumer<Runnable> disposalDispatcher) {
+        this(disposalDispatcher);
         current = new Generation<>(1, Objects.requireNonNull(initial, "initial"));
-        this.disposalDispatcher = Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
+        nextGeneration = 1;
     }
 
-    /** Acquires the currently published pipeline. */
+    /** Acquires the currently published pipeline, failing if the cache is empty. */
     public Lease<T> acquire() {
         synchronized (lock) {
             ensureOpen();
+            if (current == null) {
+                throw new IllegalStateException("No compiled pipeline has been published");
+            }
             current.leases++;
             return new Lease<>(this, current);
         }
     }
 
+    /** Acquires the current pipeline when one has been published. */
+    public Optional<Lease<T>> tryAcquire() {
+        synchronized (lock) {
+            ensureOpen();
+            if (current == null) {
+                return Optional.empty();
+            }
+            current.leases++;
+            return Optional.of(new Lease<>(this, current));
+        }
+    }
+
     /**
      * Atomically publishes a fully constructed replacement.
-     *
-     * <p>The old pipeline is disposed immediately if it has no leases,
-     * otherwise its final lease schedules disposal. The replacement remains
-     * published if disposal dispatch fails.</p>
      *
      * @return the generation number assigned to the replacement
      */
@@ -63,23 +81,27 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
         long generation;
         synchronized (lock) {
             ensureOpen();
-            if (replacement == current.value) {
+            if (current != null && replacement == current.value) {
                 throw new IllegalArgumentException("Replacement must be a distinct pipeline");
             }
-            generation = ++nextGeneration;
+            generation = nextGeneration = Math.incrementExact(nextGeneration);
             retired = current;
             current = new Generation<>(generation, replacement);
-            retired.retired = true;
+            if (retired != null) {
+                retired.retired = true;
+            }
         }
-        disposeIfUnused(retired);
+        if (retired != null) {
+            disposeIfUnused(retired);
+        }
         return generation;
     }
 
-    /** Returns the generation currently published. */
+    /** Returns the current generation, or zero before the first publication. */
     public long generation() {
         synchronized (lock) {
             ensureOpen();
-            return current.id;
+            return nextGeneration;
         }
     }
 
@@ -93,9 +115,14 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
             }
             closed = true;
             retired = current;
-            retired.retired = true;
+            current = null;
+            if (retired != null) {
+                retired.retired = true;
+            }
         }
-        disposeIfUnused(retired);
+        if (retired != null) {
+            disposeIfUnused(retired);
+        }
     }
 
     private void release(Generation<T> generation) {
