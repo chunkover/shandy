@@ -2,14 +2,12 @@
 
 ## Status
 
-This document records the verified Minecraft 26.4 RenderPearl constraints for
-parameterized built-in effects. It is an implementation design note, not a
-claim that effect parameters are currently uploaded to the GPU.
+This document records the parameter ABI and the current Minecraft 26.4
+RenderPearl implementation. The CPU-to-GPU path is now wired for Vignette in
+both loader adapters; actual in-game visual verification is still pending.
 
-At present, `RenderEffect` carries immutable finite `double` parameters,
-but the bundled grayscale, invert, and sepia programs accept no parameters.
-The catalog intentionally rejects non-empty parameter maps for those effects.
-Blur, bloom, and vignette remain unsupported descriptors.
+Grayscale, invert, and sepia remain parameterless. Blur and bloom remain
+unsupported descriptors.
 
 ## Verified RenderPearl interface
 
@@ -43,19 +41,26 @@ layout for Shandy-owned built-in effects:
 3. Pack values into a documented byte layout with explicit offsets, alignment,
    and byte order. Do not rely on Java map iteration order or GLSL compiler
    reflection order.
-4. Create a buffer with uniform usage, bind its slice by the matching shader
-   uniform-block name, and keep it alive until the submitted render work no
-   longer references it. Buffer lifetime must follow the same render-thread
-   and frame ownership rules as samplers and pipeline leases.
-5. Add CPU packing tests and backend contract tests before enabling any
-   parameterized built-in effect.
+4. Upload the block through the current command encoder's transient memory,
+   using the device's `minUniformOffsetAlignment`, and bind the returned
+   `GpuBufferSlice` by the matching shader uniform-block name. This keeps the
+   allocation scoped to the submitted command stream instead of introducing a
+   separately managed persistent buffer.
+5. Keep the uniform declaration and pipeline `BindGroupLayout` in sync. The
+   first parameterized program declares the sampler at binding 0 and its UBO
+   at binding 1.
 
 ## Common-side implementation status
 
 The common module now contains `EffectParameterSchema` and `EffectParameterBlock`.
 Schemas validate exact parameter names and inclusive ranges, reject non-finite float conversions, and pack scalars into deterministic 16-byte slots. The returned block exposes fresh read-only `ByteBuffer` views. Unit tests cover packing, invalid input, duplicate fields, and view immutability.
 
-This is the CPU-side ABI foundation only. It is not yet bound to a RenderPearl GPU buffer, and no effect is enabled by this work alone. The shader block declaration, GPU buffer creation/binding, and frame-safe buffer lifetime still require verification against the pinned 26.4 runtime.
+The common module now carries the immutable packed block inside each resolved
+effect. Both loader adapters upload non-empty blocks with
+`CommandEncoder.transientMemory().uploadGpu(..., minUniformOffsetAlignment,
+GpuBuffer.USAGE_UNIFORM)` and bind the returned slice as
+`EffectParameters`. The encoder is submitted before the frame callback returns;
+no standalone GPU buffer is retained by Shandy.
 
 ## First parameterized effect
 
@@ -64,8 +69,9 @@ with one bounded scalar parameter (`strength` in [0, 1]). It exercises the
 complete parameter path without requiring the multi-pass graph expansion that
 Gaussian blur and bloom need.
 
-The vignette shader should preserve input alpha and define its coordinate
-space and falloff explicitly. The public API should remain
+The bundled vignette shader preserves input alpha and defines a centered
+normalized-UV radial falloff. Its GLSL block contains one `vec4` slot, with
+`strength` stored in the x component. The public API remains
 `Effects.vignette(double strength)`; shader and buffer details stay inside
 the platform adapters.
 
@@ -76,13 +82,15 @@ the platform adapters.
 - Bloom requires extraction, downsampling, blur, and composition stages.
 - Push constants remain an option only after the pipeline builder and shader
   frontend path are verified end-to-end for the target Minecraft version.
-- No parameterized effect should be marked supported until both loader
-  adapters compile and the effect has been smoke-tested in a client.
+- Vignette is registered as supported after both loader adapters compile;
+  its visual output and shader reflection still require client smoke tests.
 
 ## Verification references
 
-The design was checked against the RenderPearl API surface used by Minecraft
-26.3/26.4: `RenderPass`, `GpuDevice`, and `GpuBuffer`. The project must still
-verify exact shader uniform-block syntax and runtime binding behavior against
-its pinned Minecraft 26.4 development dependencies before shipping the first
-parameterized effect.
+The implementation uses the Minecraft 26.4 RenderPearl API surface:
+`RenderPass.setUniform(String, GpuBufferSlice)`,
+`CommandEncoder.transientMemory()`,
+`TransientMemory.uploadGpu(ByteBuffer, long, int)`, and
+`DeviceLimits.minUniformOffsetAlignment()`. Both Fabric and NeoForge compile
+against their pinned 26.4 dependencies. A running client is still required to
+verify shader compilation, reflected bindings, and the visible vignette output.
