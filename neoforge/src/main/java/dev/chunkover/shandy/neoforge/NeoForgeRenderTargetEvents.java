@@ -118,6 +118,10 @@ public final class NeoForgeRenderTargetEvents {
         }
         GpuTexture inputTexture = input.texture();
         GpuTexture outputTexture = output.texture();
+        if (inputTexture == null || outputTexture == null
+                || inputTexture.isClosed() || outputTexture.isClosed()) {
+            throw new IllegalStateException("Fullscreen source or output texture is closed");
+        }
         if (inputTexture == outputTexture) {
             throw new IllegalArgumentException("Fullscreen input and output must use distinct textures");
         }
@@ -129,8 +133,10 @@ public final class NeoForgeRenderTargetEvents {
         }
         if (outputTexture.getFormat() != GpuFormat.RGBA8_UNORM
                 || output.getWidth(0) != snapshot.width()
-                || output.getHeight(0) != snapshot.height()) {
-            throw new IllegalStateException("Fullscreen output does not match the declared RGBA8 target");
+                || output.getHeight(0) != snapshot.height()
+                || input.getWidth(0) != snapshot.width()
+                || input.getHeight(0) != snapshot.height()) {
+            throw new IllegalStateException("Fullscreen input/output dimensions do not match the frame snapshot");
         }
         MinecraftFullscreenPass.execute(
                 RenderSystem.getDevice(),
