@@ -25,7 +25,7 @@ public record EffectPlan(
         }
     }
 
-    /** One effect descriptor paired with its known bundled shader program. */
+    /** One effect descriptor, bundled shader program, and immutable packed parameter block. */
     public record ResolvedEffect(RenderEffect effect, ShaderResourceId program, EffectParameterBlock parameters) {
         public ResolvedEffect {
             Objects.requireNonNull(effect, "effect");
