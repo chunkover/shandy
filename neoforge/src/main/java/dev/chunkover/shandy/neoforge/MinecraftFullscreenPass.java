@@ -84,7 +84,7 @@ final class MinecraftFullscreenPass {
         );
     }
 
-    private static void execute(
+    static void execute(
             GpuDevice device,
             CompiledRenderPipeline pipeline,
             GpuTextureView input,
