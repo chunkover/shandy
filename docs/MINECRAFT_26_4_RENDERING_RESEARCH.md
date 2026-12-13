@@ -498,3 +498,21 @@ GitHub Actions Build succeeded for both loader-specific adapter commits:
 - NeoForge adapter: `3998c3618fcb63ccedb89414a7a149439dc41a27`.
 
 **Still not implemented:** there is no orchestration yet that creates a `RenderPipeline`, invokes `PipelineBuilder`, waits for asynchronous compilation, finalizes a pending pipeline, or issues GPU draw commands. These adapters are source-provider building blocks only. They do not make a shader render in-game. The next gate is to inspect the stable `CompiledRenderPipeline.Pending` completion/finalization API and its required render thread, then add a small compile-only/off-screen proof before any visible compositing work.
+
+## 16. Pending pipeline finalization signature verification (2026-12-13)
+
+The loader-local compile-time probes now also reference:
+
+`CompiledRenderPipeline.Pending#finishCompile()`, with the declared return type `CompiledRenderPipeline`.
+
+This call is deliberately isolated in the probe and is not executed:
+
+- Fabric probe commit: `2ea8a82cb1b44b4a69b50e237387ab9c0f2b3af4`;
+- NeoForge probe commit: `c6fa16e65ef6d1f0615296f3ec0c19da2668654d`.
+
+For both commits, the GitHub Actions `Build all loader variants` step completed successfully. This verifies that the exact resolved Fabric and NeoForge compile classpaths expose the `finishCompile()` method with the expected return type. The NeoForge workflow run completed successfully; the Fabric run's build step succeeded while its final cleanup was still in progress at the time of this note.
+
+**What this does not establish:** the method's thread affinity, whether it must be called on the render thread, whether it can return `null`, how backend resources are transferred or disposed, or whether calling it more than once is valid. No pending object has been created or finalized at runtime. Do not add a production finalization call until those semantics are established from the pinned stable implementation or a controlled client test.
+
+The next implementation gate is therefore not another guessed wrapper: inspect the stable 26.4 implementation/bytecode for `finishCompile()` and the producer of `Pending`, then design an owner that finalizes exactly once on the correct thread and closes the resulting compiled pipeline on the correct lifecycle boundary.
+
