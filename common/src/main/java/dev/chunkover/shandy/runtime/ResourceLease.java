@@ -24,6 +24,10 @@ public final class ResourceLease<T> implements AutoCloseable {
 
     /**
      * Returns the borrowed value while this lease remains open.
+     *
+     * <p>Callers must not retain or use the returned value after closing this
+     * lease. The lease cannot prevent a caller from keeping a previously
+     * obtained reference, nor can it make concurrent use and close atomic.</p>
      */
     public T value() {
         if (closed.get()) {
