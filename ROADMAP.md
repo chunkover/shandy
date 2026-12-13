@@ -63,9 +63,10 @@ Acceptance criteria:
 - [x] Add cache lifecycle tests for replacement, outstanding leases, shutdown, exactly-once disposal, and configured graphics-thread disposal dispatch.
 - [x] Add a stale-safe reload coordinator that serializes publication, rejects obsolete compilation results, and disposes discarded candidates on the configured graphics executor.
 - [x] Test overlapping reloads, explicit invalidation, empty results, compilation failures, and coordinator shutdown.
-- [ ] Connect preprocessed source snapshots and Minecraft pipeline compilation to a live render-pass execution path.
+- [x] Add matching Fabric and NeoForge fullscreen-triangle RenderPearl pass executors with explicit input/output separation, sampler binding, viewport setup, and command submission.
+- [ ] Connect preprocessed source snapshots, Minecraft pipeline compilation, PipelineCache publication, and fullscreen execution into one reload-safe effect runtime.
 
-Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can preprocess both stages of a program against one captured snapshot and produce compiler-ready text plus source maps. Both loader modules now contain a Minecraft 26.4 pipeline compilation adapter. Common code coordinates asynchronous compilation with thread-affine finalization, lease-aware pipeline replacement, and stale-reload rejection. These pieces are not yet wired into an end-to-end effect submission path.
+Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can preprocess both stages of a program against one captured snapshot and produce compiler-ready text plus source maps. Both loader modules contain a Minecraft 26.4 pipeline compilation adapter and a matching fullscreen-triangle RenderPearl command executor. Common code coordinates asynchronous compilation with thread-affine finalization, lease-aware pipeline replacement, and stale-reload rejection. The compile/cache/reload/execution pieces are not yet wired into an end-to-end effect submission path.
 
 ## Phase 2 — First consumer experience
 
