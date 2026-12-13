@@ -1,6 +1,6 @@
 # Rendering Backend and Resource Lifecycle Contract
 
-> Status: common lifecycle contracts and pure state/capability models implemented; loader runtime backends and GPU execution are not implemented yet.
+> Status: common lifecycle contracts and a tested lifecycle-managed backend base are implemented; loader backend instances and GPU execution are not implemented yet.
 > Last reviewed: 2026-12-13
 
 ## 1. Scope
@@ -26,7 +26,7 @@ The common API should describe these operations through interfaces and value typ
 
 ## 3. Lifecycle state machine
 
-Implemented in `common/.../runtime/BackendLifecycle.java`: a synchronized, pure-Java transition validator. It owns no Minecraft resources and does not automatically transition a backend. Adapter code must call it only after the real operation succeeds. Its allowed transitions are tested in `BackendLifecycleTest`.
+Implemented in `common/.../runtime/BackendLifecycle.java`: a synchronized, pure-Java transition validator. `AbstractRenderBackend` now uses it to guard initialization and shutdown. The state model owns no Minecraft resources. Its allowed transitions are tested in `BackendLifecycleTest` and `AbstractRenderBackendTest`.
 
 Proposed backend states:
 
@@ -49,7 +49,7 @@ RECREATING -> FAILED
 FAILED -> SHUTTING_DOWN -> UNINITIALIZED
 ```
 
-The implementation may refine this state machine, but it must preserve the core guarantees:
+Shutdown failure transitions back to `FAILED`; a later `close()` call may retry cleanup. Successful cleanup returns to `UNINITIALIZED`. The implementation must preserve the core guarantees:
 - no graph executes before the backend is ready;
 - invalidated handles cannot be used;
 - shutdown is idempotent;
@@ -194,9 +194,10 @@ Implemented in `common/.../runtime/`:
 - `DelegatingRenderThreadExecutor` with task/failure propagation;
 - Fabric and NeoForge client event-loop adapters using `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`;
 - `RenderBackend` loader-neutral SPI;
+- `AbstractRenderBackend`, which enforces render-thread-only initialization/shutdown, rejects duplicate initialization, cleans up partial initialization on explicit close, and permits retry after cleanup failure;
 - `ResourceEpoch` and `ResourceEpochToken` for stale-handle generation checks.
 
-Not implemented: lifecycle-managed backend instances, GPU resource ownership, render hooks, or pass execution. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
+Not implemented: concrete Fabric/NeoForge backend instances, automatic lifecycle registration, GPU resource ownership, render hooks, or pass execution. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
 
 ## 13. Required tests
 
