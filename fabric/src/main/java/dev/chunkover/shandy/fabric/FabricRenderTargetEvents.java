@@ -105,7 +105,11 @@ public final class FabricRenderTargetEvents {
     public static void unregisterFullscreenChainListener(
             Consumer<FullscreenChainTargetSnapshot<GpuTextureView>> listener
     ) {
+        RenderSystem.assertOnRenderThread();
         CHAIN_LISTENERS.remove(Objects.requireNonNull(listener, "listener"));
+        if (CHAIN_LISTENERS.isEmpty()) {
+            closeFullscreenTargetPair();
+        }
     }
 
     /**
