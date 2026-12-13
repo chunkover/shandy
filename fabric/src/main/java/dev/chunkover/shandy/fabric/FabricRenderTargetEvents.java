@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.Shandy;
+import dev.chunkover.shandy.api.EffectParameterBlock;
 import dev.chunkover.shandy.runtime.FullscreenTargetSnapshot;
 import dev.chunkover.shandy.runtime.FullscreenChainTargetSnapshot;
 import dev.chunkover.shandy.api.FullscreenEffectChainPlan;
@@ -137,7 +138,8 @@ public final class FabricRenderTargetEvents {
     public static void renderFullscreenEffect(
             FullscreenTargetSnapshot<GpuTextureView> snapshot,
             PipelineCache.Lease<CompiledRenderPipeline> pipeline,
-            GpuSampler sampler
+            GpuSampler sampler,
+            EffectParameterBlock parameters
     ) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
@@ -182,7 +184,8 @@ public final class FabricRenderTargetEvents {
                 output,
                 sampler,
                 snapshot.width(),
-                snapshot.height()
+                snapshot.height(),
+                parameters
         );
     }
 
@@ -255,7 +258,8 @@ public final class FabricRenderTargetEvents {
             FullscreenChainTargetSnapshot<GpuTextureView> snapshot,
             FullscreenEffectChainPlan.Pass pass,
             PipelineCache.Lease<CompiledRenderPipeline> pipeline,
-            GpuSampler sampler
+            GpuSampler sampler,
+            EffectParameterBlock parameters
     ) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
@@ -269,7 +273,7 @@ public final class FabricRenderTargetEvents {
         GpuTextureView output = snapshot.output(pass.output());
         validateChainViews(snapshot, input, output);
         MinecraftFullscreenPass.execute(RenderSystem.getDevice(), pipeline.value(),
-                input, output, sampler, snapshot.width(), snapshot.height());
+                input, output, sampler, snapshot.width(), snapshot.height(), parameters);
     }
 
     /** Composites the final ping-pong buffer into Minecraft's main color target. */
