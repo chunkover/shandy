@@ -4,6 +4,7 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 
@@ -24,6 +25,7 @@ public final class FabricRenderTargetEvents {
     private static final CopyOnWriteArrayList<Consumer<RenderTargetSnapshot<GpuTextureView>>> MAIN_COLOR_LISTENERS =
             new CopyOnWriteArrayList<>();
     private static final AtomicLong FRAME_INDEX = new AtomicLong();
+    private static FabricGpuBackend backend;
 
     private FabricRenderTargetEvents() {
     }
@@ -47,13 +49,15 @@ public final class FabricRenderTargetEvents {
 
     static void install() {
         LevelRenderEvents.AFTER_RENDER_PASS.register(context -> captureMainColorTarget());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
+                backend.close();
+            }
+            backend = null;
+        });
     }
 
     private static void captureMainColorTarget() {
-        if (MAIN_COLOR_LISTENERS.isEmpty()) {
-            return;
-        }
-
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.gameRenderer == null) {
             return;
@@ -66,6 +70,15 @@ public final class FabricRenderTargetEvents {
 
         GpuTextureView colorView = target.getColorTextureView();
         if (colorView == null || colorView.isClosed()) {
+            return;
+        }
+
+        if (backend == null) {
+            backend = new FabricGpuBackend();
+        }
+        backend.runProbeOnce();
+
+        if (MAIN_COLOR_LISTENERS.isEmpty()) {
             return;
         }
 
