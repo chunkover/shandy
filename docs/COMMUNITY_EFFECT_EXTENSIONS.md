@@ -49,6 +49,7 @@ var session = Shandy.postProcessing()
 
 // Close the integration during client shutdown:
 effects.close();
+```
 
 The first contract supports one fullscreen color pass. It does not expose
 arbitrary render stages, multi-pass effects, or direct GPU command recording.
