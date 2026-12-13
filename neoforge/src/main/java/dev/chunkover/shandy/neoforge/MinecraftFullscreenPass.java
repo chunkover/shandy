@@ -92,7 +92,21 @@ final class MinecraftFullscreenPass {
             GpuSampler sampler,
             int width,
             int height,
-            RenderPassLayout layout
+            EffectParameterBlock parameters
+    ) {
+        execute(device, pipeline, input, output, sampler, width, height, LAYOUT, parameters);
+    }
+
+    private static void execute(
+            GpuDevice device,
+            CompiledRenderPipeline pipeline,
+            GpuTextureView input,
+            GpuTextureView output,
+            GpuSampler sampler,
+            int width,
+            int height,
+            RenderPassLayout layout,
+            EffectParameterBlock parameters
     ) {
         Objects.requireNonNull(device, "device");
         Objects.requireNonNull(pipeline, "pipeline");
