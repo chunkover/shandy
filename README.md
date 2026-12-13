@@ -43,7 +43,7 @@ Implemented foundations currently include:
 Important limits:
 
 - The common `Shandy.postProcessing()` facade is now connected to both loader adapters. It can install the bundled grayscale fullscreen effect without exposing shader or GPU APIs to callers.
-- Both loader adapters now execute ordered chains through two owned ping-pong targets. The high-level facade resolves and installs chains when every effect has a bundled shader program. Only grayscale currently has one, so repeated grayscale is the available multi-pass validation case.
+- Both loader adapters now execute ordered chains through two owned ping-pong targets. The high-level facade resolves and installs chains when every effect has a bundled shader program. Grayscale, invert, and sepia are currently available in chains; repeated grayscale also exercises the multi-pass path.
 - `Effects.grayscale()`, `Effects.invert()`, and `Effects.sepia()` currently have bundled shader bindings and can be combined in ordered chains. `blur`, `bloom`, and `vignette` remain descriptors without executable bundled programs.
 - Call `enable()` and close the returned session on Minecraft's render thread. The current implementation owns a frame listener and per-frame GPU resources for the session.
 - Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
@@ -86,6 +86,7 @@ Read these before changing architecture or public APIs:
 - [API design](docs/API_DESIGN.md)
 - [Architecture decisions](docs/DECISIONS.md)
 - [Fullscreen shader examples](docs/FULLSCREEN_SHADER_EXAMPLES.md)
+- [Effect parameter binding](docs/EFFECT_PARAMETER_BINDING.md)
 - [Loader runtime integration](docs/LOADER_RUNTIME_INTEGRATION.md)
 - [Contributor and AI agent guide](CONTRIBUTING.md)
 - [Roadmap](ROADMAP.md)
