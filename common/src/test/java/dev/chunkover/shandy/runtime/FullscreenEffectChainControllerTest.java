@@ -1,0 +1,38 @@
+package dev.chunkover.shandy.runtime;
+import dev.chunkover.shandy.api.*;
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import java.util.function.Consumer;
+import static org.junit.jupiter.api.Assertions.*;
+class FullscreenEffectChainControllerTest {
+ @Test void acquiresEverythingBeforeOrderedPassesAndComposite(){
+  Fake b=new Fake();var c=FullscreenEffectChainController.install(b,plan(3));b.listener.accept("frame");
+  assertEquals(List.of("pass:SCENE:A","pass:BUFFER_A:B","pass:BUFFER_B:A","composite:A"),b.events.stream().filter(x->x.startsWith("pass:")||x.startsWith("composite:")).toList());
+  assertEquals(3,b.events.stream().filter(x->x.startsWith("close:shandy:examples/post/grayscale")).count());
+  assertTrue(b.events.indexOf("sampler")>b.events.indexOf("acquire:shandy:examples/post/copy"));
+  c.close();c.close();assertEquals(1,b.listenerCloses);
+ }
+ @Test void unavailableLaterPipelineSkipsEntireFrameAndReleasesEarlierLeases(){
+  Fake b=new Fake();b.unavailableAt=2;var c=FullscreenEffectChainController.install(b,plan(3));b.listener.accept("frame");
+  assertFalse(b.events.stream().anyMatch(x->x.startsWith("pass:")||x.startsWith("composite:")));
+  assertEquals(1,b.events.stream().filter(x->x.startsWith("close:")).count());assertFalse(b.events.contains("sampler"));c.close();
+ }
+ @Test void releasesAllFrameResourcesWhenPassFails(){
+  Fake b=new Fake();b.fail=true;var c=FullscreenEffectChainController.install(b,plan(2));
+  assertThrows(IllegalStateException.class,()->b.listener.accept("frame"));
+  assertEquals(2,b.events.stream().filter(x->x.startsWith("close:shandy:examples/post/grayscale")).count());
+  assertTrue(b.events.contains("close:sampler"));assertTrue(b.events.contains("close:shandy:examples/post/copy"));c.close();
+ }
+ static FullscreenEffectChainPlan plan(int n){var b=RenderPipelines.create().source(RenderSource.WORLD);for(int i=0;i<n;i++)b.effect(Effects.grayscale());return FullscreenEffectPlans.resolveChain(EffectPlans.resolve(b.output(RenderTarget.SCREEN).build()).plan().orElseThrow()).orElseThrow();}
+ static class Fake implements FullscreenEffectChainController.Backend<String,String,Sampler>{
+  List<String> events=new ArrayList<>();Consumer<String> listener;int listenerCloses,acquires,unavailableAt=-1;boolean fail;
+  public void registerProgram(ShaderResourceId id,RenderPassProfile p){events.add("register:"+id.namespace()+":"+id.path());}
+  public Optional<? extends FullscreenEffectChainController.Lease<String>> tryAcquirePipeline(ShaderResourceId id){events.add("acquire:"+id.namespace()+":"+id.path());if(++acquires==unavailableAt)return Optional.empty();return Optional.of(new L(id.namespace()+":"+id.path(),events));}
+  public Sampler createSampler(){events.add("sampler");return new Sampler(events);}
+  public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a){events.add("pass:"+p.input()+":"+p.output());if(fail)throw new IllegalStateException("pass failure");}
+  public void composite(String s,FullscreenEffectChainPlan.Buffer f,FullscreenEffectChainController.Lease<String> l,Sampler a){events.add("composite:"+f);}
+  public AutoCloseable registerFrameListener(Consumer<String> c){listener=c;return ()->listenerCloses++;}
+ }
+ record L(String id,List<String> events) implements FullscreenEffectChainController.Lease<String>{public String value(){return id;}public void close(){events.add("close:"+id);}}
+ record Sampler(List<String> events) implements AutoCloseable{public void close(){events.add("close:sampler");}}
+}

@@ -394,3 +394,18 @@ The owner is loader-neutral and does not allocate GPU resources itself. Its
 factory must obey the platform graphics-thread requirements. It is not yet
 wired into Fabric or NeoForge frame snapshots; the active render path still
 uses one intermediate target and the public facade still rejects effect chains.
+
+
+## 23. Loader-neutral effect-chain orchestration (implemented; adapters pending)
+
+`FullscreenEffectChainController` manages callback registration and frame-scoped
+pipeline leases for a `FullscreenEffectChainPlan`. It acquires every pass and
+composite pipeline before the first draw; if any generation is unavailable, it
+skips the whole frame rather than rendering a partial chain. It then dispatches
+passes in plan order, composites the declared final buffer, and releases the
+sampler and all leases even when a pass fails.
+
+The backend receives the opaque callback snapshot and each pass assignment.
+Fabric and NeoForge do not yet implement this backend contract. Their active
+path and the public `PostProcessing` facade remain single-effect only; this
+class is not evidence of in-game multi-effect rendering.
