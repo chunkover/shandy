@@ -20,9 +20,9 @@ The current common module contains:
 - `RenderPipeline`: immutable source/effect/target description.
 - `RenderPipelines`: builder for the current descriptor model.
 
-These classes describe intent only. They do not register a Minecraft render stage, compile a graph, allocate a framebuffer, bind a shader, or execute an effect.
+These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The runtime now also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
 
-## 3. API layers
+## 3. Loader-specific frame input callbacks\n\nThe Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view.\n\nThis is intentionally a borrowed, synchronous callback API, not a durable resource handle. The view must not be retained, closed, or used by work deferred beyond the callback. The callback does not guarantee that the target contains every later overlay/OIT stage, nor does it create a render pass. The adapters are separate because their hook contracts differ.\n\n## 4. API layers
 
 ### High-level effect API
 
@@ -48,7 +48,7 @@ Should expose custom pass/shader integration for advanced users. It must define 
 
 Should expose lifecycle-safe handles or registrations rather than leaking raw GPU object ownership into arbitrary mod code. The API should state when registrations become active and how they are disposed.
 
-## 4. API design rules
+## 5. API design rules
 
 1. Keep `common` free of Fabric and NeoForge types.
 2. Avoid Minecraft classes in the common public API unless there is a compelling, documented reason.
@@ -63,7 +63,7 @@ Should expose lifecycle-safe handles or registrations rather than leaking raw GP
 11. Do not expose implementation-specific framebuffer or shader objects as the only extension point.
 12. Keep convenience methods layered on top of the same core graph model.
 
-## 5. Illustrative API sketches (not implemented)
+## 6. Illustrative API sketches (not implemented)
 
 ### High-level effects
 
@@ -95,7 +95,7 @@ entityEffects.attach(entityId, Effects.outline());
 
 This is only a desired usage shape. Before implementing it, specify how the entity is isolated, which render stage provides the required data, how identity is tracked across frames, and what happens when the target is not rendered or unloaded.
 
-## 6. Error and capability model
+## 7. Error and capability model
 
 Prefer explicit validation and capability results over late failures deep inside rendering code. A diagnostic should identify:
 
@@ -107,6 +107,6 @@ Prefer explicit validation and capability results over late failures deep inside
 
 Do not silently substitute a visually different effect.
 
-## 7. Examples are part of API design
+## 8. Examples are part of API design
 
 Every public API feature should be exercised by a small consumer example mod. The example should compile against the published API rather than reaching into Shandy internals. This is the best way to detect whether the API is actually usable by another mod author.
