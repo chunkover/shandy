@@ -4,6 +4,7 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.api.FullscreenEffectPlan;
+import dev.chunkover.shandy.api.PostProcessing;
 import dev.chunkover.shandy.api.RenderPassProfile;
 import dev.chunkover.shandy.api.ShaderResourceId;
 import dev.chunkover.shandy.runtime.FullscreenEffectController;
@@ -21,6 +22,11 @@ public final class NeoForgeFullscreenEffects {
     private static final Backend BACKEND = new Backend();
 
     private NeoForgeFullscreenEffects() {
+    }
+
+    /** Registers this loader adapter as the common Shandy post-processing backend. */
+    public static void installAsDefaultBackend() {
+        PostProcessing.installBackend(NeoForgeFullscreenEffects::install);
     }
 
     public static FullscreenEffectController<FullscreenTargetSnapshot<GpuTextureView>,
