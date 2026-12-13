@@ -78,10 +78,16 @@ public final class ShaderProgramRegistry {
                 outcomes.add(CompletableFuture.completedFuture(ReloadOutcome.failed(id, failure)));
                 continue;
             }
-            outcomes.add(reload.handle((result, failure) ->
-                    failure == null
-                            ? ReloadOutcome.completed(id, result)
-                            : ReloadOutcome.failed(id, unwrap(failure))));
+            outcomes.add(reload.handle((result, failure) -> {
+                if (failure != null) {
+                    return ReloadOutcome.failed(id, unwrap(failure));
+                }
+                if (result == null) {
+                    return ReloadOutcome.failed(id, new NullPointerException(
+                            "reload operation completed with a null result for " + id));
+                }
+                return ReloadOutcome.completed(id, result);
+            }));
         }
 
         CompletableFuture<?>[] futures = outcomes.toArray(CompletableFuture[]::new);
