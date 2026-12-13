@@ -2,7 +2,6 @@ package dev.chunkover.shandy.runtime;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -84,7 +83,6 @@ class AbstractRenderBackendTest {
     private static final class FakeBackend extends AbstractRenderBackend {
         private final AtomicInteger initializeCalls = new AtomicInteger();
         private final AtomicInteger shutdownCalls = new AtomicInteger();
-        private final AtomicBoolean onRenderThread;
         private boolean failInitialization;
         private int failShutdownCount;
 
@@ -103,7 +101,6 @@ class AbstractRenderBackendTest {
                         }
                     }
             );
-            this.onRenderThread = new AtomicBoolean(onRenderThread);
         }
 
         @Override
