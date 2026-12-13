@@ -60,7 +60,7 @@ Acceptance criteria:
 - [x] Add loader-neutral recursive GLSL include preprocessing with cycle detection, diagnostics, and source-line mapping.
 - [x] Prepare complete vertex/fragment programs against one resolver, with immutable per-stage source maps and structured failure diagnostics.
 - [x] Add a common lease-aware compiled-pipeline cache with atomic generation replacement and deferred disposal while old render operations hold leases.
-- [x] Add cache lifecycle tests for replacement, outstanding leases, shutdown, and exactly-once disposal.
+- [x] Add cache lifecycle tests for replacement, outstanding leases, shutdown, exactly-once disposal, and configured graphics-thread disposal dispatch.
 - [ ] Connect preprocessed source snapshots and Minecraft pipeline compilation to a live render-pass execution path.
 
 Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can preprocess both stages of a program against one captured snapshot and produce compiler-ready text plus source maps. Both loader modules now contain a Minecraft 26.4 pipeline compilation adapter, and common code coordinates asynchronous compilation with thread-affine finalization. The compiler and cache are not yet wired into an end-to-end effect submission path.
