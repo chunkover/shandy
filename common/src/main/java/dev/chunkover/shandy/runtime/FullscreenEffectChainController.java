@@ -1,5 +1,6 @@
 package dev.chunkover.shandy.runtime;
 
+import dev.chunkover.shandy.api.EffectParameterBlock;
 import dev.chunkover.shandy.api.FullscreenEffectChainPlan;
 import dev.chunkover.shandy.api.RenderPassProfile;
 import dev.chunkover.shandy.api.ShaderResourceId;
@@ -88,7 +89,8 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             sampler = backend.createSampler();
 
             for (int index = 0; index < plan.passes().size(); index++) {
-                backend.renderPass(snapshot, plan.passes().get(index), leases.get(index), sampler);
+                FullscreenEffectChainPlan.Pass pass = plan.passes().get(index);
+                backend.renderPass(snapshot, pass, leases.get(index), sampler, pass.effect().parameters());
             }
             backend.composite(snapshot, plan.finalBuffer(), composite, sampler);
         } catch (RuntimeException | Error failure) {
@@ -185,7 +187,8 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                 S snapshot,
                 FullscreenEffectChainPlan.Pass pass,
                 Lease<P> pipeline,
-                A sampler
+                A sampler,
+                EffectParameterBlock parameters
         );
 
         void composite(
