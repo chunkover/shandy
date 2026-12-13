@@ -1,0 +1,58 @@
+# Shader Program Registration and Reload
+
+## Purpose
+
+`ShaderProgramRegistry` is the common, loader-neutral index of shader programs that should be rebuilt after a resource reload. It bridges the loader resource listener and one or more `ShaderPipelineRuntime` instances without making the registry own GPU resources.
+
+The registry deliberately stores a reload operation rather than a concrete backend pipeline type. This keeps common code independent of RenderPearl and lets each loader bind its own compiler/runtime.
+
+## Registering a program
+
+A loader integration or mod-facing API registers a stable `ShaderResourceId` and a reload function:
+
+```java
+ShaderProgramRegistry.Registration registration = registry.register(
+    new ShaderResourceId("example", "post/outline"),
+    runtime::reload
+);
+```
+
+The returned registration handle is idempotent. Closing it removes only the exact registration created by that call; it cannot accidentally remove a later registration using the same identifier.
+
+Duplicate identifiers are rejected. A caller that replaces a runtime must close the old registration before registering the replacement.
+
+The registry does not own the runtime. The component that creates a `ShaderPipelineRuntime` must close it on the appropriate graphics thread and close its registration as part of teardown.
+
+## Resource reload flow
+
+After a loader publishes a new immutable `ShaderSourceRepository.Snapshot`, its resource callback can request:
+
+```java
+registry.reloadAll().thenAccept(batch -> {
+    // Report per-program results; do not assume every program compiled.
+});
+```
+
+`reloadAll()` snapshots the current registrations and invokes each reload operation. It returns a `ReloadBatch` containing one `ReloadOutcome` per registered program, sorted by identifier for deterministic diagnostics.
+
+Each outcome contains either:
+- a `ShaderPipelineReloader.ReloadResult`, including preprocessing diagnostics and whether a new pipeline was published; or
+- the exception raised by synchronous setup or asynchronous compilation.
+
+A preprocessing failure is represented as a completed outcome with diagnostics and is counted by `failedCount()`. A compiler exception is represented in `failure()`. One program's failure does not prevent other programs from being reloaded.
+
+The resource reload callback runs on Minecraft's reload thread. The runtime's compiler adapter is responsible for scheduling all thread-affine GPU setup and finalization onto the render executor. Do not perform GPU work directly in the resource callback.
+
+## Concurrency and lifecycle
+
+- Registration and removal are synchronized.
+- `programIds()` returns an immutable, sorted snapshot.
+- `reloadAll()` operates on a snapshot. Registrations added or removed after the snapshot affect the next batch, not the active batch.
+- Reload callbacks are invoked outside the registry monitor, so callbacks may safely register or unregister programs.
+- Closing the registry clears registrations and rejects subsequent operations. It does not close registered runtimes.
+- A registration handle may be closed repeatedly.
+- The registry does not serialize reloads across separate batches. `ShaderPipelineRuntime`'s newest-request-wins coordinator remains responsible for stale compilation rejection for each program.
+
+## Current integration boundary
+
+The common registry and the Fabric/NeoForge source-generation callbacks now exist. The loader entrypoints do not yet construct and own per-program `ShaderPipelineRuntime` instances, and the resource callbacks are not yet wired to `reloadAll()`. Therefore this document describes the supported common contract, not a claim that automatic in-game shader recompilation is already active.
