@@ -9,4 +9,5 @@ pluginManagement {
 
 rootProject.name = "shandy"
 
-include("common", "fabric", "neoforge")
+include("common", "fabric", "neoforge", "community-effect-example")
+project(":community-effect-example").projectDir = file("examples/community-effect")
