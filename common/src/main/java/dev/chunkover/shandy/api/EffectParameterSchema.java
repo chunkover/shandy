@@ -81,7 +81,7 @@ public final class EffectParameterSchema {
             buffer.putFloat(i * SLOT_BYTES, packed);
         }
         buffer.position(0);
-        return new EffectParameterBlock(buffer);
+        return new EffectParameterBlock(buffer, fields.size());
     }
 
     /** One scalar field and its inclusive accepted range. */
