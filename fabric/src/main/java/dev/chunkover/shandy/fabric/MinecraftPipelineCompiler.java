@@ -50,8 +50,10 @@ final class MinecraftPipelineCompiler {
             try {
                 source = new MinecraftShaderSource(program);
                 builder = new PipelineBuilder(device);
+                boolean parameterized = program.id().namespace().equals("shandy")
+                        && program.id().path().equals("examples/post/vignette");
                 RenderPipeline pipeline = MinecraftShaderApi.createPipeline(
-                        pipelineId, source.vertexId(), source.fragmentId());
+                        pipelineId, source.vertexId(), source.fragmentId(), parameterized);
                 MinecraftShaderSource compilationSource = source;
                 PipelineBuilder compilationBuilder = builder;
                 CompletableFuture<CompiledRenderPipeline.Pending> compilation =
