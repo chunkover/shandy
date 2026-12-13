@@ -6,8 +6,8 @@ import java.util.Optional;
 import dev.chunkover.shandy.Shandy;
 
 /**
- * Resolves declarative render pipelines against Shandy's built-in shader
- * catalog without allocating graphics resources.
+ * Resolves declarative render pipelines against the shared effect registry
+ * without allocating graphics resources.
  */
 public final class EffectPlans {
     private EffectPlans() {
