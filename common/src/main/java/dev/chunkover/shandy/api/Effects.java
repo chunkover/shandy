@@ -1,0 +1,58 @@
+package dev.chunkover.shandy.api;
+
+import java.util.Map;
+
+/**
+ * Factory methods for built-in shader-optional effects.
+ *
+ * <p>The methods create portable effect descriptions. Actual visual output
+ * depends on a platform backend implementing the corresponding effect.</p>
+ */
+public final class Effects {
+    private Effects() {
+    }
+
+    /**
+     * Creates a Gaussian-style blur effect description.
+     *
+     * @param radius logical blur radius; must be finite and greater than zero
+     */
+    public static RenderEffect blur(double radius) {
+        requirePositiveFinite("radius", radius);
+        return new RenderEffect("shandy:blur", Map.of("radius", radius));
+    }
+
+    /**
+     * Creates a bloom effect description.
+     *
+     * @param intensity bloom intensity; must be finite and non-negative
+     */
+    public static RenderEffect bloom(double intensity) {
+        requireNonNegativeFinite("intensity", intensity);
+        return new RenderEffect("shandy:bloom", Map.of("intensity", intensity));
+    }
+
+    /**
+     * Creates a vignette effect description.
+     *
+     * @param strength vignette strength in the inclusive range [0, 1]
+     */
+    public static RenderEffect vignette(double strength) {
+        if (!Double.isFinite(strength) || strength < 0.0 || strength > 1.0) {
+            throw new IllegalArgumentException("strength must be between 0 and 1");
+        }
+        return new RenderEffect("shandy:vignette", Map.of("strength", strength));
+    }
+
+    private static void requirePositiveFinite(String name, double value) {
+        if (!Double.isFinite(value) || value <= 0.0) {
+            throw new IllegalArgumentException(name + " must be finite and greater than zero");
+        }
+    }
+
+    private static void requireNonNegativeFinite(String name, double value) {
+        if (!Double.isFinite(value) || value < 0.0) {
+            throw new IllegalArgumentException(name + " must be finite and non-negative");
+        }
+    }
+}
