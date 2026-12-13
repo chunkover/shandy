@@ -1,11 +1,13 @@
 plugins {
     java
+    id("dev.architectury.loom-no-remap")
 }
 
 dependencies {
-    compileOnly(project(":common"))
+    add("minecraft", "com.mojang:minecraft:${rootProject.property("minecraft_version")}")
     compileOnly("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
     compileOnly("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
+    compileOnly(project(":common"))
 }
 
 tasks.processResources {
