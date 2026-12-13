@@ -20,6 +20,30 @@ class PipelineReloadCoordinatorTest {
     }
 
     @Test
+    void firstSuccessfulCompilationBootstrapsAnEmptyCache() {
+        FakePipeline first = new FakePipeline();
+        PipelineCache<FakePipeline> cache = new PipelineCache<>();
+        ArrayDeque<Runnable> publication = new ArrayDeque<>();
+        PipelineReloadCoordinator<FakePipeline> coordinator =
+                new PipelineReloadCoordinator<>(cache, publication::add, Runnable::run);
+        CompletableFuture<Optional<FakePipeline>> compilation = new CompletableFuture<>();
+
+        CompletableFuture<Boolean> result = coordinator.submit(compilation);
+        compilation.complete(Optional.of(first));
+        publication.remove().run();
+
+        assertTrue(result.join());
+        assertEquals(1, cache.generation());
+        try (var lease = cache.tryAcquire().orElseThrow()) {
+            assertSame(first, lease.value());
+        }
+
+        coordinator.close();
+        cache.close();
+        assertEquals(1, first.closeCount.get());
+    }
+
+    @Test
     void publishesOnlyNewestCompilationAndDisposesObsoleteCandidate() {
         FakePipeline initial = new FakePipeline();
         FakePipeline obsolete = new FakePipeline();
