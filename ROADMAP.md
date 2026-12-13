@@ -84,7 +84,8 @@ Goal: prove that Shandy is usable by another mod, not just internally.
 - [x] Connect effect parameter schemas and immutable parameter blocks to single-effect and chain execution; upload parameterized blocks through RenderPearl transient uniform memory.
 - [x] Add high-level Java API for the currently supported world-to-screen post-processing stage.
 - [x] Document current effect availability, the supported world-to-screen domain, and the vignette parameter ABI.
-- [ ] Add a custom pass or shader extension example.
+- [ ] Design and implement the loader-neutral community effect-provider SPI; see `docs/COMMUNITY_EFFECT_EXTENSIONS.md` (design documented, implementation pending).
+- [ ] Add a custom pass or shader extension example using a third-party namespaced GLSL program.
 - [ ] Publish API documentation and an initial compatibility matrix.
 
 Acceptance criteria:
