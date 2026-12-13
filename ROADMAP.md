@@ -21,7 +21,8 @@ Still pending in this phase:
 
 Goal: execute one minimal, real rendering pass safely on both loaders.
 
-- [ ] Research and document exact Minecraft 26.4 render-stage APIs for Fabric and NeoForge.
+- [x] Record the Minecraft 26.4 rendering architecture and Fabric event-stage findings in `docs/MINECRAFT_26_4_RENDERING_RESEARCH.md`.
+- [ ] Verify exact Fabric API 0.169.3 signatures and NeoForge 26.4.x event-stage APIs against the pinned artifacts/source before writing adapters.
 - [ ] Define backend lifecycle states and initialization/teardown contract.
 - [ ] Define render-thread executor and thread-affinity assertions.
 - [ ] Define backend capability reporting.
