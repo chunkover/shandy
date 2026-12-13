@@ -80,7 +80,8 @@ Acceptance criteria:
 ## Phase 4 — Resource lifetime and safe optimization
 
 - [x] Add a pure generation-token primitive for invalidating stale resource handles (`ResourceEpoch`).
-- [ ] Model imported, transient, persistent, history, and exported resources.
+- [x] Define loader-neutral opaque resource handle, owner, and lifetime value types.
+- [ ] Model imported, transient, persistent, history, and exported resources in the graph/compiler.
 - [ ] Implement resource invalidation matrix for reload, resize, world/session changes, and backend recreation.
 - [ ] Add transient resource lifetime analysis.
 - [ ] Reuse compatible transient allocations only when live intervals do not overlap.
