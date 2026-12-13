@@ -17,6 +17,55 @@ import org.junit.jupiter.api.Test;
 
 class PipelineCompilationCoordinatorTest {
     @Test
+    void startsCompilationSetupOnlyOnSuppliedExecutor() throws Exception {
+        AtomicReference<Runnable> scheduled = new AtomicReference<>();
+        AtomicBoolean started = new AtomicBoolean();
+        CompletableFuture<String> compilation = new CompletableFuture<>();
+
+        CompletableFuture<String> result = PipelineCompilationCoordinator.startOn(
+                scheduled::set,
+                () -> {
+                    started.set(true);
+                    return compilation;
+                });
+
+        assertFalse(started.get());
+        assertTrue(scheduled.get() != null);
+        scheduled.get().run();
+        assertTrue(started.get());
+        assertFalse(result.isDone());
+
+        compilation.complete("compiled");
+        assertEquals("compiled", result.get(2, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void propagatesSynchronousSetupFailure() {
+        IllegalStateException failure = new IllegalStateException("setup failed");
+        CompletableFuture<String> result = PipelineCompilationCoordinator.startOn(
+                Runnable::run,
+                () -> {
+                    throw failure;
+                });
+
+        ExecutionException exception = assertThrows(ExecutionException.class, result::get);
+        assertEquals(failure, exception.getCause());
+    }
+
+    @Test
+    void propagatesSetupExecutorRejection() {
+        IllegalStateException rejection = new IllegalStateException("executor stopped");
+        CompletableFuture<String> result = PipelineCompilationCoordinator.startOn(
+                task -> {
+                    throw rejection;
+                },
+                () -> CompletableFuture.completedFuture("unreachable"));
+
+        ExecutionException exception = assertThrows(ExecutionException.class, result::get);
+        assertEquals(rejection, exception.getCause());
+    }
+
+    @Test
     void closesSourceBeforeFinalizingOnSuppliedExecutor() throws Exception {
         AtomicBoolean sourceClosed = new AtomicBoolean();
         AtomicReference<String> finalizationThread = new AtomicReference<>();
