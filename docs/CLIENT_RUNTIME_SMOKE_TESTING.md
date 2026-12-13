@@ -1,7 +1,7 @@
 # Client Runtime Smoke Testing
 
- > Status: staging execution is automated; actual Minecraft client launch and rendering remain unverified.
-> Last reviewed: 2026-12-13
+> Status: staging execution is automated; actual Minecraft client launch and rendering remain unverified.
+> Last reviewed: 2026-12-14
 
 ## Purpose
 
