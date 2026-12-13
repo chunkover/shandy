@@ -25,7 +25,8 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 - [x] Inspect the 26.4-rc-1 `PipelineBuilder`, `RenderPipeline.Builder`, shader reflection, uniform binding, and `RenderPass` APIs; document the fullscreen-pass constraints.
 - [ ] Reconcile all inspected shader/pipeline signatures against the exact resolved stable 26.4 Gradle artifacts before adding loader code.
 - [x] Extend the loader-neutral source contract with GLSL include lookup and immutable shader-source snapshots, including duplicate/blank-entry validation tests.
-- [x] Add an atomic shader-source repository that publishes reload generations while preserving snapshots captured by in-flight compilation.\n- [x] Add loader-neutral shader resource identity, initial vertex/fragment stage identifiers, and a source lookup interface with validation tests (source resolution adapters and compilation remain pending).
+- [x] Add an atomic shader-source repository that publishes reload generations while preserving snapshots captured by in-flight compilation.
+- [x] Add loader-neutral shader resource identity, initial vertex/fragment stage identifiers, and a source lookup interface with validation tests (source resolution adapters and compilation remain pending).
 - [x] Inspect exact Fabric API 0.169.3+26.4 event/context sources and NeoForge 26.4.x event sources; record the loader asymmetry in the rendering research document.
 - [ ] Reconcile the inspected NeoForge 26.4.x branch source with the exact pinned NeoForge artifact version before implementing adapters.
 - [x] Define backend lifecycle states and a pure transition validator (`BackendLifecycle`).
@@ -55,9 +56,10 @@ Acceptance criteria:
 - [x] Load vertex, fragment, and include source text from active resource packs.
 - [x] Add equivalent NeoForge resource reload integration.
 - [ ] Add loader-level tests for resource-pack priority, missing stages, and reload failure.
-- [ ] Connect loaded source snapshots to include preprocessing and Minecraft shader compilation.
+- [x] Add loader-neutral recursive GLSL include preprocessing with cycle detection, diagnostics, and source-line mapping.
+- [ ] Connect preprocessed source snapshots to Minecraft shader compilation.
 
-Both Fabric and NeoForge adapters now publish source text snapshots from active client resource packs. Neither adapter compiles or renders these shaders yet.
+Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can now preprocess GLSL includes from one captured snapshot; neither adapter compiles or renders these shaders yet.
 
 ## Phase 2 — First consumer experience
 
