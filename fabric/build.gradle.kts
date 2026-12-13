@@ -35,3 +35,14 @@ tasks.processResources {
         )
     }
 }
+
+val communityEffectExampleJar = project(":community-effect-example").tasks.named<Jar>("jar")
+val stageCommunityEffectExampleForClient by tasks.registering(Copy::class) {
+    dependsOn(communityEffectExampleJar)
+    from(communityEffectExampleJar.flatMap { it.archiveFile })
+    into(layout.projectDirectory.dir("run/mods"))
+}
+
+tasks.named("runClient") {
+    dependsOn(stageCommunityEffectExampleForClient)
+}
