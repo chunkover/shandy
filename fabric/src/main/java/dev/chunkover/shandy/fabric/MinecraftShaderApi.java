@@ -7,6 +7,9 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import net.minecraft.resources.Identifier;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Compile-time compatibility checks for the Minecraft 26.4 shader frontend.
@@ -28,8 +31,18 @@ final class MinecraftShaderApi {
         return source.getInclude(id);
     }
 
-    static CompiledRenderPipeline finish(CompiledRenderPipeline.Pending pending) {
+    static @Nullable CompiledRenderPipeline finish(CompiledRenderPipeline.Pending pending) {
         return pending.finishCompile();
+    }
+
+    static CompletableFuture<CompiledRenderPipeline.Pending> compileAsync(
+            PipelineBuilder builder,
+            RenderPipeline pipeline,
+            RenderPassLayout.Subpass subpass,
+            ShaderSource source,
+            Executor executor
+    ) {
+        return builder.compilePipeline(pipeline, subpass, source, executor);
     }
 
     static CompiledRenderPipeline.Pending compile(
