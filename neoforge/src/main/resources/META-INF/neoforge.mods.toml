@@ -1,12 +1,12 @@
 modLoader="javafml"
 loaderVersion="[1,)"
-license="All Rights Reserved"
+license="License pending"
 
 [[mods]]
 modId="shandy"
 version="${mod_version}"
 displayName="Shandy"
-description='''A shader-optional rendering framework for Minecraft mods.'''
+description='''A shader-agnostic rendering framework for Minecraft mods.'''
 
 [[dependencies.shandy]]
 modId="neoforge"
