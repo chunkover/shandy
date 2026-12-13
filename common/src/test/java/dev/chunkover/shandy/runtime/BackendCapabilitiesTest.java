@@ -34,8 +34,10 @@ class BackendCapabilitiesTest {
 
     @Test
     void rejectsNullCapabilities() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new BackendCapabilities(java.util.Arrays.asList(
-                        RenderCapability.CUSTOM_RENDER_PASSES, null)));
+        Set<RenderCapability> values = new java.util.HashSet<>();
+        values.add(RenderCapability.CUSTOM_RENDER_PASSES);
+        values.add(null);
+
+        assertThrows(IllegalArgumentException.class, () -> new BackendCapabilities(values));
     }
 }
