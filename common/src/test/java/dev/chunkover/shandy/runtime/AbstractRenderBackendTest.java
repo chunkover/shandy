@@ -80,6 +80,63 @@ class AbstractRenderBackendTest {
                 () -> backend.capabilities().supported().clear());
     }
 
+
+    @Test
+    void backendCloseInvalidatesResourcesAndDefersDestructionUntilLeaseCloses() {
+        FakeBackend backend = new FakeBackend(true);
+        AtomicInteger destroyed = new AtomicInteger();
+        backend.initialize();
+
+        ResourceHandle handle = backend.registerResource(
+                "test/texture",
+                ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT,
+                new Object(),
+                destroyed::incrementAndGet
+        );
+        ResourceLease<Object> lease = backend.acquireResource(handle);
+
+        backend.close();
+
+        assertEquals(BackendState.UNINITIALIZED, backend.state());
+        assertEquals(0, backend.registeredResourceCount());
+        assertEquals(0, destroyed.get());
+        assertThrows(IllegalStateException.class, () -> backend.acquireResource(handle));
+
+        assertNotNull(lease.value());
+        lease.close();
+        assertEquals(1, destroyed.get());
+    }
+
+    @Test
+    void explicitResourceInvalidationRequiresRenderThread() {
+        FakeBackend backend = new FakeBackend(false);
+
+        assertThrows(IllegalStateException.class, backend::invalidateResources);
+    }
+
+    @Test
+    void shutdownFailureStillInvalidatesResources() {
+        FakeBackend backend = new FakeBackend(true);
+        AtomicInteger destroyed = new AtomicInteger();
+        backend.initialize();
+        backend.registerResource(
+                "test/owned",
+                ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT,
+                new Object(),
+                destroyed::incrementAndGet
+        );
+        backend.failShutdownCount = 1;
+
+        assertThrows(IllegalStateException.class, backend::close);
+        assertEquals(1, destroyed.get());
+        assertEquals(BackendState.FAILED, backend.state());
+
+        backend.close();
+        assertEquals(BackendState.UNINITIALIZED, backend.state());
+    }
+
     private static final class FakeBackend extends AbstractRenderBackend {
         private final AtomicInteger initializeCalls = new AtomicInteger();
         private final AtomicInteger shutdownCalls = new AtomicInteger();
