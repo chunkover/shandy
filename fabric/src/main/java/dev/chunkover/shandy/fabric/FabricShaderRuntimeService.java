@@ -109,6 +109,27 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
                 )
         );
         manager.register(id, runtime);
+        runtime.reload(id).whenComplete((result, failure) -> {
+            if (failure != null) {
+                Shandy.LOGGER.log(
+                        System.Logger.Level.ERROR,
+                        "Fabric initial shader compilation failed for " + id,
+                        failure
+                );
+            } else if (!result.preprocessingSuccessful()) {
+                Shandy.LOGGER.log(
+                        System.Logger.Level.ERROR,
+                        "Fabric shader preprocessing failed for " + id + ": " + result.diagnostics()
+                );
+            } else {
+                Shandy.LOGGER.log(
+                        result.published() ? System.Logger.Level.INFO : System.Logger.Level.WARNING,
+                        "Fabric initial shader pipeline {0}: {1}",
+                        id,
+                        result.published() ? "published" : "no pipeline produced"
+                );
+            }
+        });
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Registered Fabric shader program {0}", id);
     }
 
