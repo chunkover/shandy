@@ -27,8 +27,7 @@ import java.util.concurrent.Executor;
 public final class NeoForgeShaderRuntimeService implements AutoCloseable {
     private static NeoForgeShaderRuntimeService instance;
 
-    private final NeoForgeRenderThreadExecutor renderThread = new NeoForgeRenderThreadExecutor(
-            net.minecraft.client.Minecraft.getInstance());
+    private NeoForgeRenderThreadExecutor renderThread;
     private final ShaderProgramRegistry registry = new ShaderProgramRegistry();
     private final ShaderProgramRuntimeManager<CompiledRenderPipeline> manager =
             new ShaderProgramRuntimeManager<>(registry);
@@ -89,13 +88,13 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
 
     private void register(ShaderResourceId id, RenderPassProfile profile) {
         ensureOpen();
-        renderThread.assertRenderThread();
+        renderThread().assertRenderThread();
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(profile, "profile");
         Identifier pipelineId = Identifier.fromNamespaceAndPath(
                 id.namespace(), "shandy/" + id.path());
         var subpass = NeoForgeRenderPassLayouts.firstSubpass(profile);
-        Executor renderExecutor = task -> renderThread.submit(task);
+        Executor renderExecutor = task -> renderThread().submit(task);
         ShaderPipelineRuntime<CompiledRenderPipeline> runtime = new ShaderPipelineRuntime<>(
                 NeoForgeShaderResources.sourceRepository(),
                 renderExecutor,
@@ -135,6 +134,13 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
             }
             return instance;
         }
+    }
+
+    private synchronized NeoForgeRenderThreadExecutor renderThread() {
+        if (renderThread == null) {
+            renderThread = new NeoForgeRenderThreadExecutor(net.minecraft.client.Minecraft.getInstance());
+        }
+        return renderThread;
     }
 
     private void ensureOpen() {
