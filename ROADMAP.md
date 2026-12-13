@@ -66,9 +66,11 @@ Acceptance criteria:
 - [x] Add `ShaderPipelineRuntime` to own the empty-to-populated pipeline cache, reload coordinator, and source-to-pipeline reloader with ordered shutdown.
 - [x] Test overlapping reloads, explicit invalidation, empty results, compilation failures, and coordinator shutdown.
 - [x] Add matching Fabric and NeoForge fullscreen-triangle RenderPearl pass executors with explicit input/output separation, sampler binding, viewport setup, and command submission.
-- [ ] Connect preprocessed source snapshots, Minecraft pipeline compilation, PipelineCache publication, and fullscreen execution into one reload-safe effect runtime.
+- [x] Construct per-program ShaderPipelineRuntime instances from Fabric and NeoForge services, including render-thread device lookup, asynchronous compilation, cache publication, resource-reload fan-out, and client-shutdown teardown.
+- [ ] Expose a safe public compiled-pipeline lease/draw path to consumers and connect it to fullscreen execution.
+- [ ] Add an owned intermediate target and final composition path before claiming a visible effect.
 
-Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can now retain one source-generation lease across paired-stage preprocessing and the complete backend compilation future, then submit the compiled candidate to newest-request-wins publication. The loader modules contain Minecraft 26.4 pipeline compilation adapters and matching fullscreen-triangle RenderPearl command executors. This wires source ingestion, compilation, cache publication, and execution primitives together at the common orchestration layer; loader-specific runtime construction, actual effect scheduling, an owned intermediate target, and final composition are still pending.
+Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Each loader now has an explicit runtime service that owns a registry/manager, creates per-program ShaderPipelineRuntime instances, resolves the GPU device on the render thread, reloads registered programs after source publication, and tears runtimes down during client shutdown. The loader modules also contain matching fullscreen-triangle RenderPearl command executors. The remaining gap is the consumer-facing pipeline lease/draw path, actual effect scheduling, an owned intermediate target, and final composition. Compilation and cache publication are implemented; visible output is not.
 
 ## Phase 2 — First consumer experience
 
