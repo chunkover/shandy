@@ -61,9 +61,11 @@ Acceptance criteria:
 - [x] Prepare complete vertex/fragment programs against one resolver, with immutable per-stage source maps and structured failure diagnostics.
 - [x] Add a common lease-aware compiled-pipeline cache with atomic generation replacement and deferred disposal while old render operations hold leases.
 - [x] Add cache lifecycle tests for replacement, outstanding leases, shutdown, exactly-once disposal, and configured graphics-thread disposal dispatch.
+- [x] Add a stale-safe reload coordinator that serializes publication, rejects obsolete compilation results, and disposes discarded candidates on the configured graphics executor.
+- [x] Test overlapping reloads, explicit invalidation, empty results, compilation failures, and coordinator shutdown.
 - [ ] Connect preprocessed source snapshots and Minecraft pipeline compilation to a live render-pass execution path.
 
-Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can preprocess both stages of a program against one captured snapshot and produce compiler-ready text plus source maps. Both loader modules now contain a Minecraft 26.4 pipeline compilation adapter, and common code coordinates asynchronous compilation with thread-affine finalization. The compiler and cache are not yet wired into an end-to-end effect submission path.
+Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can preprocess both stages of a program against one captured snapshot and produce compiler-ready text plus source maps. Both loader modules now contain a Minecraft 26.4 pipeline compilation adapter. Common code coordinates asynchronous compilation with thread-affine finalization, lease-aware pipeline replacement, and stale-reload rejection. These pieces are not yet wired into an end-to-end effect submission path.
 
 ## Phase 2 — First consumer experience
 
