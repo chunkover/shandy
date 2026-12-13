@@ -26,11 +26,9 @@ The implemented API uses explicit provider registration:
 
 ```java
 public final class MyEffects implements ShandyEffectProvider {
-    private EffectRegistry.Registration registration;
-
     @Override
     public void register(EffectRegistry registry) {
-        registration = registry.register(EffectDefinition.fullscreen(
+        registry.register(EffectDefinition.fullscreen(
             "mymod:chromatic_shift",
             new ShaderResourceId("mymod", "post/chromatic_shift"),
             new EffectParameterSchema(List.of(
@@ -38,28 +36,19 @@ public final class MyEffects implements ShandyEffectProvider {
             ))
         ));
     }
-
-    public void close() {
-        if (registration != null) {
-            registration.close();
-            registration = null;
-        }
-    }
 }
 
 // Call from the consuming mod's client initializer:
-Shandy.registerEffects(new MyEffects());
+EffectRegistry.RegistrationGroup effects =
+    Shandy.registerEffects(new MyEffects());
 
 // Later, on Minecraft's render thread:
 var session = Shandy.postProcessing()
     .add(new RenderEffect("mymod:chromatic_shift", Map.of("amount", 0.35)))
     .enable();
-```
 
-The provider retains its registration handle and closes it when its
-client-side integration is removed. The handle unregisters the effect
-definition; it does not own or unload the compiled shader runtime, which
-remains loader-service-owned.
+// Close the integration during client shutdown:
+effects.close();
 
 The first contract supports one fullscreen color pass. It does not expose
 arbitrary render stages, multi-pass effects, or direct GPU command recording.
@@ -111,9 +100,11 @@ Registration rules:
 4. Registration occurs on the client initialization path, not during render.
 5. Registration handles are owned by the registering mod/runtime and are
    closed during client shutdown or mod teardown where supported.
-6. A malformed definition must fail before any GPU resource is allocated.
-7. Shader compile failure disables only the affected effect/program generation.
-8. Resource reload rebuilds registered programs using one immutable source
+6. Provider registration is synchronous and transactional; partial
+   registrations are rolled back if the provider fails.
+7. A malformed definition must fail before any GPU resource is allocated.
+8. Shader compile failure disables only the affected effect/program generation.
+9. Resource reload rebuilds registered programs using one immutable source
    generation, preserving existing lease semantics.
 
 ## Parameter ABI
@@ -174,18 +165,20 @@ low-level escape hatch.
 
 1. [x] Add common `EffectRegistry`, immutable `EffectDefinition`, and
    `ShandyEffectProvider` contracts.
-2. [x] Seed the shared registry with built-in effects and resolve custom IDs
+2. [x] Make provider registration transactional and return an idempotent
+   registration group that owns all contributed definitions.
+3. [x] Seed the shared registry with built-in effects and resolve custom IDs
    into shader program IDs and packed parameter blocks.
-3. [x] Propagate parameter-layout metadata through common controllers and both
+4. [x] Propagate parameter-layout metadata through common controllers and both
    loader pipeline compilers.
-4. [x] Add a runnable Fabric consumer-mod Gradle subproject and verify its JAR.
-5. [x] Add an equivalent NeoForge consumer-mod Gradle subproject and verify its
+5. [x] Add a runnable Fabric consumer-mod Gradle subproject and verify its JAR.
+6. [x] Add an equivalent NeoForge consumer-mod Gradle subproject and verify its
    JAR.
-6. [ ] Verify namespaced shader lookup, GLSL include behavior, compilation,
+7. [ ] Verify namespaced shader lookup, GLSL include behavior, compilation,
    visible output, and reload in actual Fabric and NeoForge clients.
-7. [ ] Test missing stages, include failures, reload recovery, duplicate IDs,
+8. [ ] Test missing stages, include failures, reload recovery, duplicate IDs,
    and provider teardown.
-8. [ ] Stabilize and publish the SPI only after client verification.
+9. [ ] Stabilize and publish the SPI only after client verification.
 
 ## Non-goals for the first version
 
