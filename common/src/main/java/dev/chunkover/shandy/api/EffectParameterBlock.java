@@ -6,9 +6,12 @@ import java.util.Objects;
 /** Immutable ownership wrapper for a packed effect uniform block. */
 public final class EffectParameterBlock {
     private final ByteBuffer bytes;
+    private final int parameterCount;
 
-    EffectParameterBlock(ByteBuffer source) {
+    EffectParameterBlock(ByteBuffer source, int parameterCount) {
         Objects.requireNonNull(source, "source");
+        if (parameterCount < 0) throw new IllegalArgumentException("parameterCount must not be negative");
+        this.parameterCount = parameterCount;
         ByteBuffer copy = ByteBuffer.allocateDirect(source.capacity()).order(source.order());
         ByteBuffer view = source.asReadOnlyBuffer();
         view.clear();
@@ -22,6 +25,14 @@ public final class EffectParameterBlock {
         ByteBuffer view = bytes.asReadOnlyBuffer().order(bytes.order());
         view.position(0);
         return view;
+    }
+
+    public boolean isEmpty() {
+        return parameterCount == 0;
+    }
+
+    public int parameterCount() {
+        return parameterCount;
     }
 
     public int byteSize() {
