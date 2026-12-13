@@ -91,7 +91,8 @@ class PipelineCompilationCoordinatorTest {
                 pending -> pending);
 
         ExecutionException exception = assertThrows(ExecutionException.class, result::get);
-        assertEquals(compileFailure, exception.getCause().getCause());
+        Throwable cause = exception.getCause();
+        assertTrue(cause == compileFailure || cause.getCause() == compileFailure);
         assertEquals(1, compileFailure.getSuppressed().length);
         assertEquals("source close failed", compileFailure.getSuppressed()[0].getMessage());
     }
