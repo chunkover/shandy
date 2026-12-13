@@ -1,0 +1,147 @@
+package dev.chunkover.shandy.NeoForge;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import dev.chunkover.shandy.Shandy;
+import dev.chunkover.shandy.api.RenderPassProfile;
+import dev.chunkover.shandy.api.ShaderResourceId;
+import dev.chunkover.shandy.runtime.ShaderPipelineRuntime;
+import dev.chunkover.shandy.runtime.ShaderProgramRegistry;
+import dev.chunkover.shandy.runtime.ShaderProgramRuntimeManager;
+import dev.chunkover.shandy.runtime.ShaderSourceRepository;
+import net.minecraft.resources.Identifier;
+
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.Executor;
+
+/**
+ * NeoForge-owned bridge between resource reloads and per-program Minecraft pipelines.
+ *
+ * <p>Programs are registered explicitly by a client integration on the render
+ * thread. Shandy deliberately does not infer programs from loose shader files:
+ * a program identifier, render-pass profile, and compatible shader pair must
+ * be supplied by the owner.</p>
+ */
+public final class NeoForgeShaderRuntimeService implements AutoCloseable {
+    private static NeoForgeShaderRuntimeService instance;
+
+    private final NeoForgeGpuBackend backend = new NeoForgeGpuBackend();
+    private final NeoForgeRenderThreadExecutor renderThread = new NeoForgeRenderThreadExecutor(
+            net.minecraft.client.Minecraft.getInstance());
+    private final ShaderProgramRegistry registry = new ShaderProgramRegistry();
+    private final ShaderProgramRuntimeManager<CompiledRenderPipeline> manager =
+            new ShaderProgramRuntimeManager<>(registry);
+    private final java.util.function.Consumer<ShaderSourceRepository.Snapshot> reloadListener =
+            ignored -> reloadAll();
+    private boolean closed;
+
+    private NeoForgeShaderRuntimeService() {
+        NeoForgeShaderResources.registerReloadListener(reloadListener);
+    }
+
+    /** Installs the singleton service. Called by the NeoForge entrypoint. */
+    static synchronized void install() {
+        if (instance == null) {
+            instance = new NeoForgeShaderRuntimeService();
+        }
+    }
+
+    /**
+     * Registers an explicitly described shader program.
+     *
+     * <p>Must be called on Minecraft's render thread. The program's .vsh and
+     * .fsh resources must already be available in the repository or a later
+     * resource reload will attempt compilation.</p>
+     */
+    public static void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
+        NeoForgeShaderRuntimeService service = requireInstance();
+        service.register(id, profile);
+    }
+
+    /** Returns the currently registered program identifiers. */
+    public static java.util.List<ShaderResourceId> programIds() {
+        return requireInstance().manager.programIds();
+    }
+
+    private void register(ShaderResourceId id, RenderPassProfile profile) {
+        ensureOpen();
+        renderThread.assertRenderThread();
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(profile, "profile");
+        if (backend.state() == dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
+            backend.initialize();
+        }
+
+        Identifier pipelineId = Identifier.fromNamespaceAndPath(
+                id.namespace(), "shandy/" + id.path());
+        var subpass = NeoForgeRenderPassLayouts.firstSubpass(profile);
+        Executor renderExecutor = task -> renderThread.submit(task);
+        ShaderPipelineRuntime<CompiledRenderPipeline> runtime = new ShaderPipelineRuntime<>(
+                NeoForgeShaderResources.sourceRepository(),
+                renderExecutor,
+                task -> renderThread.submit(task),
+                program -> MinecraftPipelineCompiler.compile(
+                        RenderSystem.getDevice(),
+                        program,
+                        pipelineId,
+                        subpass,
+                        ForkJoinPool.commonPool(),
+                        renderExecutor
+                )
+        );
+        manager.register(id, runtime);
+        Shandy.LOGGER.log(System.Logger.Level.INFO, "Registered NeoForge shader program {0}", id);
+    }
+
+    private void reloadAll() {
+        if (closed || manager.programIds().isEmpty()) {
+            return;
+        }
+        manager.reloadAll().thenAccept(batch -> Shandy.LOGGER.log(
+                System.Logger.Level.INFO,
+                "NeoForge shader reload completed: {0} published, {1} failed",
+                batch.publishedCount(),
+                batch.failedCount()
+        )).exceptionally(failure -> {
+            Shandy.LOGGER.log(System.Logger.Level.ERROR, "NeoForge shader reload batch failed", failure);
+            return null;
+        });
+    }
+
+    private static NeoForgeShaderRuntimeService requireInstance() {
+        synchronized (NeoForgeShaderRuntimeService.class) {
+            if (instance == null) {
+                throw new IllegalStateException("Shandy NeoForge shader runtime service is not installed");
+            }
+            return instance;
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) {
+            throw new IllegalStateException("NeoForge shader runtime service is closed");
+        }
+    }
+
+    @Override
+    public void close() {
+        renderThread.assertRenderThread();
+        if (closed) {
+            return;
+        }
+        closed = true;
+        NeoForgeShaderResources.unregisterReloadListener(reloadListener);
+        manager.close();
+        registry.close();
+        if (backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
+            backend.close();
+        }
+        synchronized (NeoForgeShaderRuntimeService.class) {
+            if (instance == this) {
+                instance = null;
+            }
+        }
+    }
+}
