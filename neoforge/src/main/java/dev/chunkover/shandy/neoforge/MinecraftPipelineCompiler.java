@@ -33,6 +33,7 @@ final class MinecraftPipelineCompiler {
             ShaderProgramPreprocessor.Program program,
             Identifier pipelineId,
             RenderPassLayout.Subpass subpass,
+            boolean parameterized,
             Executor compilationExecutor,
             Executor renderExecutor
     ) {
@@ -50,8 +51,6 @@ final class MinecraftPipelineCompiler {
             try {
                 source = new MinecraftShaderSource(program);
                 builder = new PipelineBuilder(device);
-                boolean parameterized = program.id().namespace().equals("shandy")
-                        && program.id().path().equals("examples/post/vignette");
                 RenderPipeline pipeline = MinecraftShaderApi.createPipeline(
                         pipelineId, source.vertexId(), source.fragmentId(), parameterized);
                 MinecraftShaderSource compilationSource = source;
