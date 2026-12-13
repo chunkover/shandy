@@ -81,7 +81,7 @@ Both adapters publish shader source snapshots, compile registered programs, expo
 
 Goal: prove that Shandy is usable by another mod, not just internally.
 
-- [ ] Add an example consumer mod.
+- [x] Add Fabric and NeoForge example consumer mods with JAR-layout verification; actual client execution remains pending.
 - [x] Implement built-in grayscale, invert, sepia, and vignette fullscreen effects through the common facade and both loader backends (source/build verified; in-game smoke test pending).
 - [x] Connect effect parameter schemas and immutable parameter blocks to single-effect and chain execution; upload parameterized blocks through RenderPearl transient uniform memory.
 - [x] Add high-level Java API for the currently supported world-to-screen post-processing stage.
