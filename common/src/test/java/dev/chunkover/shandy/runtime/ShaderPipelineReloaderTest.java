@@ -208,6 +208,98 @@ class ShaderPipelineReloaderTest {
         assertTrue(initial.closed);
     }
 
+    @Test
+    void recoversAfterMissingFragmentStageAppearsInLaterSourceGeneration() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "void main() {}")
+                .build());
+        TestPipeline initial = new TestPipeline();
+        TestPipeline replacement = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        AtomicInteger compileCalls = new AtomicInteger();
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> {
+                    compileCalls.incrementAndGet();
+                    return CompletableFuture.completedFuture(Optional.of(replacement));
+                });
+
+        var failed = reloader.reload(PROGRAM).join();
+
+        assertFalse(failed.preprocessingSuccessful());
+        assertFalse(failed.published());
+        assertEquals(0, compileCalls.get());
+        assertEquals(1, cache.generation());
+        assertFalse(initial.closed);
+
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "void main() {}")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "void main() {}")
+                .build());
+        var recovered = reloader.reload(PROGRAM).join();
+
+        assertTrue(recovered.preprocessingSuccessful());
+        assertTrue(recovered.published());
+        assertEquals(1, compileCalls.get());
+        assertEquals(2, cache.generation());
+        assertTrue(initial.closed);
+
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(replacement.closed);
+    }
+
+    @Test
+    void recoversAfterMissingIncludeAppearsInLaterSourceGeneration() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "#include \\"example:common/math\\"\\nvoid main() {}")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "void main() {}")
+                .build());
+        TestPipeline initial = new TestPipeline();
+        TestPipeline replacement = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        AtomicInteger compileCalls = new AtomicInteger();
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> {
+                    compileCalls.incrementAndGet();
+                    assertTrue(program.vertex().source().contains("float square"));
+                    return CompletableFuture.completedFuture(Optional.of(replacement));
+                });
+
+        var failed = reloader.reload(PROGRAM).join();
+
+        assertFalse(failed.preprocessingSuccessful());
+        assertFalse(failed.published());
+        assertEquals(0, compileCalls.get());
+        assertEquals(1, cache.generation());
+        assertFalse(initial.closed);
+
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "#include \\"example:common/math\\"\\nvoid main() {}")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "void main() {}")
+                .include(ShaderResourceId.parse("example:common/math"),
+                        "float square(float x) { return x * x; }")
+                .build());
+        var recovered = reloader.reload(PROGRAM).join();
+
+        assertTrue(recovered.preprocessingSuccessful());
+        assertTrue(recovered.published());
+        assertEquals(1, compileCalls.get());
+        assertEquals(2, cache.generation());
+        assertTrue(initial.closed);
+
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(replacement.closed);
+    }
+
     private static final class TestPipeline implements AutoCloseable {
         private boolean closed;
 
