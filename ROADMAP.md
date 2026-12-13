@@ -63,6 +63,7 @@ Acceptance criteria:
 - [x] Add cache lifecycle tests for replacement, outstanding leases, shutdown, exactly-once disposal, and configured graphics-thread disposal dispatch.
 - [x] Add a stale-safe reload coordinator that serializes publication, rejects obsolete compilation results, and disposes discarded candidates on the configured graphics executor.
 - [x] Connect source-generation leases, paired-stage preprocessing, backend compilation futures, and newest-request-wins pipeline publication through `ShaderPipelineReloader`.
+- [x] Add `ShaderPipelineRuntime` to own the empty-to-populated pipeline cache, reload coordinator, and source-to-pipeline reloader with ordered shutdown.
 - [x] Test overlapping reloads, explicit invalidation, empty results, compilation failures, and coordinator shutdown.
 - [x] Add matching Fabric and NeoForge fullscreen-triangle RenderPearl pass executors with explicit input/output separation, sampler binding, viewport setup, and command submission.
 - [ ] Connect preprocessed source snapshots, Minecraft pipeline compilation, PipelineCache publication, and fullscreen execution into one reload-safe effect runtime.
