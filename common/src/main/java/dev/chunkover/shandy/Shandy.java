@@ -1,10 +1,12 @@
 package dev.chunkover.shandy;
 
+import dev.chunkover.shandy.api.EffectDefinition;
 import dev.chunkover.shandy.api.EffectRegistry;
 import dev.chunkover.shandy.api.PostProcessing;
 import dev.chunkover.shandy.api.ShandyEffectProvider;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Shared Shandy constants and bootstrap utilities.
