@@ -13,10 +13,12 @@ The next verification layer must run an actual client with Shandy and the matchi
 
 The current build uses Fabric Loom for the Fabric module and ModDevGradle for NeoForge.
 
-- Fabric Loom provides a `runClient` Gradle task for launching Fabric Loader as a Minecraft client.
-- ModDevGradle provides client run configurations and corresponding Gradle run tasks; its documented run types also include `gameTestServer`.
+- Fabric: `:fabric:runClient`
+- NeoForge: `:neoforge:runClient`
 
-These are launch mechanisms, not test assertions. A client process remaining open is not a passing test, and a successful launch alone does not prove a Shandy effect rendered.
+Both task configurations are now verified in CI with Gradle `--dry-run`. Each run task depends on a staging task that builds the matching community-effect example JAR and copies it into that loader's development run directory. This makes the intended consumer example part of the launch classpath/mods folder rather than merely compiling it as a separate artifact.
+
+The dry-run verifies task registration and dependency wiring only. It does not execute the copy, start Minecraft, initialize a graphics device, or prove a Shandy effect rendered. A client process remaining open is not a passing test, and a successful launch alone does not prove visible output.
 
 ## Verification layers
 
@@ -70,12 +72,14 @@ GitHub-hosted Linux runners do not provide a normal desktop session by default. 
 - upload logs and crash reports on failure;
 - keep Fabric and NeoForge results separate so one loader cannot mask the other's failure.
 
-Fabric Loom documents a production client run task with optional Xvfb support on Linux. That capability must not be assumed to exist in the repository's current `architectury.loom-no-remap` plugin configuration until the exact task is discovered and executed successfully. NeoForge ModDevGradle documents client and GameTest server run types, but a GameTest server does not exercise client GPU rendering.
+The repository's exact client task names are confirmed by CI dry-runs, but the headless graphics path is still unverified. Do not infer that task registration guarantees a successful client launch under Xvfb or Mesa. NeoForge ModDevGradle also supports GameTest server runs, but a GameTest server does not exercise client GPU rendering.
 
 ## Current acceptance status
 
 - [x] Both loader variants compile in CI.
 - [x] Fabric and NeoForge consumer example JARs are checked for required metadata, entrypoints, and shader assets.
+- [x] Resolve the Fabric and NeoForge client launch task graphs in CI.
+- [x] Wire each client launch task to stage its matching community example JAR.
 - [ ] Launch a Fabric 26.4 client with the community example.
 - [ ] Launch a NeoForge 26.4 client with the community example.
 - [ ] Observe successful effect and composite pipeline publication in both clients.
