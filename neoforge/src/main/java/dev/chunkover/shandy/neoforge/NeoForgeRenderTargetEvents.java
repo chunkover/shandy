@@ -54,6 +54,7 @@ public final class NeoForgeRenderTargetEvents {
     }
 
     private static void onClientStopping(ClientStoppingEvent event) {
+        NeoForgeShaderRuntimeService.shutdownIfInstalled();
         if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
             backend.close();
         }
