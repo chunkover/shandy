@@ -22,10 +22,11 @@ Still pending in this phase:
 Goal: execute one minimal, real rendering pass safely on both loaders.
 
 - [x] Record the Minecraft 26.4 rendering architecture and Fabric event-stage findings in `docs/MINECRAFT_26_4_RENDERING_RESEARCH.md`.
-- [ ] Verify exact Fabric API 0.169.3 signatures and NeoForge 26.4.x event-stage APIs against the pinned artifacts/source before writing adapters.
-- [ ] Define backend lifecycle states and initialization/teardown contract.
-- [ ] Define render-thread executor and thread-affinity assertions.
-- [ ] Define backend capability reporting.
+- [x] Inspect exact Fabric API 0.169.3+26.4 event/context sources and NeoForge 26.4.x event sources; record the loader asymmetry in the rendering research document.
+- [ ] Reconcile the inspected NeoForge 26.4.x branch source with the exact pinned NeoForge artifact version before implementing adapters.
+- [x] Define backend lifecycle states and a pure transition validator (`BackendLifecycle`).
+- [x] Define the loader-neutral render-thread executor contract and thread-affinity assertion.
+- [x] Define immutable backend capability reporting.
 - [ ] Import a real Minecraft-owned render input with explicit ownership.
 - [ ] Register a valid client render stage on Fabric.
 - [ ] Register the equivalent supported stage on NeoForge.
