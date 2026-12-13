@@ -88,7 +88,7 @@ Read these before changing architecture or public APIs:
 - [Fullscreen shader examples](docs/FULLSCREEN_SHADER_EXAMPLES.md)
 - [Effect parameter binding](docs/EFFECT_PARAMETER_BINDING.md)
 - [Community effect extensions](docs/COMMUNITY_EFFECT_EXTENSIONS.md) — add namespaced GLSL effects through the provider API
-- [Community effect extensions](docs/COMMUNITY_EFFECT_EXTENSIONS.md) — proposed provider API and GLSL resource contract
+- [Community effect consumer example](examples/community-effect/README.md) — Java provider and parameterized GLSL resources
 - [Loader runtime integration](docs/LOADER_RUNTIME_INTEGRATION.md)
 - [Contributor and AI agent guide](CONTRIBUTING.md)
 - [Roadmap](ROADMAP.md)
