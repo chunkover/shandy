@@ -1,9 +1,7 @@
 package dev.chunkover.shandy.neoforge;
 
 import dev.chunkover.shandy.Shandy;
-import dev.chunkover.shandy.api.ShaderResourceId;
-import dev.chunkover.shandy.api.ShaderStage;
-import dev.chunkover.shandy.runtime.ShaderSourceMap;
+import dev.chunkover.shandy.runtime.ShaderResourceCatalog;
 import dev.chunkover.shandy.runtime.ShaderSourceRepository;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -69,40 +67,30 @@ public final class NeoForgeShaderResources {
     private static final class ReloadListener implements ResourceManagerReloadListener {
         @Override
         public void onResourceManagerReload(ResourceManager resourceManager) {
-            ShaderSourceMap.Builder builder = ShaderSourceMap.builder();
-            int shaderCount = 0;
-            int includeCount = 0;
+            ShaderResourceCatalog.Builder builder = ShaderResourceCatalog.builder();
 
             for (Map.Entry<Identifier, Resource> entry : resourceManager
                     .listResources(ROOT, id -> isShader(id.getPath())).entrySet()) {
                 Identifier location = entry.getKey();
                 String path = relativePath(location.getPath(), ROOT);
-                String source = read(location, entry.getValue());
-
-                if (path.endsWith(".vsh")) {
-                    builder.shader(id(location, stripExtension(path)), ShaderStage.VERTEX, source);
-                    shaderCount++;
-                } else if (path.endsWith(".fsh")) {
-                    builder.shader(id(location, stripExtension(path)), ShaderStage.FRAGMENT, source);
-                    shaderCount++;
-                }
+                builder.addShader(location.getNamespace(), path, read(location, entry.getValue()));
             }
 
             for (Map.Entry<Identifier, Resource> entry : resourceManager
                     .listResources(INCLUDE_ROOT, id -> id.getPath().endsWith(".glsl")).entrySet()) {
                 Identifier location = entry.getKey();
                 String path = relativePath(location.getPath(), INCLUDE_ROOT);
-                builder.include(id(location, stripExtension(path)), read(location, entry.getValue()));
-                includeCount++;
+                builder.addInclude(location.getNamespace(), path, read(location, entry.getValue()));
             }
 
-            ShaderSourceRepository.Snapshot published = REPOSITORY.publish(builder.build());
+            ShaderResourceCatalog.Result catalog = builder.build();
+            ShaderSourceRepository.Snapshot published = REPOSITORY.publish(catalog.sources());
             Shandy.LOGGER.log(
                     System.Logger.Level.DEBUG,
                     "Published NeoForge shader source generation {0}: {1} stages, {2} includes",
                     published.generation(),
-                    shaderCount,
-                    includeCount
+                    catalog.shaderCount(),
+                    catalog.includeCount()
             );
             for (Consumer<ShaderSourceRepository.Snapshot> listener : RELOAD_LISTENERS) {
                 try {
