@@ -130,6 +130,25 @@ class ResourceRegistryTest {
                 "another", ResourceOwner.MINECRAFT, ResourceLifetime.IMPORTED, "value", null));
     }
 
+
+    @Test
+    void routesDestroyersThroughConfiguredDispatcher() {
+        AtomicInteger dispatches = new AtomicInteger();
+        AtomicInteger destroyed = new AtomicInteger();
+        ResourceRegistry<String> registry = new ResourceRegistry<>(task -> {
+            dispatches.incrementAndGet();
+            task.run();
+        });
+        registry.register("shandy:dispatched", ResourceOwner.SHANDY,
+                ResourceLifetime.TRANSIENT, "texture", destroyed::incrementAndGet);
+
+        registry.invalidate();
+
+        assertEquals(1, dispatches.get());
+        assertEquals(1, destroyed.get());
+        registry.close();
+    }
+
     @Test
     void validatesOwnershipAndRegistrationArguments() {
         ResourceRegistry<String> registry = new ResourceRegistry<>();
