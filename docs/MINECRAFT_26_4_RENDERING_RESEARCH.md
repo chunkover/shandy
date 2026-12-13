@@ -609,3 +609,28 @@ The tests cover executor affinity, source-close ordering, nullable failure resul
 
 **Scope limitation:** this component coordinates the lifetime boundary only. It does not construct `RenderPipeline`, invoke the Minecraft builder itself, create a GPU device, manage a compiled-pipeline cache, or issue draw commands. Those remain loader-adapter/runtime milestones.
 
+
+## 19. Loader-local native pipeline compilation entry points
+
+Both loader modules now contain a `MinecraftPipelineCompiler` entry point:
+
+- Fabric: `fabric/src/main/java/dev/chunkover/shandy/fabric/MinecraftPipelineCompiler.java`
+- NeoForge: `neoforge/src/main/java/dev/chunkover/shandy/neoforge/MinecraftPipelineCompiler.java`
+
+The entry point accepts an already-preprocessed `ShaderProgramPreprocessor.Program`, a native pipeline identifier, a compatible `RenderPassLayout.Subpass`, and two explicit executors:
+
+- compilation executor: runs Minecraft's asynchronous `PipelineBuilder.compilePipeline(..., executor)` frontend work;
+- finalization executor: runs `CompiledRenderPipeline.Pending.finishCompile()` where the caller guarantees render/reload-thread affinity.
+
+It creates the loader-local `MinecraftShaderSource`, constructs a minimal triangle `RenderPipeline` using the synthetic stage identifiers, starts asynchronous compilation, and delegates terminal-state ordering to the common `PipelineCompilationCoordinator`. The builder and shader-source adapter are both closed only after the compilation future terminates. Synchronous setup failures also attempt to close both resources and retain cleanup failures as suppressed exceptions.
+
+The method returns `CompletableFuture<Optional<CompiledRenderPipeline>>`:
+
+- exceptional completion represents a thrown compilation or lifecycle failure;
+- `Optional.empty()` represents Minecraft's nullable pending-finalization failure sentinel;
+- a present pipeline is transferred to the caller, which becomes its sole owner and must close it on the render thread after it is no longer in use.
+
+**Important limitations:** this is a loader-local compilation entry point, not yet wired into the live resource-reload path or render backend. It does not yet define a compatible pass layout from a real target, select the platform's actual compilation/finalization executors, register a compiled pipeline in a cache, or issue draw calls. Callers must supply a layout/subpass that matches the intended render target. The executor arguments are explicit to prevent silently assuming that the client event loop and Minecraft's render/reload executor are interchangeable.
+
+The API-probe changes that construct the minimal `RenderPipeline` passed CI on both pinned loader classpaths. The two new compiler classes have been committed; their loader build runs are the current verification gate and must be green before this section is treated as build-verified.
+
