@@ -106,7 +106,9 @@ Implemented common runtime contracts in `dev.chunkover.shandy.runtime`:
 - `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` describe opaque resources without exposing GPU objects;
 - `ResourceRegistry<T>` and `ResourceLease<T>` provide lease-aware registration, unregistration, invalidation, and deferred destruction for owned resources; registry-scoped UUIDs reject cross-registry handles. `AbstractRenderBackend` integrates a registry and routes destroyers through its `RenderThreadExecutor`, while exposing resource operations without exposing the registry instance.
 
-These are common contracts and lifecycle primitives. Fabric and NeoForge now each have a concrete first `AbstractRenderBackend` adapter. On the first valid world-render callback, each adapter allocates a 1×1 RGBA8 texture/view, records and submits a RenderPearl clear pass, then releases the resource through the common lease-aware registry. The probe runs once per client session, is guarded by both Minecraft's client-thread adapter and `RenderSystem.assertOnRenderThread()`, and logs/disables itself on failure. It deliberately does not modify the visible framebuffer.\n\nBoth loader modules also synchronously expose a frame-scoped borrowed main-color `GpuTextureView`: Fabric uses `AFTER_RENDER_PASS`, while NeoForge uses `RenderLevelStageEvent.AfterLevel`. The view is valid only during the listener callback. Fabric and NeoForge render-thread executor adapters delegate to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`; they do not create an independent thread. The GPU probe compiles for both loader variants, but has not yet been smoke-tested in an actual Minecraft client.
+Fabric and NeoForge now each have a concrete first `AbstractRenderBackend` adapter. On the first valid world-render callback, each adapter allocates a 1×1 RGBA8 texture/view, records and submits a RenderPearl clear pass, then releases the resource through the common lease-aware registry. The probe runs once per client session, is guarded by both Minecraft's client-thread adapter and `RenderSystem.assertOnRenderThread()`, and logs/disables itself on failure. It deliberately does not modify the visible framebuffer.
+
+Both loader modules also synchronously expose a frame-scoped borrowed main-color `GpuTextureView`: Fabric uses `AFTER_RENDER_PASS`, while NeoForge uses `RenderLevelStageEvent.AfterLevel`. The view is valid only during the listener callback. Fabric and NeoForge render-thread executor adapters delegate to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`; they do not create an independent thread. The GPU probe compiles for both loader variants, but has not yet been smoke-tested in an actual Minecraft client.
 
 The planned core will define a backend contract rather than expose arbitrary GPU calls throughout the API.
 
@@ -166,17 +168,17 @@ Maintain a compatibility matrix containing:
 
 Implemented:
 - `common` descriptor-oriented source/target/effect/pipeline API;
-- common runtime lifecycle, capability, backend, render-thread, and frame-scoped target snapshot contracts with unit tests;\n- Fabric and NeoForge hooks that expose the borrowed main world color target synchronously;\n- one-time RenderPearl off-screen clear-pass probes using the common backend resource registry on both loaders (compiled; in-game behavior not yet verified);
+- common runtime lifecycle, capability, backend, render-thread, and frame-scoped target snapshot contracts with unit tests;
+- Fabric and NeoForge hooks that expose the borrowed main world color target synchronously;
+- one-time RenderPearl off-screen clear-pass probes using the common backend resource registry on both loaders (compiled; in-game behavior not yet verified);
 - initial validation tests;
 - Fabric and NeoForge entrypoints;
 - multi-loader Gradle build;
 - GitHub Actions build workflow.
 
 Not implemented:
-- runtime render hooks;
-- executable render backend;
-- automatic lifecycle registration of concrete loader backends;
-- GPU resource allocation, render-thread dispatch for destroyers, descriptor-aware pooling, and ownership transfer (the common registry provides logical lease/access semantics only);
+- a public/user-facing render backend and pass/shader API (the current implementation is an internal off-screen clear probe);
+- persistent and resize-dependent GPU resource management, descriptor-aware pooling, and ownership transfer (the internal probe allocates/releases one transient texture/view);
 - GPU resource manager;
 - render graph compiler/scheduler;
 - actual built-in shader/effect execution;
@@ -184,7 +186,7 @@ Not implemented:
 - profiling and optimization;
 - compatibility certification.
 
-The GitHub Actions build passed on 2026-12-13 for commit `284a716995e8ea5bfa8e03762766c617c388d15d`. Later documentation and runtime-contract commits are undergoing CI verification; do not treat the older successful run as validation of the latest `main`. A successful build does not verify in-game rendering behavior.
+The first RenderPearl probe and both loader adapters have passed the repository's build workflow on their implementation commits. Later cleanup-hardening and documentation commits are still undergoing CI verification; do not treat an earlier successful run as validation of the latest `main`. A successful build does not verify in-game rendering behavior.
 
 ## 11. Implementation rule
 
