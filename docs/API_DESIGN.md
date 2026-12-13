@@ -49,7 +49,7 @@ Both adapters also expose `registerFullscreenTargetListener(...)`. Its callback 
 
 The adapters expose `createFullscreenSampler()` and `renderFullscreenEffect(snapshot, pipelineLease, sampler)`. The latter is permitted only for the exact snapshot currently being delivered to a fullscreen listener. It verifies distinct source/output textures and a compatible RGBA8 render-attachment output, then records and submits the fullscreen triangle pass synchronously. Consumers must register the program with `RenderPassProfile.FULLSCREEN_COLOR`, provide the expected `InSampler` binding, and close their sampler on the render thread. The pipeline lease can be closed after the method returns.
 
-These are intentionally borrowed, synchronous callback APIs, not durable resource handles. Neither view may be retained, closed, or used by work deferred beyond the callback. Fabric's `AFTER_RENDER_PASS` occurs before some later overlays and, with improved transparency, before translucent OIT rendering; NeoForge's `AfterLevel` is emitted after the level renderer completes. They are therefore not semantically identical final-frame hooks. Neither callback composes the Shandy output back to Minecraft's main target. The adapters remain separate because their hook contracts differ.
+These are intentionally borrowed, synchronous callback APIs, not durable resource handles. Neither view may be retained, closed, or used by work deferred beyond the callback. Fabric's `AFTER_RENDER_PASS` occurs before some later overlays and, with improved transparency, before translucent OIT rendering; NeoForge's `AfterLevel` is emitted after the level renderer completes. They are therefore not semantically identical final-frame hooks. The fullscreen callback exposes both the effect and composite operations, but the adapters do not yet automatically construct or execute them from the common declarative API. The adapters remain separate because their hook contracts differ.
 
 ## 4. API layers
 
@@ -180,9 +180,7 @@ assets/<namespace>/shaders/shandy/include/<include>.glsl
 The listener builds a complete immutable `ShaderSourceMap` and publishes it as
 one new generation only after all resources have been read and validated.
 The source repository is adapter-local, so each loader instance owns its own
-generation sequence. Both adapters currently load source text only; include
-preprocessing, shader compilation, GPU pipeline creation, and drawing remain
-future work.
+generation sequence. Both adapters load source text into the common repository and use the shared preprocessing, compilation, pipeline-publication, and fullscreen-execution contracts. They do not yet automatically register or execute declarative effect plans.
 
 The two adapters intentionally use their loader-native registration APIs:
 Fabric's `ResourceLoader` and NeoForge's `AddClientReloadListenersEvent`.
@@ -263,3 +261,20 @@ This stage does not compile the program, inspect shader reflection, determine
 render-hook compatibility, allocate intermediate targets, or execute GPU
 commands. In particular, a pipeline containing grayscale followed by blur
 currently fails resolution as a whole; Shandy does not silently drop blur.
+
+
+## 17. Single-pass fullscreen execution planning (implemented)
+
+`FullscreenEffectPlans.resolve(EffectPlan)` adapts a resolved descriptor
+plan to the currently implemented adapter resource contract. It currently
+accepts exactly one effect with `WORLD` input and `SCREEN` output. The
+result identifies the effect program and the bundled identity-copy program
+used to composite the intermediate output into Minecraft's main color target.
+
+Plans with multiple effects are rejected: the current adapter owns one
+intermediate target, so chaining effects would require a ping-pong target pair
+or a more general render graph. Other source/target combinations are also
+rejected rather than being silently treated as world post-processing. This
+is still a CPU-side execution description; automatic program registration,
+lease acquisition, callback ownership, and actual in-game rendering remain
+loader integration work.

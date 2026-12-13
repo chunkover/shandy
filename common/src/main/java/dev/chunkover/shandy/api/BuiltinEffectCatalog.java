@@ -17,7 +17,15 @@ public final class BuiltinEffectCatalog {
             "shandy:grayscale", new ShaderResourceId("shandy", "examples/post/grayscale")
     );
 
+    private static final ShaderResourceId FULLSCREEN_COMPOSITE =
+            new ShaderResourceId("shandy", "examples/post/copy");
+
     private BuiltinEffectCatalog() {
+    }
+
+    /** Returns the bundled identity program used to composite fullscreen output. */
+    public static ShaderResourceId fullscreenCompositeProgram() {
+        return FULLSCREEN_COMPOSITE;
     }
 
     /**
