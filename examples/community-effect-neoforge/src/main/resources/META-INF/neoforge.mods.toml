@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="Apache-2.0"
+
+[[mods]]
+modId="shandy_community_effect_example"
+version="${version}"
+displayName="Shandy Community Effect Example (NeoForge)"
+description='''A minimal NeoForge consumer mod demonstrating a Shandy-registered GLSL effect.'''
+
+[[dependencies.shandy_community_effect_example]]
+modId="neoforge"
+type="required"
+versionRange="[26.4,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.shandy_community_effect_example]]
+modId="minecraft"
+type="required"
+versionRange="[26.4,26.5)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.shandy_community_effect_example]]
+modId="shandy"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"
