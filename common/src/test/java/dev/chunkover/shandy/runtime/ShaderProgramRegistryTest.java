@@ -96,9 +96,14 @@ class ShaderProgramRegistryTest {
         assertEquals(3, batch.outcomes().size());
         assertEquals(2, batch.failedCount());
         assertEquals(1, batch.publishedCount());
-        assertTrue(batch.outcomes().get(0).failure().isPresent());
-        assertTrue(batch.outcomes().get(1).failure().isPresent());
-        assertTrue(batch.outcomes().get(2).result().orElseThrow().published());
+        var byId = batch.outcomes().stream().collect(
+                java.util.stream.Collectors.toMap(
+                        ShaderProgramRegistry.ReloadOutcome::programId,
+                        outcome -> outcome
+                ));
+        assertTrue(byId.get(syncFailure).failure().isPresent());
+        assertTrue(byId.get(asyncFailure).failure().isPresent());
+        assertTrue(byId.get(success).result().orElseThrow().published());
     }
 
     @Test
