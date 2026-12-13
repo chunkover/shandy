@@ -10,11 +10,12 @@ This document records version-specific findings. It is intentionally separate fr
 
 Minecraft 26.4 is not a safe target for old framebuffer/OpenGL-oriented examples copied from 1.20.x or earlier.
 
-The current rendering direction is based on Blaze3D GPU abstractions, render passes, render state extraction, and frame-graph-oriented execution. Shandy must integrate with this model rather than build a parallel raw-OpenGL renderer.
+The current rendering direction is based on the RenderPearl GPU API, render passes, render state extraction, and frame-graph-oriented execution. The public GPU contracts have moved under `com.mojang.renderpearl.api`; do not assume the older `com.mojang.blaze3d.systems` package layout. Shandy must integrate with this model rather than build a parallel raw-OpenGL renderer.
 
 Key implications:
 
-- Do not make raw OpenGL the core backend contract.
+- Do not make raw OpenGL the core backend contract. Minecraft 26.4 can run with Vulkan as the default graphics API, and Fabric's event Javadoc wording about OpenGL calls must not be interpreted as permission to build the framework around GL-only calls.
+- Use the public RenderPearl API (`com.mojang.renderpearl.api`) for GPU commands and resources where supported.
 - Treat Minecraft-owned render targets and pass contexts as borrowed resources with a narrow validity window.
 - Separate extraction/preparation from drawing/execution.
 - Do not assume every render callback allows opening a new render pass.
@@ -39,12 +40,14 @@ The resulting handle exposes a `GpuTextureView` and `GpuSampler`. Shandy must no
 
 ### 2.2 GPU command and render-pass abstractions
 
-The migration primer documents:
+The migration primer documents the 26.4 RenderPearl/Blaze3D-facing concepts:
 - `RenderPassLayout` for attachment layouts and subpasses;
 - `RenderPassDescriptor` for binding concrete attachment views and load/store behavior;
 - `CommandEncoder#createRenderPass` for creating a render pass;
 - `RenderPass` for binding pipelines/uniforms and issuing draw operations;
 - `GpuTextureView` and `GpuFormat` for attachment descriptions.
+
+The package naming has changed during the 26.x rendering transition. In 26.4 the public GPU interfaces are under `com.mojang.renderpearl.api` (for example `com.mojang.renderpearl.api.commands.RenderPass` and related device/texture interfaces), while frame-graph builder/resource classes remain under `com.mojang.blaze3d.framegraph` / `com.mojang.blaze3d.resource`. Always follow the exact 26.4 dependency source instead of importing package names from 26.3 or earlier examples.
 
 A render pass may use multiple color/depth attachments and subpasses. Layout attachment order and descriptor attachment order must match.
 
@@ -112,7 +115,7 @@ This is a strong integration point for Shandy's graph adapter: it allows Shandy 
 
 ### 4.2 `RenderLevelStageEvent`
 
-The exact 26.4.x source defines:
+The exact 26.4.x source imports its active stage pass as `com.mojang.renderpearl.api.commands.RenderPass` and defines:
 - `AfterSky`;
 - `AfterOpaqueBlocks`;
 - `AfterOpaqueFeatures`;
@@ -218,6 +221,7 @@ The Fabric rendering guide currently identifies itself as 26.3 in its version na
 ## 9. Open questions before implementation
 
 - What exact scene color/depth views are available at the selected stage on each loader?
+- What RenderPearl public API methods are present in the exact Minecraft 26.4 artifact, and which are supported by both OpenGL and Vulkan backends?
 - Which exact Fabric callback/target access path is the safest equivalent to NeoForge's graph insertion path?
 - Does the target render stage execute once or multiple times under improved transparency/OIT?
 - What resource is owned by Minecraft, and what must Shandy allocate itself?
