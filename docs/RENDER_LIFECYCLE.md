@@ -116,6 +116,8 @@ The following is the initial expected matrix. Each resource type may refine it, 
 
 A handle should carry a generation/epoch or equivalent validity mechanism so stale references can be rejected after recreation.
 
+Implemented primitive: `ResourceEpoch` issues immutable `ResourceEpochToken` snapshots. Calling `invalidate()` advances the generation, making every previously issued token stale. `requireCurrent()` rejects stale or null tokens. This primitive does not own GPU resources and does not make a check-and-use sequence atomic; concrete handle owners must still define safe access/lease semantics.
+
 ## 7. Resize and dimension policy
 
 Dimensions must not be assumed to equal the window's logical GUI dimensions.
@@ -194,7 +196,8 @@ Implemented in `common/.../runtime/`:
 - `BackendLifecycle` transition validation;
 - `RenderCapability` and immutable `BackendCapabilities`;
 - `RenderThreadExecutor` interface and thread assertion;
-- `RenderBackend` loader-neutral SPI.
+- `RenderBackend` loader-neutral SPI;
+- `ResourceEpoch` and `ResourceEpochToken` for stale-handle generation checks.
 
 Not implemented: actual backend instances, task queueing, GPU resource ownership, render hooks, or pass execution. The common interfaces are contracts only.
 
