@@ -21,6 +21,8 @@ The helper also creates a clamp-to-edge, linear sampler. The caller owns that sa
 
 ## Current boundary
 
-This is a concrete draw-command path, not yet an end-to-end effect feature. The resource reload pipeline is not automatically compiled into a `PipelineCache`, and no built-in shader is currently submitted through this helper. The main world color view remains a borrowed callback-scoped input; it must be copied or sampled into a distinct Shandy-owned output before any later composition back to the screen.
+The loader adapters now expose `registerFullscreenTargetListener(...)`, which supplies a common `FullscreenTargetSnapshot<GpuTextureView>`: a borrowed main-scene color input plus a distinct Shandy-owned RGBA8 output attachment. The output is allocated lazily, resized to the observed main-view dimensions, and released at client shutdown. Both views are callback-scoped; GPU work using them must be recorded and submitted before the callback returns.
+
+This is still not an end-to-end effect feature. The resource reload pipeline is not automatically invoked through a public draw API, no built-in shader is submitted through this helper, and no scene-color copy/sample operation or final composition is wired. The main view's sample/copy compatibility must be validated for the active renderer and target usage before reading it. The Fabric post-pass callback also precedes some later overlay/OIT work, while NeoForge's AfterLevel hook runs after level rendering; these hooks do not promise identical final-frame contents.
 
 An in-game smoke test is still required on both loaders. The helper's presence and a successful compile do not establish visible output or renderer compatibility.
