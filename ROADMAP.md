@@ -81,6 +81,7 @@ Acceptance criteria:
 
 - [x] Add a pure generation-token primitive for invalidating stale resource handles (`ResourceEpoch`).
 - [x] Define loader-neutral opaque resource handle, owner, and lifetime value types.
+- [x] Implement a generic lease-aware registry with unregister, epoch invalidation, deferred destruction, and borrowed-resource protection.
 - [ ] Model imported, transient, persistent, history, and exported resources in the graph/compiler.
 - [ ] Implement resource invalidation matrix for reload, resize, world/session changes, and backend recreation.
 - [ ] Add transient resource lifetime analysis.
