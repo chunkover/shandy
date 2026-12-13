@@ -3,6 +3,8 @@ package dev.chunkover.shandy.fabric;
 import com.mojang.blaze3d.pipeline.PipelineBuilder;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -25,14 +27,22 @@ final class MinecraftShaderApi {
     private MinecraftShaderApi() {
     }
 
-    static RenderPipeline createPipeline(Identifier location, Identifier vertexShader, Identifier fragmentShader) {
-        return RenderPipeline.builder()
+    static RenderPipeline createPipeline(
+            Identifier location, Identifier vertexShader, Identifier fragmentShader, boolean parameterized
+    ) {
+        RenderPipeline.Builder builder = RenderPipeline.builder()
                 .withLocation(location)
                 .withVertexShader(vertexShader)
                 .withFragmentShader(fragmentShader)
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-                .withColorTargetState(ColorTargetState.DEFAULT)
-                .build();
+                .withColorTargetState(ColorTargetState.DEFAULT);
+        if (parameterized) {
+            builder.withBindGroupLayout(BindGroupLayout.builder()
+                    .withUniform("InSampler", UniformType.COMBINED_IMAGE_SAMPLER)
+                    .withUniform("EffectParameters", UniformType.UNIFORM_BUFFER)
+                    .build());
+        }
+        return builder.build();
     }
 
     static String shader(ShaderSource source, Identifier id, ShaderType type) {
