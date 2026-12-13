@@ -380,3 +380,17 @@ grayscale is useful for exercising planner correctness but is not a meaningful
 multi-effect product feature. Next runtime work must allocate and resize two
 owned targets transactionally, route each pass to the correct views, acquire
 all required pipeline leases safely, and composite the final buffer.
+
+
+## 22. Transactional fullscreen target-pair ownership (implemented)
+
+The common runtime provides `FullscreenTargetPair<T>` for loader adapters
+that need two same-sized, distinct intermediate targets. Creation is atomic:
+if B cannot be created, A is closed and the old pair remains untouched. On a
+successful resize, the replacement pair is published before the old pair is
+retired. Closing attempts both resources even if one close operation fails.
+
+The owner is loader-neutral and does not allocate GPU resources itself. Its
+factory must obey the platform graphics-thread requirements. It is not yet
+wired into Fabric or NeoForge frame snapshots; the active render path still
+uses one intermediate target and the public facade still rejects effect chains.

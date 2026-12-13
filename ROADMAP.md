@@ -68,6 +68,8 @@ Acceptance criteria:
 - [x] Add matching Fabric and NeoForge fullscreen-triangle RenderPearl pass executors with explicit input/output separation, sampler binding, viewport setup, and command submission.
 - [x] Construct per-program ShaderPipelineRuntime instances from Fabric and NeoForge services, including render-thread device lookup, asynchronous compilation, cache publication, resource-reload fan-out, and client-shutdown teardown.
 - [ ] Expose a safe public compiled-pipeline lease/draw path to consumers and connect it to fullscreen execution.
+- [x] Add a transactional common owner for two distinct, equally-sized fullscreen intermediate targets, including failure-safe replacement and cleanup tests.
+- [ ] Wire the target pair into Fabric and NeoForge frame snapshots and route each chain pass to the correct input/output views.
 - [ ] Add an owned intermediate target and final composition path before claiming a visible effect.
 
 Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Each loader now has an explicit runtime service that owns a registry/manager, creates per-program ShaderPipelineRuntime instances, resolves the GPU device on the render thread, reloads registered programs after source publication, and tears runtimes down during client shutdown. The loader modules also contain matching fullscreen-triangle RenderPearl command executors. The remaining gap is the consumer-facing pipeline lease/draw path, actual effect scheduling, an owned intermediate target, and final composition. Compilation and cache publication are implemented; visible output is not.
