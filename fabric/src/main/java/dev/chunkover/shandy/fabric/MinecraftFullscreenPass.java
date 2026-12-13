@@ -1,0 +1,84 @@
+package dev.chunkover.shandy.fabric;
+
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import org.joml.Vector4f;
+
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Records a full-screen triangle pass using Minecraft 26.4 RenderPearl.
+ *
+ * <p>The pipeline must have been compiled against {@link #layout()}'s first
+ * subpass and declare a sampled texture uniform named {@code InSampler}.
+ * Input and output must be distinct views. Both views and the sampler are
+ * borrowed for this call; ownership remains with the caller.</p>
+ */
+final class MinecraftFullscreenPass {
+    private static final RenderPassLayout LAYOUT =
+            RenderPassLayout.simple("Shandy Fullscreen Color", GpuFormat.RGBA8_UNORM, 1);
+
+    private MinecraftFullscreenPass() {
+    }
+
+    static RenderPassLayout layout() {
+        return LAYOUT;
+    }
+
+    static GpuSampler createSampler(GpuDevice device) {
+        Objects.requireNonNull(device, "device");
+        return device.createSampler(
+                AddressMode.CLAMP_TO_EDGE,
+                AddressMode.CLAMP_TO_EDGE,
+                FilterMode.LINEAR,
+                FilterMode.LINEAR,
+                1,
+                Optional.empty()
+        );
+    }
+
+    static void execute(
+            GpuDevice device,
+            CompiledRenderPipeline pipeline,
+            GpuTextureView input,
+            GpuTextureView output,
+            GpuSampler sampler,
+            int width,
+            int height
+    ) {
+        Objects.requireNonNull(device, "device");
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(output, "output");
+        Objects.requireNonNull(sampler, "sampler");
+        if (input == output) {
+            throw new IllegalArgumentException("Fullscreen pass input and output views must be distinct");
+        }
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Fullscreen pass dimensions must be positive");
+        }
+
+        CommandEncoder encoder = device.createCommandEncoder();
+        try (RenderPass pass = encoder.createRenderPass(
+                () -> "Shandy fullscreen effect",
+                LAYOUT,
+                output,
+                Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f))
+        )) {
+            pass.setPipeline(pipeline);
+            pass.setUniform("InSampler", input, sampler);
+            pass.setViewport(0, 0, width, height);
+            pass.draw(3, 1, 0, 0);
+        }
+        encoder.submit();
+    }
+}
