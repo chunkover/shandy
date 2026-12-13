@@ -73,16 +73,17 @@ Acceptance criteria:
 - [x] Add the owned intermediate target, fullscreen execution, and final composition path.
 - [ ] Verify visible output in an actual Minecraft client on both loaders.
 
-Both adapters publish shader source snapshots, compile registered programs, expose leases, and execute fullscreen triangle passes. The common post-processing facade is connected to single-effect and ping-pong chain backends. Bundled grayscale, invert, and sepia effects are available. The main remaining Phase 1 acceptance gap is an actual client smoke test on both loaders; render-stage parity and broader resource-reload/resize validation remain open.
+Both adapters publish shader source snapshots, compile registered programs, expose leases, and execute fullscreen triangle passes. The common post-processing facade is connected to single-effect and ping-pong chain backends. Bundled grayscale, invert, sepia, and parameterized vignette effects are available. Vignette parameters are uploaded through encoder-scoped transient uniform memory using the device's required offset alignment. The main remaining Phase 1 acceptance gap is an actual client smoke test on both loaders; render-stage parity and broader resource-reload/resize validation remain open.
 
 ## Phase 2 — First consumer experience
 
 Goal: prove that Shandy is usable by another mod, not just internally.
 
 - [ ] Add an example consumer mod.
-- [x] Implement built-in grayscale, invert, and sepia fullscreen effects through the common facade and both loader backends (source/build verified; in-game smoke test pending).
+- [x] Implement built-in grayscale, invert, sepia, and vignette fullscreen effects through the common facade and both loader backends (source/build verified; in-game smoke test pending).
+- [x] Connect effect parameter schemas and immutable parameter blocks to single-effect and chain execution; upload parameterized blocks through RenderPearl transient uniform memory.
 - [x] Add high-level Java API for the currently supported world-to-screen post-processing stage.
-- [x] Document current effect availability and the supported world-to-screen domain; document color-space/parameter contracts for each future parameterized effect before implementation.
+- [x] Document current effect availability, the supported world-to-screen domain, and the vignette parameter ABI.
 - [ ] Add a custom pass or shader extension example.
 - [ ] Publish API documentation and an initial compatibility matrix.
 
