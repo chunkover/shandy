@@ -37,9 +37,9 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
         this.plan = Objects.requireNonNull(plan, "plan");
 
         backend.registerProgram(
-                plan.effect().program(), RenderPassProfile.FULLSCREEN_COLOR);
+                plan.effect().program(), RenderPassProfile.FULLSCREEN_COLOR, !plan.effect().parameters().isEmpty());
         backend.registerProgram(
-                plan.compositeProgram(), RenderPassProfile.COLOR_ONLY);
+                plan.compositeProgram(), RenderPassProfile.COLOR_ONLY, false);
         this.listenerRegistration = Objects.requireNonNull(
                 backend.registerFrameListener(this::renderFrame),
                 "listenerRegistration"
@@ -117,7 +117,7 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
     /** Loader-specific operations required by the common controller. */
     public interface Backend<S, P, A extends AutoCloseable> {
         /** Registers a program with its required render-pass profile. */
-        void registerProgram(ShaderResourceId id, RenderPassProfile profile);
+        void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized);
 
         /** Acquires a scoped lease for the latest published pipeline. */
         Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
