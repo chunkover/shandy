@@ -25,12 +25,13 @@ tasks.named<Jar>("jar") {
 }
 
 tasks.processResources {
+    val modLicense = rootProject.property("mod_license").toString()
     inputs.property("version", project.version)
-    inputs.property("mod_license", rootProject.property("mod_license"))
+    inputs.property("mod_license", modLicense)
     filesMatching("fabric.mod.json") {
         expand(
             "version" to project.version,
-            "mod_license" to rootProject.property("mod_license")
+            "mod_license" to modLicense
         )
     }
 }
