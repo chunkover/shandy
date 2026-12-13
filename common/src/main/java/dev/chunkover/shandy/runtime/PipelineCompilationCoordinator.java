@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import java.util.function.Function;
 
 /**
@@ -24,6 +25,46 @@ import java.util.function.Function;
 public final class PipelineCompilationCoordinator {
     private PipelineCompilationCoordinator() {
     }
+
+    /**
+     * Starts thread-affine compilation setup on the supplied executor and
+     * flattens the future returned by the setup operation.
+     *
+     * <p>The supplier itself is never invoked on the caller thread. Executor
+     * rejection, synchronous setup failure, and asynchronous compilation
+     * failure are propagated to the returned future.</p>
+     */
+    public static <T> CompletableFuture<T> startOn(
+            Executor setupExecutor,
+            Supplier<? extends CompletableFuture<T>> starter
+    ) {
+        Objects.requireNonNull(setupExecutor, "setupExecutor");
+        Objects.requireNonNull(starter, "starter");
+        CompletableFuture<T> result = new CompletableFuture<>();
+        try {
+            setupExecutor.execute(() -> {
+                final CompletableFuture<T> started;
+                try {
+                    started = Objects.requireNonNull(
+                            starter.get(), "compilation starter returned a null future");
+                } catch (Throwable failure) {
+                    result.completeExceptionally(failure);
+                    return;
+                }
+                started.whenComplete((value, failure) -> {
+                    if (failure == null) {
+                        result.complete(value);
+                    } else {
+                        result.completeExceptionally(failure);
+                    }
+                });
+            });
+        } catch (Throwable failure) {
+            result.completeExceptionally(failure);
+        }
+        return result;
+    }
+
 
     /**
      * Closes the shader source after compilation completes, then finalizes the
