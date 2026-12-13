@@ -4,7 +4,7 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderTarget;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
