@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  */
 public final class GlslIncludePreprocessor {
     private static final Pattern INCLUDE = Pattern.compile(
-            "^[ \\t]*#include[ \\t]+\\"([^\\"]+)\\"[ \\t]*(?://.*)?$"
+            "^[ \t]*#include[ \t]+\"([^\"]+)\"[ \t]*(?://.*)?$"
     );
     private static final int MAX_INCLUDE_DEPTH = 64;
 
@@ -153,7 +153,7 @@ public final class GlslIncludePreprocessor {
                     if (!matcher.matches()) {
                         diagnostics.add(new Diagnostic(
                                 Code.MALFORMED_DIRECTIVE, currentId, sourceLine,
-                                "Expected #include \\"namespace:path\\""
+                                "Expected #include \"namespace:path\""
                         ));
                         continue;
                     }
