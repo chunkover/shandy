@@ -57,13 +57,19 @@ For each program:
 
 A preprocessing or compilation failure does not replace the last successfully published pipeline. One program's failure does not stop the rest of the reload batch.
 
-## 4. Shutdown
+## 4. Pipeline lease access
+
+The manager exposes `tryAcquire(id)`, and each loader service exposes `tryAcquirePipeline(id)`. The service method is render-thread-confined and returns an optional `PipelineCache.Lease<CompiledRenderPipeline>`. Empty means the program has not compiled successfully yet. The consumer must keep the lease alive until every command using the pipeline has been recorded and submitted, then close it. Unknown program IDs are rejected.
+
+This is only safe lifetime access to the compiled pipeline; it is not yet a complete public drawing API. In particular, the current fullscreen executor uses a dedicated RGBA8 layout that is not automatically equivalent to each standard profile's selected subpass. Do not pass a leased pipeline to that executor until a compatible compile profile/layout contract is established.
+
+## 5. Shutdown
 
 Fabric's client-stopping callback and NeoForge's `ClientStoppingEvent` call the service shutdown hook. On the render thread, the service unregisters its source callback, closes the manager (which closes each registration and runtime), and closes the registry. The runtime invalidates pending work before retiring cached pipelines; outstanding leases defer pipeline destruction until release.
 
 The loader's separate probe backend is shut down by its existing lifecycle hook.
 
-## 5. Current limits
+## 6. Current limits
 
 This integration currently constructs and reloads compiled pipelines. It does **not** yet:
 
