@@ -1,0 +1,136 @@
+package dev.chunkover.shandy.fabric;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import dev.chunkover.shandy.Shandy;
+import dev.chunkover.shandy.runtime.AbstractRenderBackend;
+import dev.chunkover.shandy.runtime.BackendCapabilities;
+import dev.chunkover.shandy.runtime.BackendState;
+import dev.chunkover.shandy.runtime.RenderCapability;
+import dev.chunkover.shandy.runtime.ResourceHandle;
+import dev.chunkover.shandy.runtime.ResourceLifetime;
+import dev.chunkover.shandy.runtime.ResourceOwner;
+import net.minecraft.client.Minecraft;
+import org.joml.Vector4f;
+
+import java.util.Optional;
+
+/**
+ * First concrete Fabric GPU backend.
+ *
+ * <p>Its initial proof-of-life allocates a tiny Shandy-owned color texture and
+ * clears it through Minecraft's RenderPearl command API. This deliberately
+ * validates allocation, pass creation, submission, and destruction without
+ * modifying the visible game framebuffer.</p>
+ */
+final class FabricGpuBackend extends AbstractRenderBackend {
+    private static final RenderPassLayout PROBE_LAYOUT =
+            RenderPassLayout.simple("Shandy Fabric Probe", GpuFormat.RGBA8_UNORM, 1);
+
+    private GpuDevice device;
+    private boolean probeExecuted;
+
+    FabricGpuBackend() {
+        super(
+                BackendCapabilities.of(
+                        RenderCapability.CUSTOM_RENDER_PASSES,
+                        RenderCapability.OFFSCREEN_RENDER_TARGETS
+                ),
+                new FabricRenderThreadExecutor(Minecraft.getInstance())
+        );
+    }
+
+    @Override
+    protected void onInitialize() {
+        device = RenderSystem.getDevice();
+    }
+
+    @Override
+    protected void onShutdown() {
+        device = null;
+        probeExecuted = false;
+    }
+
+    void runProbeOnce() {
+        renderThreadExecutor().assertRenderThread();
+        if (state() == BackendState.UNINITIALIZED) {
+            initialize();
+        }
+        if (state() != BackendState.READY || probeExecuted) {
+            return;
+        }
+
+        GpuTexture texture = device.createTexture(
+                "Shandy Fabric Probe",
+                GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
+                GpuFormat.RGBA8_UNORM,
+                1,
+                1,
+                1,
+                1
+        );
+        GpuTextureView view = null;
+        OwnedTexture owned = null;
+        ResourceHandle handle = null;
+        try {
+            view = device.createTextureView(texture);
+            owned = new OwnedTexture(texture, view);
+            handle = registerResource(
+                    "shandy:fabric-probe",
+                    ResourceOwner.SHANDY,
+                    ResourceLifetime.TRANSIENT,
+                    owned,
+                    owned::close
+            );
+
+            try (var lease = acquireResource(handle)) {
+                OwnedTexture target = (OwnedTexture) lease.value();
+                CommandEncoder encoder = device.createCommandEncoder();
+                try (RenderPass ignored = encoder.createRenderPass(
+                        () -> "Shandy Fabric clear probe",
+                        PROBE_LAYOUT,
+                        target.view(),
+                        Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f))
+                )) {
+                    // Creating and closing the pass records a color clear.
+                }
+                encoder.submit();
+            } finally {
+                unregisterResource(handle);
+            }
+
+            probeExecuted = true;
+            Shandy.LOGGER.log(System.Logger.Level.INFO,
+                    "Fabric RenderPearl off-screen clear pass executed successfully");
+        } catch (Throwable failure) {
+            if (handle != null) {
+                unregisterResource(handle);
+            } else if (owned != null) {
+                owned.close();
+            } else {
+                if (view != null) {
+                    view.close();
+                }
+                texture.close();
+            }
+            throw failure;
+        }
+    }
+
+    private record OwnedTexture(GpuTexture texture, GpuTextureView view) implements AutoCloseable {
+        @Override
+        public void close() {
+            try {
+                view.close();
+            } finally {
+                texture.close();
+            }
+        }
+    }
+}
