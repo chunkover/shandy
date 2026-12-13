@@ -1,9 +1,8 @@
-#version 150
+#version 450
 
-in vec3 Position;
-out vec2 texCoord;
+layout(location = 0) in vec2 texCoord;
+layout(location = 0) out vec4 fragColor;
 
 void main() {
-    gl_Position = vec4(Position, 1.0);
-    texCoord = Position.xy * 0.5 + 0.5;
+    gl_Position = vec4(texCoord * 2.0 - 1.0, 0.0, 1.0);
 }
