@@ -3,7 +3,9 @@ package dev.chunkover.shandy.fabric;
 import com.mojang.blaze3d.pipeline.PipelineBuilder;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import net.minecraft.resources.Identifier;
@@ -21,6 +23,16 @@ import org.jspecify.annotations.Nullable;
  */
 final class MinecraftShaderApi {
     private MinecraftShaderApi() {
+    }
+
+    static RenderPipeline createPipeline(Identifier location, Identifier vertexShader, Identifier fragmentShader) {
+        return RenderPipeline.builder()
+                .withLocation(location)
+                .withVertexShader(vertexShader)
+                .withFragmentShader(fragmentShader)
+                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                .withColorTargetState(ColorTargetState.DEFAULT)
+                .build();
     }
 
     static String shader(ShaderSource source, Identifier id, ShaderType type) {
