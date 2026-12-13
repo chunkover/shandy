@@ -24,12 +24,11 @@ class ResourceRegistryTest {
     @Test
     void neverDestroysBorrowedMinecraftResources() {
         ResourceRegistry<String> registry = new ResourceRegistry<>();
-        AtomicInteger calls = new AtomicInteger();
         registry.register("minecraft:depth", ResourceOwner.MINECRAFT,
                 ResourceLifetime.IMPORTED, "depth", null);
 
         registry.close();
-        assertEquals(0, calls.get());
+        assertEquals(0, registry.registeredCount());
     }
 
     @Test
@@ -62,6 +61,29 @@ class ResourceRegistryTest {
         assertEquals(1, calls.get());
         lease.close();
         assertEquals(1, calls.get());
+    }
+
+    @Test
+    void unregistersOneResourceWithoutInvalidatingOtherHandles() {
+        ResourceRegistry<String> registry = new ResourceRegistry<>();
+        AtomicInteger destroyed = new AtomicInteger();
+        ResourceHandle first = registry.register("shandy:first", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, "first", destroyed::incrementAndGet);
+        ResourceHandle second = registry.register("minecraft:second", ResourceOwner.MINECRAFT,
+                ResourceLifetime.IMPORTED, "second", null);
+        ResourceLease<String> lease = registry.acquire(first);
+
+        assertTrue(registry.unregister(first));
+        assertFalse(registry.unregister(first));
+        assertEquals(0, destroyed.get());
+        assertThrows(IllegalStateException.class, () -> registry.acquire(first));
+
+        try (ResourceLease<String> secondLease = registry.acquire(second)) {
+            assertEquals("second", secondLease.value());
+        }
+        lease.close();
+        assertEquals(1, destroyed.get());
+        registry.close();
     }
 
     @Test
