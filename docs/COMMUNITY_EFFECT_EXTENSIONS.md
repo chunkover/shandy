@@ -104,8 +104,8 @@ Registration rules:
 
 1. Effect IDs are globally unique by namespace and path. A mod should register
    effects only in its own namespace; Shandy reserves `shandy`.
-2. Duplicate IDs fail with a diagnostic naming both registrations. No silent
-   override.
+2. Duplicate IDs fail with a diagnostic naming the conflicting ID. No silent
+   override. Registration-owner diagnostics can be expanded in a later SPI revision.
 3. Definitions are immutable after registration.
 4. Registration occurs on the client initialization path, not during render.
 5. Registration handles are owned by the registering mod/runtime and are
