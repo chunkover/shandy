@@ -13,6 +13,9 @@ import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
  * Loads Shandy shader assets from the active NeoForge client resource packs.
@@ -29,8 +32,25 @@ public final class NeoForgeShaderResources {
             Identifier.fromNamespaceAndPath(Shandy.MOD_ID, "shader_sources");
 
     private static final ShaderSourceRepository REPOSITORY = new ShaderSourceRepository();
+    private static final CopyOnWriteArrayList<Consumer<ShaderSourceRepository.Snapshot>> RELOAD_LISTENERS =
+            new CopyOnWriteArrayList<>();
 
     private NeoForgeShaderResources() {
+    }
+
+    /**
+     * Registers a callback invoked synchronously after a new immutable source
+     * generation has been published. Callbacks run on Minecraft's resource
+     * reload thread and must not perform GPU work directly; schedule that work
+     * on the render executor. A failed callback does not roll back publication.
+     */
+    public static void registerReloadListener(Consumer<ShaderSourceRepository.Snapshot> listener) {
+        RELOAD_LISTENERS.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Removes a previously registered source-generation callback. */
+    public static void unregisterReloadListener(Consumer<ShaderSourceRepository.Snapshot> listener) {
+        RELOAD_LISTENERS.remove(Objects.requireNonNull(listener, "listener"));
     }
 
     /** Returns the current immutable shader-source snapshot. */
@@ -80,6 +100,17 @@ public final class NeoForgeShaderResources {
                     shaderCount,
                     includeCount
             );
+            for (Consumer<ShaderSourceRepository.Snapshot> listener : RELOAD_LISTENERS) {
+                try {
+                    listener.accept(published);
+                } catch (RuntimeException failure) {
+                    Shandy.LOGGER.log(
+                            System.Logger.Level.ERROR,
+                            "NeoForge shader source reload callback failed for generation " + published.generation(),
+                            failure
+                    );
+                }
+            }
         }
 
         private static boolean isShader(String path) {
