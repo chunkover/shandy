@@ -48,7 +48,7 @@ The migration primer documents:
 
 A render pass may use multiple color/depth attachments and subpasses. Layout attachment order and descriptor attachment order must match.
 
-This is a much better foundation for a future Shandy pass model than a generic framebuffer wrapper, but Shandy should initially wrap only the subset required by the first verified feature.
+This is a much better foundation for a future Shandy pass model than a generic framebuffer wrapper, but Shandy should initially wrap only the subset required by the first verified feature. Note that the NeoForge stage-event API uses the separate `com.mojang.renderpearl.api.commands.RenderPass` type for active stage passes; do not conflate it with Blaze3D's command-encoder/render-pass APIs described by the migration primer.
 
 ### 2.3 Dynamic render pipelines
 
@@ -163,7 +163,7 @@ The 26.4 NeoForge integration exposes the live `FrameGraphBuilder` through `Fram
 
 Shandy should not duplicate the platform graph's scheduling and lifetime machinery where it can safely delegate to it. Shandy still needs its own loader-independent logical graph for validation, diagnostics, and cross-loader semantics, then translate the supported compiled plan into the live Minecraft graph.
 
-The exact Fabric API `0.169.3+26.4` source was inspected from its release tag. Its `LevelRenderEvents` contract matches the 0.169.2 Javadocs used above, including the `AFTER_RENDER_PASS` semantics. Fabric's event contexts expose `GameRenderer`, `LevelRenderer`, and `LevelRenderState`; the post-pass context is a `LevelTerrainRenderContext`. It does not expose the same `FrameGraphBuilder` insertion event as NeoForge's `FrameGraphSetupEvent`.
+The exact Fabric API `0.169.3+26.4` source was inspected from its release tag. Its `LevelRenderEvents` contract matches the 0.169.2 Javadocs used above, including the `AFTER_RENDER_PASS` semantics. Fabric's event contexts expose `GameRenderer`, `LevelRenderer`, and `LevelRenderState`; the post-pass context is a `LevelTerrainRenderContext` and does not expose a `RenderPass`. The in-pass context is `LevelRenderPassRenderContext`, which exposes the active `com.mojang.renderpearl.api.commands.RenderPass`. `LevelTranslucentRenderContext` extends it and exposes the current nullable `OitStage`. The event API does not expose the same `FrameGraphBuilder` insertion event as NeoForge's `FrameGraphSetupEvent`.
 
 This is a meaningful adapter asymmetry. Fabric's documented `AFTER_RENDER_PASS` hook permits opening a separate pass after the main pass closes, while NeoForge exposes a pre-vanilla graph setup hook. Do not pretend both adapters have identical insertion mechanics. The common Shandy graph should remain loader-independent, but adapter compilation/execution may differ.
 
@@ -206,6 +206,9 @@ If the chosen callback cannot legally create a pass or access a valid input targ
 - Fabric API 0.169.2+26.4 Javadocs: [LevelRenderEvents](https://maven.fabricmc.net/docs/fabric-api-0.169.2%2B26.4/net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderEvents.html)
 - Exact Fabric API 0.169.3+26.4 source: [LevelRenderEvents.java](https://raw.githubusercontent.com/FabricMC/fabric-api/0.169.3%2B26.4/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderEvents.java)
 - Exact Fabric API 0.169.3+26.4 source: [AbstractLevelRenderContext.java](https://raw.githubusercontent.com/FabricMC/fabric-api/0.169.3%2B26.4/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/level/AbstractLevelRenderContext.java)
+- Exact Fabric API 0.169.3+26.4 source: [LevelTerrainRenderContext.java](https://raw.githubusercontent.com/FabricMC/fabric-api/0.169.3%2B26.4/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/level/LevelTerrainRenderContext.java)
+- Exact Fabric API 0.169.3+26.4 source: [LevelRenderPassRenderContext.java](https://raw.githubusercontent.com/FabricMC/fabric-api/0.169.3%2B26.4/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderPassRenderContext.java)
+- Exact Fabric API 0.169.3+26.4 source: [LevelTranslucentRenderContext.java](https://raw.githubusercontent.com/FabricMC/fabric-api/0.169.3%2B26.4/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/level/LevelTranslucentRenderContext.java)
 - Fabric API releases: [Fabric API releases](https://github.com/FabricMC/fabric-api/releases)
 - NeoForged: [Minecraft 26.3 -> 26.4 Mod Migration Primer](https://github.com/neoforged/.github/blob/main/primers/26.4/index.md)
 - Fabric rendering concepts: [Basic Rendering Concepts](https://docs.fabricmc.net/develop/rendering/basic-concepts)
