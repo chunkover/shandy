@@ -106,7 +106,7 @@ Implemented common runtime contracts in `dev.chunkover.shandy.runtime`:
 - `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` describe opaque resources without exposing GPU objects;
 - `ResourceRegistry<T>` and `ResourceLease<T>` provide lease-aware registration, unregistration, invalidation, and deferred destruction for owned resources; registry-scoped UUIDs reject cross-registry handles. `AbstractRenderBackend` integrates a registry and routes destroyers through its `RenderThreadExecutor`, while exposing resource operations without exposing the registry instance.
 
-These are common contracts and lifecycle primitives. `AbstractRenderBackend` provides a tested lifecycle implementation, but no concrete loader backend or GPU pass execution exists yet. Fabric and NeoForge now have render-thread executor adapters that delegate to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`; they do not create an independent thread.
+These are common contracts and lifecycle primitives. `AbstractRenderBackend` provides a tested lifecycle implementation, but no concrete GPU-capable loader backend or GPU pass execution exists yet. Fabric and NeoForge have render-thread executor adapters that delegate to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`; they do not create an independent thread. Both loader modules now register a stage hook and synchronously expose a frame-scoped borrowed main-color `GpuTextureView`: Fabric uses `AFTER_RENDER_PASS`, while NeoForge uses `RenderLevelStageEvent.AfterLevel`. The view is valid only during the listener callback.
 
 The planned core will define a backend contract rather than expose arbitrary GPU calls throughout the API.
 
@@ -166,7 +166,7 @@ Maintain a compatibility matrix containing:
 
 Implemented:
 - `common` descriptor-oriented source/target/effect/pipeline API;
-- common runtime lifecycle, capability, backend, and render-thread contracts with unit tests;
+- common runtime lifecycle, capability, backend, render-thread, and frame-scoped target snapshot contracts with unit tests;\n- Fabric and NeoForge hooks that expose the borrowed main world color target synchronously;
 - initial validation tests;
 - Fabric and NeoForge entrypoints;
 - multi-loader Gradle build;
