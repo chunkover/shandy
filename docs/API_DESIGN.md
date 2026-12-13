@@ -30,8 +30,7 @@ These classes describe intent only. They do not compile a graph, allocate a fram
 
 `BuiltinEffectCatalog.shaderProgram(effect)` resolves a built-in effect
 descriptor to a bundled shader resource when a matching program exists.
-Currently, `shandy:grayscale`, `shandy:invert`, and `shandy:sepia` resolve to their corresponding `shandy:examples/post/*` programs. Effects without a bundled binding (such as blur, bloom, and vignette) return an empty result. A parameter shape that
-does not match the registered descriptor also returns empty.
+Currently, `shandy:grayscale`, `shandy:invert`, `shandy:sepia`, and `shandy:vignette` resolve to their corresponding `shandy:examples/post/*` programs. Blur and bloom remain unsupported. A parameter shape that does not match the registered descriptor also returns an empty result.
 
 This catalog is resource metadata only. It does not register the program with
 Fabric or NeoForge, compile it, allocate targets, or execute it. Consumers
@@ -328,7 +327,7 @@ validated plan to the loader adapter. `enable()` and `Session.close()` must
 run on the Minecraft render thread because installation and listener removal
 touch loader-owned rendering state.
 
-The facade accepts ordered effect chains when every effect resolves to a bundled executable shader. `Effects.grayscale()`, `Effects.invert()`, and `Effects.sepia()` have bundled programs and can be composed in one chain. Blur, bloom, vignette, and other unresolved descriptors fail explicitly.
+The facade accepts ordered effect chains when every effect resolves to a bundled executable shader. `Effects.grayscale()`, `Effects.invert()`, `Effects.sepia()`, and `Effects.vignette(strength)` have bundled programs and can be composed in one chain. Vignette's scalar is uploaded as an encoder-scoped uniform-buffer slice. Blur, bloom, and other unresolved descriptors fail explicitly.
 
 The returned `PostProcessing.Session` removes its frame listener through the single-effect or chain controller. It does not unregister shared shader programs; those remain owned by the loader shader runtime. The API hides shader and GPU implementation details from ordinary callers. Render-stage selection, broader effect coverage, and in-game smoke-test coverage remain outstanding.
 
