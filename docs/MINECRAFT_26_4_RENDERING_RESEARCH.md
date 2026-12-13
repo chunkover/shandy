@@ -92,20 +92,80 @@ Do not select a hook based only on its name. Its pass-open/close rules and avail
 
 ## 4. NeoForge 26.4 integration findings
 
-The NeoForge 26.4 branch is changing quickly. Do not copy a 26.3 Javadoc example as proof of a 26.4 API signature.
+The exact NeoForge `26.4.x` branch source was inspected on 2026-12-13. This resolves several previously open questions.
 
-The current 26.4 migration primer confirms the vanilla rendering changes (GPU texture handles, render-pass layouts, command encoders, dynamic pipelines), but it is not a loader-specific event reference.
+### 4.1 `FrameGraphSetupEvent`
 
-Before implementing the NeoForge adapter, inspect the exact 26.4.x source/artifact for:
-- current `RenderLevelStageEvent` classes and stage ordering;
-- whether an event exposes an active `RenderPass`, a frame-graph builder, or another constrained context;
-- whether a new render pass is permitted at the selected stage;
-- how custom render state must be extracted and carried to drawing;
-- the exact NeoForge client event bus and registration requirements.
+NeoForge provides `net.neoforged.neoforge.client.event.FrameGraphSetupEvent`.
 
-Older NeoForge `RenderLevelStageEvent` Javadocs from 26.3 and earlier are not authoritative for 26.4. The API has undergone significant rendering changes.
+Its source documents that it fires at the start of level rendering, immediately before vanilla frame passes are set up. It exposes:
+- `getFrameGrapBuilder()` (note the current source spelling, including the missing second 'h' in "Graph");
+- `getTargetBundle()` returning the level render target bundle;
+- frustum;
+- camera render state;
+- model-view matrix;
+- profiler.
 
-## 5. Render graph relationship
+The event is non-cancellable and fires on the main NeoForge event bus, only on the logical client.
+
+This is a strong integration point for Shandy's graph adapter: it allows Shandy to append work to the same Minecraft frame graph instead of creating an unrelated graph and submitting it separately. The adapter must still respect vanilla resource handles, pass dependencies, and target-bundle semantics.
+
+### 4.2 `RenderLevelStageEvent`
+
+The exact 26.4.x source defines:
+- `AfterSky`;
+- `AfterOpaqueBlocks`;
+- `AfterOpaqueFeatures`;
+- `AfterTranslucentFeatures`;
+- `AfterTranslucentBlocks`;
+- `AfterTranslucentParticles`;
+- `AfterWeather`;
+- `OitTranslucent`;
+- `AfterLevel`.
+
+All stages except `AfterSky` and `AfterLevel` provide an active `com.mojang.renderpearl.api.commands.RenderPass`. The event explicitly requires handlers to use that active pass rather than creating another one, and the returned pass must not be closed by the subscriber.
+
+Buffer uploads and buffer resizes for stages with an active pass must be performed in `PrepareRenderBuffersEvent`. Custom geometry submission belongs in `SubmitCustomGeometryEvent`.
+
+The event order differs depending on whether improved transparency is enabled:
+- classic path: opaque blocks/features, translucent features/blocks/particles, weather, then level completion;
+- improved transparency path: an `OitTranslucent` event is emitted for each OIT stage.
+
+Therefore, Shandy must not assume a single callback invocation per world frame. Stage identity must include OIT-stage context when applicable, or reject unsupported repeated-stage semantics.
+
+### 4.3 Adapter consequence
+
+For NeoForge 26.4, the preferred model is:
+1. use `FrameGraphSetupEvent` to declare graph work and dependencies before vanilla passes are added;
+2. use stage events only when a feature specifically needs a stage-local active RenderPass;
+3. never close a borrowed active RenderPass;
+4. do not upload/resize GPU buffers from stage callbacks when the source contract requires `PrepareRenderBuffersEvent`;
+5. use the dedicated submit event for custom geometry.
+
+### 4.4 Source of truth
+
+The implementation was inspected directly in the NeoForge `26.4.x` branch:
+- [RenderLevelStageEvent.java](https://raw.githubusercontent.com/neoforged/NeoForge/26.4.x/src/client/java/net/neoforged/neoforge/client/event/RenderLevelStageEvent.java)
+- [FrameGraphSetupEvent.java](https://raw.githubusercontent.com/neoforged/NeoForge/26.4.x/src/client/java/net/neoforged/neoforge/client/event/FrameGraphSetupEvent.java)
+
+These source files, rather than older 26.3 Javadocs, are authoritative for the current branch. Recheck them when updating NeoForge versions.
+
+## 5. Minecraft frame-graph integration
+
+Minecraft's frame graph is a first-class execution system, not just an internal implementation detail to ignore.
+
+The 26.4 NeoForge integration exposes the live `FrameGraphBuilder` through `FrameGraphSetupEvent`, before vanilla level passes are declared. Vanilla's frame graph model includes:
+- `FrameGraphBuilder.addPass(name)`;
+- `importExternal(name, resource)` for resources owned outside the current graph;
+- `createInternal(name, descriptor)` for graph-scoped resources;
+- pass declarations such as `reads`, `readsAndWrites`, `requires`, and `executes`;
+- graph execution and resource lifetime assignment.
+
+Shandy should not duplicate the platform graph's scheduling and lifetime machinery where it can safely delegate to it. Shandy still needs its own loader-independent logical graph for validation, diagnostics, and cross-loader semantics, then translate the supported compiled plan into the live Minecraft graph.
+
+The Fabric API 0.169.2 Javadocs inspected here expose render-stage events but do not document a matching public event that hands out the same live `FrameGraphBuilder`. This is a meaningful adapter asymmetry. Fabric's documented `AFTER_RENDER_PASS` hook permits opening a separate pass after the main pass closes, while NeoForge exposes a pre-vanilla graph setup hook. Do not pretend both adapters have identical insertion mechanics.
+
+## 6. Render graph relationship
 
 Minecraft's internal frame graph and Shandy's declarative graph are related but not interchangeable.
 
@@ -123,7 +183,7 @@ Do not expose Minecraft's internal `FrameGraphBuilder` directly as the public cr
 
 At the same time, do not reimplement GPU synchronization or attachment lifetime if Minecraft's frame graph already owns those responsibilities. Shandy should delegate to vanilla where possible.
 
-## 6. Recommended first runtime milestone
+## 7. Recommended first runtime milestone
 
 The first milestone should be deliberately narrow:
 
@@ -138,7 +198,7 @@ The first milestone should be deliberately narrow:
 
 If the chosen callback cannot legally create a pass or access a valid input target, choose another stage rather than bypassing the renderer with raw OpenGL or brittle injections.
 
-## 7. Research sources
+## 8. Research sources
 
 - Fabric: [Fabric for Minecraft 26.4](https://fabricmc.net/2026/12/08/264.html)
 - Fabric API 0.169.2+26.4 Javadocs: [LevelRenderEvents](https://maven.fabricmc.net/docs/fabric-api-0.169.2%2B26.4/net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderEvents.html)
@@ -148,14 +208,14 @@ If the chosen callback cannot legally create a pass or access a valid input targ
 
 The Fabric rendering guide currently identifies itself as 26.3 in its version navigation, so it is useful for broad concepts only; prefer 26.4 Javadocs and the 26.4 migration primer for version-specific API details.
 
-## 8. Open questions before implementation
+## 9. Open questions before implementation
 
 - What exact scene color/depth views are available at the selected stage on each loader?
-- Does NeoForge 26.4 expose the required post-main-pass insertion point directly?
+- Which exact Fabric callback/target access path is the safest equivalent to NeoForge's graph insertion path?
 - Does the target render stage execute once or multiple times under improved transparency/OIT?
 - What resource is owned by Minecraft, and what must Shandy allocate itself?
 - What are the exact render-thread and command-submission guarantees?
-- Can the chosen proof be expressed through vanilla's frame graph instead of an independently submitted pass?
+- Can the first proof be expressed through vanilla's frame graph on both loaders, or must the Fabric adapter use a constrained post-pass path?
 - Which renderer modifications preserve the relevant event contract?
 
 These questions must be answered from the pinned source and a working client before the adapter is marked implemented.
