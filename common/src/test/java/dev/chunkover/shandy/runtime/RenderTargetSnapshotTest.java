@@ -18,6 +18,18 @@ class RenderTargetSnapshotTest {
     }
 
     @Test
+    void acceptsFirstFrameAndSmallestPositiveDimensions() {
+        Object view = new Object();
+
+        RenderTargetSnapshot<Object> snapshot = new RenderTargetSnapshot<>(0, 1, 1, view);
+
+        assertEquals(0, snapshot.frameIndex());
+        assertEquals(1, snapshot.width());
+        assertEquals(1, snapshot.height());
+        assertSame(view, snapshot.colorView());
+    }
+
+    @Test
     void rejectsInvalidFrameMetadata() {
         Object view = new Object();
 
@@ -26,7 +38,11 @@ class RenderTargetSnapshotTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new RenderTargetSnapshot<>(0, 0, 1080, view));
         assertThrows(IllegalArgumentException.class,
+                () -> new RenderTargetSnapshot<>(0, 1920, 0, view));
+        assertThrows(IllegalArgumentException.class,
                 () -> new RenderTargetSnapshot<>(0, 1920, -1, view));
+        assertThrows(IllegalArgumentException.class,
+                () -> new RenderTargetSnapshot<>(0, -1, 1080, view));
         assertThrows(NullPointerException.class,
                 () -> new RenderTargetSnapshot<>(0, 1920, 1080, null));
     }
