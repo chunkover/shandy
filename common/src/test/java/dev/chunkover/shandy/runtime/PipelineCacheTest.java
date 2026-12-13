@@ -44,7 +44,7 @@ class PipelineCacheTest {
     void emptyCacheDisposesFirstPipelineOnConfiguredExecutor() {
         FakePipeline first = new FakePipeline("first");
         java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
-        PipelineCache<FakePipeline> cache = new PipelineCache<>(queue::add);
+        PipelineCache<FakePipeline> cache = PipelineCache.empty(queue::add);
 
         cache.replace(first);
         cache.close();
