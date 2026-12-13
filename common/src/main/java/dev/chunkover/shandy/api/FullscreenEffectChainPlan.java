@@ -4,12 +4,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * CPU-only execution description for an ordered fullscreen effect chain.
+ * Immutable execution description for an ordered fullscreen effect chain.
  *
  * <p>Each pass reads either the original scene or the output of the preceding
  * pass, and writes to the other ping-pong buffer. The input and output of one
- * pass can therefore never alias. This plan does not allocate GPU resources
- * or imply that a loader adapter can execute chains yet.</p>
+ * pass can therefore never alias. Loader adapters consume this plan and own
+ * the GPU resources used to execute it.</p>
  */
 public record FullscreenEffectChainPlan(
         RenderSource source,

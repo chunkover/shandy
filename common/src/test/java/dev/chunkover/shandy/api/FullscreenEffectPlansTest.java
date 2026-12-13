@@ -33,7 +33,7 @@ class FullscreenEffectPlansTest {
     }
 
     @Test
-    void rejectsMultiEffectPlanUntilPingPongTargetsExist() {
+    void singleEffectAdapterRejectsMultiEffectPlan() {
         RenderPipeline pipeline = RenderPipelines.create()
                 .source(RenderSource.WORLD)
                 .effect(Effects.grayscale())
@@ -43,6 +43,29 @@ class FullscreenEffectPlansTest {
 
         EffectPlan plan = EffectPlans.resolve(pipeline).plan().orElseThrow();
         assertFalse(FullscreenEffectPlans.resolve(plan).isPresent());
+    }
+
+    @Test
+    void resolvesOrderedInvertAndSepiaChainWithPingPongTargets() {
+        RenderPipeline pipeline = RenderPipelines.create()
+                .source(RenderSource.WORLD)
+                .effect(Effects.invert())
+                .effect(Effects.sepia())
+                .output(RenderTarget.SCREEN)
+                .build();
+
+        FullscreenEffectChainPlan chain = FullscreenEffectPlans.resolveChain(
+                EffectPlans.resolve(pipeline).plan().orElseThrow()
+        ).orElseThrow();
+
+        assertEquals(2, chain.passes().size());
+        assertEquals("shandy:invert", chain.passes().get(0).effect().effect().id());
+        assertEquals(FullscreenEffectChainPlan.Input.SCENE, chain.passes().get(0).input());
+        assertEquals(FullscreenEffectChainPlan.Buffer.A, chain.passes().get(0).output());
+        assertEquals("shandy:sepia", chain.passes().get(1).effect().effect().id());
+        assertEquals(FullscreenEffectChainPlan.Input.BUFFER_A, chain.passes().get(1).input());
+        assertEquals(FullscreenEffectChainPlan.Buffer.B, chain.passes().get(1).output());
+        assertEquals(FullscreenEffectChainPlan.Buffer.B, chain.finalBuffer());
     }
 
     @Test

@@ -13,8 +13,8 @@ public final class FullscreenEffectPlans {
 
     /**
      * Resolves an ordered world-to-screen effect chain into a deterministic
-     * ping-pong assignment. This is a CPU-side plan only; loader execution of
-     * multiple passes is not yet implemented.
+     * ping-pong assignment. Loader adapters execute the resulting plan; this
+     * method itself performs no GPU allocation or command submission.
      */
     public static Optional<FullscreenEffectChainPlan> resolveChain(EffectPlan plan) {
         Objects.requireNonNull(plan, "plan");
@@ -49,8 +49,7 @@ public final class FullscreenEffectPlans {
 
     /**
      * Resolves a plan only when it contains exactly one supported world effect
-     * whose output is the screen. Multi-pass chains require ping-pong targets
-     * and are deliberately rejected until that resource model is implemented.
+     * whose output is the screen. Multi-pass plans must use {@link #resolveChain(EffectPlan)}.
      */
     public static Optional<FullscreenEffectPlan> resolve(EffectPlan plan) {
         Objects.requireNonNull(plan, "plan");
