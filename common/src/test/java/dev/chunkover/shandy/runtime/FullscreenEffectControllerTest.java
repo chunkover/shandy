@@ -1,0 +1,182 @@
+package dev.chunkover.shandy.runtime;
+
+import dev.chunkover.shandy.api.EffectPlans;
+import dev.chunkover.shandy.api.Effects;
+import dev.chunkover.shandy.api.FullscreenEffectPlan;
+import dev.chunkover.shandy.api.FullscreenEffectPlans;
+import dev.chunkover.shandy.api.RenderPassProfile;
+import dev.chunkover.shandy.api.RenderPipeline;
+import dev.chunkover.shandy.api.RenderPipelines;
+import dev.chunkover.shandy.api.RenderSource;
+import dev.chunkover.shandy.api.RenderTarget;
+import dev.chunkover.shandy.api.ShaderResourceId;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class FullscreenEffectControllerTest {
+    @Test
+    void registersProgramsAndExecutesBothPassesForEachFrame() {
+        FakeBackend backend = new FakeBackend();
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, grayscalePlan());
+
+        assertEquals(List.of(
+                "register:shandy:examples/post/grayscale:FULLSCREEN_COLOR",
+                "register:shandy:examples/post/copy:COLOR_ONLY"
+        ), backend.events);
+
+        backend.emit("frame-1");
+
+        assertTrue(backend.events.contains("effect:frame-1"));
+        assertTrue(backend.events.contains("composite:frame-1"));
+        assertEquals(1, backend.closedLeases);
+        assertEquals(1, backend.closedSamplers);
+
+        controller.close();
+        assertEquals(1, backend.listenerRemovals);
+        backend.emit("frame-2");
+        assertFalse(backend.events.contains("effect:frame-2"));
+    }
+
+    @Test
+    void skipsFrameAndReleasesAvailableLeaseWhenPipelineIsNotReady() {
+        FakeBackend backend = new FakeBackend();
+        backend.compositeReady = false;
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, grayscalePlan());
+
+        backend.emit("frame");
+
+        assertFalse(backend.events.contains("effect:frame"));
+        assertEquals(1, backend.closedLeases);
+        assertEquals(0, backend.closedSamplers);
+        controller.close();
+    }
+
+    @Test
+    void closeIsIdempotent() {
+        FakeBackend backend = new FakeBackend();
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, grayscalePlan());
+
+        controller.close();
+        controller.close();
+
+        assertEquals(1, backend.listenerRemovals);
+    }
+
+    private static FullscreenEffectPlan grayscalePlan() {
+        RenderPipeline pipeline = RenderPipelines.create()
+                .source(RenderSource.WORLD)
+                .effect(Effects.grayscale())
+                .output(RenderTarget.SCREEN)
+                .build();
+        return FullscreenEffectPlans.resolve(
+                EffectPlans.resolve(pipeline).plan().orElseThrow()
+        ).orElseThrow();
+    }
+
+    private static final class FakeBackend
+            implements FullscreenEffectController.Backend<String, String, FakeSampler> {
+        private final List<String> events = new ArrayList<>();
+        private Consumer<String> listener;
+        private boolean compositeReady = true;
+        private int closedLeases;
+        private int closedSamplers;
+        private int listenerRemovals;
+
+        @Override
+        public void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
+            events.add("register:" + id + ":" + profile);
+        }
+
+        @Override
+        public Optional<? extends FullscreenEffectController.Lease<String>> tryAcquirePipeline(
+                ShaderResourceId id
+        ) {
+            if (id.path().endsWith("/copy") && !compositeReady) {
+                return Optional.empty();
+            }
+            return Optional.of(new FakeLease(this, id.toString()));
+        }
+
+        @Override
+        public FakeSampler createSampler() {
+            return new FakeSampler(this);
+        }
+
+        @Override
+        public void renderEffect(String snapshot, String pipeline, FakeSampler sampler) {
+            events.add("effect:" + snapshot);
+        }
+
+        @Override
+        public void composite(String snapshot, String pipeline, FakeSampler sampler) {
+            events.add("composite:" + snapshot);
+        }
+
+        @Override
+        public AutoCloseable registerFrameListener(Consumer<String> listener) {
+            this.listener = listener;
+            return () -> {
+                listenerRemovals++;
+                this.listener = null;
+            };
+        }
+
+        private void emit(String snapshot) {
+            if (listener != null) {
+                listener.accept(snapshot);
+            }
+        }
+    }
+
+    private static final class FakeLease implements FullscreenEffectController.Lease<String> {
+        private final FakeBackend backend;
+        private final String value;
+        private boolean closed;
+
+        private FakeLease(FakeBackend backend, String value) {
+            this.backend = backend;
+            this.value = value;
+        }
+
+        @Override
+        public String value() {
+            return value;
+        }
+
+        @Override
+        public void close() {
+            if (!closed) {
+                closed = true;
+                backend.closedLeases++;
+            }
+        }
+    }
+
+    private static final class FakeSampler implements AutoCloseable {
+        private final FakeBackend backend;
+        private boolean closed;
+
+        private FakeSampler(FakeBackend backend) {
+            this.backend = backend;
+        }
+
+        @Override
+        public void close() {
+            if (!closed) {
+                closed = true;
+                backend.closedSamplers++;
+            }
+        }
+    }
+}

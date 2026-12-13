@@ -1,0 +1,142 @@
+package dev.chunkover.shandy.runtime;
+
+import dev.chunkover.shandy.api.FullscreenEffectPlan;
+import dev.chunkover.shandy.api.RenderPassProfile;
+import dev.chunkover.shandy.api.ShaderResourceId;
+
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+/**
+ * Owns the callback and per-frame resources needed to execute one resolved
+ * fullscreen effect plan.
+ *
+ * <p>This class contains the loader-independent orchestration only. A loader
+ * supplies program registration, pipeline leases, sampler creation, and the
+ * two draw operations through {@link Backend}. All methods and callbacks are
+ * expected to run on the graphics thread.</p>
+ *
+ * <p>Only one effect pass and one composite pass are supported by the current
+ * adapter contract. The controller deliberately does not retain callback-
+ * scoped snapshots or pipeline leases between frames.</p>
+ */
+public final class FullscreenEffectController<S, P, A extends AutoCloseable>
+        implements AutoCloseable {
+    private final Backend<S, P, A> backend;
+    private final FullscreenEffectPlan plan;
+    private final AutoCloseable listenerRegistration;
+    private boolean closed;
+
+    private FullscreenEffectController(
+            Backend<S, P, A> backend,
+            FullscreenEffectPlan plan
+    ) {
+        this.backend = Objects.requireNonNull(backend, "backend");
+        this.plan = Objects.requireNonNull(plan, "plan");
+
+        backend.registerProgram(
+                plan.effect().program(), RenderPassProfile.FULLSCREEN_COLOR);
+        backend.registerProgram(
+                plan.compositeProgram(), RenderPassProfile.COLOR_ONLY);
+        this.listenerRegistration = Objects.requireNonNull(
+                backend.registerFrameListener(this::renderFrame),
+                "listenerRegistration"
+        );
+    }
+
+    /**
+     * Installs automatic per-frame execution for the supplied resolved plan.
+     * Program registration and listener installation must occur on the
+     * graphics thread. The backend owns registered programs; closing this
+     * controller removes only its frame listener.
+     */
+    public static <S, P, A extends AutoCloseable> FullscreenEffectController<S, P, A> install(
+            Backend<S, P, A> backend,
+            FullscreenEffectPlan plan
+    ) {
+        return new FullscreenEffectController<>(backend, plan);
+    }
+
+    /** Returns the immutable plan managed by this controller. */
+    public FullscreenEffectPlan plan() {
+        return plan;
+    }
+
+    private void renderFrame(S snapshot) {
+        if (closed) {
+            return;
+        }
+
+        Optional<? extends Lease<P>> effect = backend.tryAcquirePipeline(plan.effect().program());
+        Optional<? extends Lease<P>> composite = backend.tryAcquirePipeline(plan.compositeProgram());
+        if (effect.isEmpty() || composite.isEmpty()) {
+            effect.ifPresent(FullscreenEffectController::closeUnchecked);
+            composite.ifPresent(FullscreenEffectController::closeUnchecked);
+            return;
+        }
+
+        try (Lease<P> effectLease = effect.orElseThrow();
+             Lease<P> compositeLease = composite.orElseThrow();
+             A sampler = backend.createSampler()) {
+            backend.renderEffect(snapshot, effectLease.value(), sampler);
+            backend.composite(snapshot, compositeLease.value(), sampler);
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Fullscreen effect frame execution failed", failure);
+        }
+    }
+
+    private static void closeUnchecked(AutoCloseable closeable) {
+        try {
+            closeable.close();
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to release an unused pipeline lease", failure);
+        }
+    }
+
+    /**
+     * Removes this controller's callback. Already-running callback work is
+     * synchronous and therefore completes before close returns.
+     */
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        try {
+            listenerRegistration.close();
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to unregister fullscreen effect listener", failure);
+        }
+    }
+
+    /** Loader-specific operations required by the common controller. */
+    public interface Backend<S, P, A extends AutoCloseable> {
+        void registerProgram(ShaderResourceId id, RenderPassProfile profile);
+
+        Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
+
+        A createSampler();
+
+        void renderEffect(S snapshot, P pipeline, A sampler);
+
+        void composite(S snapshot, P pipeline, A sampler);
+
+        AutoCloseable registerFrameListener(Consumer<S> listener);
+    }
+
+    /** A scoped reference to one compiled pipeline generation. */
+    public interface Lease<P> extends AutoCloseable {
+        P value();
+
+        @Override
+        void close();
+    }
+}

@@ -278,3 +278,23 @@ rejected rather than being silently treated as world post-processing. This
 is still a CPU-side execution description; automatic program registration,
 lease acquisition, callback ownership, and actual in-game rendering remain
 loader integration work.
+
+
+## 18. Loader-independent fullscreen effect controller (implemented)
+
+`FullscreenEffectController` owns the common orchestration for one resolved
+fullscreen effect plan. On installation it asks the loader backend to register
+the effect program with `FULLSCREEN_COLOR`, the identity composite program
+with `COLOR_ONLY`, and a synchronous frame listener. For each frame it
+acquires both pipeline leases, creates a sampler, executes the effect pass,
+and composites the intermediate result to the screen. If either pipeline is
+not ready, it skips that frame and releases any lease it did acquire.
+
+The controller never retains a callback-scoped frame snapshot, pipeline lease,
+or sampler. All are used and released within the synchronous callback. Closing
+the controller unregisters its listener; program registration remains owned by
+the loader shader runtime because programs may be shared by multiple clients.
+
+The controller is backend-neutral and covered by fake-backend lifecycle tests.
+The Fabric and NeoForge backend adapters that connect it to their respective
+runtime services and render-target events are a separate integration step.
