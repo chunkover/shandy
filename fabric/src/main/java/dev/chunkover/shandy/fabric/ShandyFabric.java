@@ -9,6 +9,7 @@ import net.fabricmc.api.ModInitializer;
 public final class ShandyFabric implements ModInitializer {
     @Override
     public void onInitialize() {
+        FabricRenderTargetEvents.install();
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on Fabric");
     }
 }
