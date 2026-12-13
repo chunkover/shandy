@@ -26,12 +26,14 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
 
     /** Creates an empty cache that disposes pipelines on the calling thread. */
     public PipelineCache() {
-        this(Runnable::run);
+        this.disposalDispatcher = Runnable::run;
     }
 
     /** Creates an empty cache with explicit native-resource disposal dispatch. */
-    public PipelineCache(Consumer<Runnable> disposalDispatcher) {
-        this.disposalDispatcher = Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
+    public static <T extends AutoCloseable> PipelineCache<T> empty(
+            Consumer<Runnable> disposalDispatcher
+    ) {
+        return new PipelineCache<>(null, disposalDispatcher, true);
     }
 
     /** Creates a cache with an initial published pipeline. */
@@ -41,9 +43,19 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
 
     /** Creates a cache with an initial pipeline and explicit disposal dispatch. */
     public PipelineCache(T initial, Consumer<Runnable> disposalDispatcher) {
-        this(disposalDispatcher);
-        current = new Generation<>(1, Objects.requireNonNull(initial, "initial"));
-        nextGeneration = 1;
+        this(initial, disposalDispatcher, false);
+    }
+
+    private PipelineCache(
+            T initial,
+            Consumer<Runnable> disposalDispatcher,
+            boolean empty
+    ) {
+        this.disposalDispatcher = Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
+        if (!empty) {
+            current = new Generation<>(1, Objects.requireNonNull(initial, "initial"));
+            nextGeneration = 1;
+        }
     }
 
     /** Acquires the currently published pipeline, failing if the cache is empty. */
