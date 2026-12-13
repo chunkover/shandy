@@ -1,0 +1,119 @@
+package dev.chunkover.shandy.runtime;
+
+import dev.chunkover.shandy.api.ShaderResourceId;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Owns the per-program pipeline runtimes for one loader/backend instance.
+ *
+ * <p>This class is intentionally backend-agnostic. The loader creates each
+ * {@link ShaderPipelineRuntime} with its concrete Minecraft compiler and
+ * render-thread dispatchers, then transfers ownership to this manager.
+ * Closing the manager closes registrations and runtimes; callers must invoke
+ * close on the graphics thread required by those runtimes.</p>
+ */
+public final class ShaderProgramRuntimeManager<T extends AutoCloseable> implements AutoCloseable {
+    private final ShaderProgramRegistry registry;
+    private final Map<ShaderResourceId, ManagedRuntime<T>> runtimes = new LinkedHashMap<>();
+    private boolean closed;
+
+    public ShaderProgramRuntimeManager(ShaderProgramRegistry registry) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+    }
+
+    /**
+     * Takes ownership of a runtime and registers it for resource reloads.
+     *
+     * @throws IllegalArgumentException if a runtime is already registered for the identifier
+     */
+    public synchronized void register(ShaderResourceId id, ShaderPipelineRuntime<T> runtime) {
+        ensureOpen();
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(runtime, "runtime");
+        if (runtimes.containsKey(id)) {
+            throw new IllegalArgumentException("Shader runtime is already registered: " + id);
+        }
+
+        ShaderProgramRegistry.Registration registration = registry.register(id, runtime::reload);
+        runtimes.put(id, new ManagedRuntime<>(runtime, registration));
+    }
+
+    /** Returns the identifiers currently owned by this manager. */
+    public synchronized java.util.List<ShaderResourceId> programIds() {
+        ensureOpen();
+        return runtimes.keySet().stream().sorted(
+                java.util.Comparator.comparing(ShaderResourceId::toString)).toList();
+    }
+
+    /** Requests a reload of every managed runtime. */
+    public CompletableFuture<ShaderProgramRegistry.ReloadBatch> reloadAll() {
+        synchronized (this) {
+            ensureOpen();
+        }
+        return registry.reloadAll();
+    }
+
+    /**
+     * Releases all registrations and runtimes. Every runtime is attempted even
+     * if an earlier close operation fails; later failures are suppressed.
+     */
+    @Override
+    public void close() {
+        Map<ShaderResourceId, ManagedRuntime<T>> retiring;
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            retiring = new LinkedHashMap<>(runtimes);
+            runtimes.clear();
+        }
+
+        Throwable failure = null;
+        for (ManagedRuntime<T> managed : retiring.values()) {
+            try {
+                managed.registration().close();
+            } catch (RuntimeException | Error closeFailure) {
+                failure = accumulate(failure, closeFailure);
+            }
+            try {
+                managed.runtime().close();
+            } catch (RuntimeException | Error closeFailure) {
+                failure = accumulate(failure, closeFailure);
+            }
+        }
+
+        if (failure instanceof RuntimeException runtimeFailure) {
+            throw runtimeFailure;
+        }
+        if (failure instanceof Error errorFailure) {
+            throw errorFailure;
+        }
+    }
+
+    private static Throwable accumulate(Throwable current, Throwable next) {
+        if (current == null) {
+            return next;
+        }
+        if (current != next) {
+            current.addSuppressed(next);
+        }
+        return current;
+    }
+
+    private void ensureOpen() {
+        if (closed) {
+            throw new IllegalStateException("Shader program runtime manager is closed");
+        }
+    }
+
+    private record ManagedRuntime<T extends AutoCloseable>(
+            ShaderPipelineRuntime<T> runtime,
+            ShaderProgramRegistry.Registration registration
+    ) {
+    }
+}
