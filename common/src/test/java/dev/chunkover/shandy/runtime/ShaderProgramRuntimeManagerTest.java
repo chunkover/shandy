@@ -26,6 +26,9 @@ class ShaderProgramRuntimeManagerTest {
         manager.register(id, runtime);
         assertEquals(java.util.List.of(id), manager.programIds());
         assertEquals(java.util.List.of(id), registry.programIds());
+        assertTrue(manager.tryAcquire(id).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> manager.tryAcquire(
+                new ShaderResourceId("demo", "post/missing")));
 
         manager.close();
         manager.close();
