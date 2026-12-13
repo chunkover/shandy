@@ -56,3 +56,7 @@ The resource reload callback runs on Minecraft's reload thread. The runtime's co
 ## Current integration boundary
 
 The common registry and the Fabric/NeoForge source-generation callbacks now exist. The loader entrypoints do not yet construct and own per-program `ShaderPipelineRuntime` instances, and the resource callbacks are not yet wired to `reloadAll()`. Therefore this document describes the supported common contract, not a claim that automatic in-game shader recompilation is already active.
+
+## Runtime ownership helper
+
+`ShaderProgramRuntimeManager<T>` is the loader/backend-side owner for per-program `ShaderPipelineRuntime<T>` instances. A loader constructs each runtime with its concrete compiler, render publication executor, and graphics-thread disposal dispatcher, then transfers ownership with `register(id, runtime)`. The manager registers `runtime::reload` with the shared `ShaderProgramRegistry`, exposes managed IDs and `reloadAll()`, and closes each registration and runtime during teardown. The manager itself does not choose a pipeline layout or invent a default program identifier; those remain explicit loader/API decisions. Its `close()` must run on the graphics thread required by the owned runtimes.
