@@ -2,10 +2,14 @@ package dev.chunkover.shandy.fabric;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.runtime.FullscreenTargetSnapshot;
+import dev.chunkover.shandy.runtime.PipelineCache;
 import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -31,6 +35,8 @@ public final class FabricRenderTargetEvents {
     private static final CopyOnWriteArrayList<Consumer<FullscreenTargetSnapshot<GpuTextureView>>> FULLSCREEN_LISTENERS =
             new CopyOnWriteArrayList<>();
     private static final AtomicLong FRAME_INDEX = new AtomicLong();
+    private static final ThreadLocal<FullscreenTargetSnapshot<GpuTextureView>> ACTIVE_FULLSCREEN_SNAPSHOT =
+            new ThreadLocal<>();
     private static FabricGpuBackend backend;
     private static MinecraftFullscreenTarget fullscreenTarget;
 
@@ -70,6 +76,70 @@ public final class FabricRenderTargetEvents {
             Consumer<FullscreenTargetSnapshot<GpuTextureView>> listener
     ) {
         FULLSCREEN_LISTENERS.remove(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /**
+     * Creates a linear clamp-to-edge sampler for fullscreen effects.
+     * The caller owns the sampler and must close it on the render thread.
+     */
+    public static GpuSampler createFullscreenSampler() {
+        RenderSystem.assertOnRenderThread();
+        return MinecraftFullscreenPass.createSampler(RenderSystem.getDevice());
+    }
+
+    /**
+     * Executes the compiled fullscreen pipeline into the current callback's
+     * Shandy-owned output. The snapshot must be the exact object supplied to
+     * the active listener; execution and submission complete before return.
+     *
+     * <p>Register the program with {@code RenderPassProfile.FULLSCREEN_COLOR}.
+     * The pipeline lease remains caller-owned and may be closed after this
+     * method returns.</p>
+     */
+    public static void renderFullscreenEffect(
+            FullscreenTargetSnapshot<GpuTextureView> snapshot,
+            PipelineCache.Lease<CompiledRenderPipeline> pipeline,
+            GpuSampler sampler
+    ) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(sampler, "sampler");
+        if (ACTIVE_FULLSCREEN_SNAPSHOT.get() != snapshot) {
+            throw new IllegalStateException(
+                    "Fullscreen target snapshots are valid only inside their listener callback"
+            );
+        }
+        GpuTextureView input = snapshot.sceneColorView();
+        GpuTextureView output = snapshot.outputColorView();
+        if (input.isClosed() || output.isClosed()) {
+            throw new IllegalStateException("Fullscreen target view is closed");
+        }
+        GpuTexture inputTexture = input.texture();
+        GpuTexture outputTexture = output.texture();
+        if (inputTexture == outputTexture) {
+            throw new IllegalArgumentException("Fullscreen input and output must use distinct textures");
+        }
+        if ((inputTexture.usage() & GpuTexture.USAGE_TEXTURE_BINDING) == 0) {
+            throw new IllegalStateException("Scene color texture does not support texture sampling");
+        }
+        if ((outputTexture.usage() & GpuTexture.USAGE_RENDER_ATTACHMENT) == 0) {
+            throw new IllegalStateException("Fullscreen output texture is not a render attachment");
+        }
+        if (outputTexture.getFormat() != GpuFormat.RGBA8_UNORM
+                || output.getWidth(0) != snapshot.width()
+                || output.getHeight(0) != snapshot.height()) {
+            throw new IllegalStateException("Fullscreen output does not match the declared RGBA8 target");
+        }
+        MinecraftFullscreenPass.execute(
+                RenderSystem.getDevice(),
+                pipeline.value(),
+                input,
+                output,
+                sampler,
+                snapshot.width(),
+                snapshot.height()
+        );
     }
 
     static void install() {
@@ -138,6 +208,8 @@ public final class FabricRenderTargetEvents {
                     frameIndex, width, height, colorView, fullscreenTarget.view()
             );
             for (Consumer<FullscreenTargetSnapshot<GpuTextureView>> listener : FULLSCREEN_LISTENERS) {
+                FullscreenTargetSnapshot<GpuTextureView> previous = ACTIVE_FULLSCREEN_SNAPSHOT.get();
+                ACTIVE_FULLSCREEN_SNAPSHOT.set(snapshot);
                 try {
                     listener.accept(snapshot);
                 } catch (RuntimeException failure) {
@@ -146,6 +218,12 @@ public final class FabricRenderTargetEvents {
                             "Fabric fullscreen target listener failed",
                             failure
                     );
+                } finally {
+                    if (previous == null) {
+                        ACTIVE_FULLSCREEN_SNAPSHOT.remove();
+                    } else {
+                        ACTIVE_FULLSCREEN_SNAPSHOT.set(previous);
+                    }
                 }
             }
         } catch (RuntimeException failure) {
