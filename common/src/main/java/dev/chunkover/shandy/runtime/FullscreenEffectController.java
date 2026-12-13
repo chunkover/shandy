@@ -69,32 +69,28 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
         }
 
         Optional<? extends Lease<P>> effect = backend.tryAcquirePipeline(plan.effect().program());
-        Optional<? extends Lease<P>> composite = backend.tryAcquirePipeline(plan.compositeProgram());
-        if (effect.isEmpty() || composite.isEmpty()) {
-            effect.ifPresent(FullscreenEffectController::closeUnchecked);
-            composite.ifPresent(FullscreenEffectController::closeUnchecked);
+        if (effect.isEmpty()) {
             return;
         }
 
-        try (Lease<P> effectLease = effect.orElseThrow();
-             Lease<P> compositeLease = composite.orElseThrow();
-             A sampler = backend.createSampler()) {
-            backend.renderEffect(snapshot, effectLease, sampler);
-            backend.composite(snapshot, compositeLease, sampler);
+        // Nest the scopes so the effect lease is already protected if acquiring
+        // the composite pipeline throws. The inner try-with-resources similarly
+        // releases the composite lease if sampler creation or either draw fails.
+        try (Lease<P> effectLease = effect.orElseThrow()) {
+            Optional<? extends Lease<P>> composite = backend.tryAcquirePipeline(plan.compositeProgram());
+            if (composite.isEmpty()) {
+                return;
+            }
+
+            try (Lease<P> compositeLease = composite.orElseThrow();
+                 A sampler = backend.createSampler()) {
+                backend.renderEffect(snapshot, effectLease, sampler);
+                backend.composite(snapshot, compositeLease, sampler);
+            }
         } catch (RuntimeException | Error failure) {
             throw failure;
         } catch (Exception failure) {
             throw new IllegalStateException("Fullscreen effect frame execution failed", failure);
-        }
-    }
-
-    private static void closeUnchecked(AutoCloseable closeable) {
-        try {
-            closeable.close();
-        } catch (RuntimeException | Error failure) {
-            throw failure;
-        } catch (Exception failure) {
-            throw new IllegalStateException("Failed to release an unused pipeline lease", failure);
         }
     }
 
