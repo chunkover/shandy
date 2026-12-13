@@ -11,6 +11,7 @@ import net.neoforged.fml.common.Mod;
 public final class ShandyNeoForge {
     public ShandyNeoForge(IEventBus modEventBus) {
         modEventBus.addListener(NeoForgeShaderResources::register);
+        NeoForgeShaderRuntimeService.install();
         NeoForgeRenderTargetEvents.install();
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on NeoForge");
     }
