@@ -1,6 +1,6 @@
 # Rendering Backend and Resource Lifecycle Contract
 
-  > Status: common lifecycle contracts, frame-scoped borrowed main-color target callbacks on both loaders, and a tested lifecycle-managed backend base are implemented; GPU pass execution and owned GPU allocation are not implemented yet.
+> Status: common lifecycle contracts, frame-scoped borrowed main-color target callbacks on both loaders, and a tested lifecycle-managed backend base are implemented; GPU pass execution and owned GPU allocation are not implemented yet.
 > Last reviewed: 2026-12-13
 
 ## 1. Scope
