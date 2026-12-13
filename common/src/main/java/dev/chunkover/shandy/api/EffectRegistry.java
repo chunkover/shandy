@@ -35,6 +35,30 @@ public final class EffectRegistry {
         return register(definition, false);
     }
 
+    /**
+     * Runs a provider synchronously and returns one handle owning every effect
+     * it registered. If the provider throws, all registrations made during
+     * that invocation are rolled back before the failure is rethrown.
+     */
+    public RegistrationGroup registerProvider(ShandyEffectProvider provider) {
+        Objects.requireNonNull(provider, "provider");
+        List<Registration> registrations = new ArrayList<>();
+        try {
+            provider.register(new EffectRegistry() {
+                @Override
+                public synchronized Registration register(EffectDefinition definition) {
+                    Registration registration = EffectRegistry.this.register(definition);
+                    registrations.add(registration);
+                    return registration;
+                }
+            });
+            return new RegistrationGroup(registrations);
+        } catch (RuntimeException | Error failure) {
+            closeRegistrations(registrations, failure);
+            throw failure;
+        }
+    }
+
     synchronized Registration registerBuiltin(EffectDefinition definition) {
         return register(definition, true);
     }
@@ -74,6 +98,16 @@ public final class EffectRegistry {
         definitions.remove(id, expected);
     }
 
+    private static void closeRegistrations(List<Registration> registrations, Throwable primaryFailure) {
+        for (int index = registrations.size() - 1; index >= 0; index--) {
+            try {
+                registrations.get(index).close();
+            } catch (RuntimeException | Error closeFailure) {
+                primaryFailure.addSuppressed(closeFailure);
+            }
+        }
+    }
+
     private record Entry(EffectDefinition definition, boolean builtin) {
     }
 
@@ -95,6 +129,40 @@ public final class EffectRegistry {
                 closed = true;
             }
             if (!entry.builtin()) unregister(id, entry);
+        }
+    }
+
+    /** Owns all registrations produced by one provider invocation. */
+    public final class RegistrationGroup implements AutoCloseable {
+        private final List<Registration> registrations;
+        private boolean closed;
+
+        private RegistrationGroup(List<Registration> registrations) {
+            this.registrations = List.copyOf(registrations);
+        }
+
+        public int size() {
+            return registrations.size();
+        }
+
+        @Override
+        public void close() {
+            synchronized (this) {
+                if (closed) return;
+                closed = true;
+            }
+            RuntimeException aggregate = null;
+            for (int index = registrations.size() - 1; index >= 0; index--) {
+                try {
+                    registrations.get(index).close();
+                } catch (RuntimeException failure) {
+                    if (aggregate == null) {
+                        aggregate = new IllegalStateException("Failed to close effect registration group");
+                    }
+                    aggregate.addSuppressed(failure);
+                }
+            }
+            if (aggregate != null) throw aggregate;
         }
     }
 }
