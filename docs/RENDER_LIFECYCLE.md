@@ -58,11 +58,11 @@ The implementation may refine this state machine, but it must preserve the core 
 
 ## 4. Render-thread contract
 
-Implemented contract: `RenderThreadExecutor` exposes `isRenderThread()`, `submit(Runnable)`, and `assertRenderThread()`. No Fabric/NeoForge executor implementation exists yet; do not treat this interface as proof that tasks are currently scheduled.
+Implemented contract: `RenderThreadExecutor` exposes `isRenderThread()`, `submit(Runnable)`, and `assertRenderThread()`. `DelegatingRenderThreadExecutor` implements future completion/error propagation around a supplied thread check and dispatcher. Fabric and NeoForge now each have a thin adapter delegating to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`.
 
 The backend must define which operations require the render thread. At minimum, GPU resource creation, GPU resource destruction, binding, and command submission are expected to be render-thread-bound unless the exact Minecraft API documents otherwise.
 
-The common `RenderThreadExecutor` interface currently defines only render-thread detection, asynchronous task submission via `CompletableFuture<Void>`, and a fail-fast `assertRenderThread()` helper. Whether submission runs inline, how queued tasks are handled during shutdown, and how executor failures are surfaced beyond the returned future remain implementation-specific obligations for each adapter.
+The common `RenderThreadExecutor` interface defines render-thread detection, asynchronous task submission via `CompletableFuture<Void>`, and a fail-fast `assertRenderThread()` helper. `DelegatingRenderThreadExecutor` completes the future after the dispatched task finishes and propagates both dispatch and task failures. Minecraft's client event loop determines whether a task submitted from the current thread runs inline or is queued. The current adapters do not yet gate submissions on backend lifecycle state or cancel pending work during shutdown.
 
 Do not block the render thread waiting for work that itself must execute on that thread. Avoid synchronous cross-thread waits that can deadlock.
 
@@ -191,10 +191,12 @@ Implemented in `common/.../runtime/`:
 - `BackendLifecycle` transition validation;
 - `RenderCapability` and immutable `BackendCapabilities`;
 - `RenderThreadExecutor` interface and thread assertion;
+- `DelegatingRenderThreadExecutor` with task/failure propagation;
+- Fabric and NeoForge client event-loop adapters using `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`;
 - `RenderBackend` loader-neutral SPI;
 - `ResourceEpoch` and `ResourceEpochToken` for stale-handle generation checks.
 
-Not implemented: actual backend instances, task queueing, GPU resource ownership, render hooks, or pass execution. The common interfaces are contracts only.
+Not implemented: lifecycle-managed backend instances, GPU resource ownership, render hooks, or pass execution. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
 
 ## 13. Required tests
 
