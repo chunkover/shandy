@@ -53,6 +53,32 @@ class ShaderResourceCatalogTest {
     }
 
     @Test
+    void rejectsInvalidNamespacesAndTraversalPaths() {
+        var invalidNamespace = ShaderResourceCatalog.builder();
+        assertThrows(IllegalArgumentException.class,
+                () -> invalidNamespace.addShader("ExampleMod", "post/contrast.vsh", "source"));
+
+        var traversal = ShaderResourceCatalog.builder();
+        assertThrows(IllegalArgumentException.class,
+                () -> traversal.addInclude("examplemod", "../shared/color.glsl", "source"));
+
+        var absolutePath = ShaderResourceCatalog.builder();
+        assertThrows(IllegalArgumentException.class,
+                () -> absolutePath.addShader("examplemod", "/post/contrast.fsh", "source"));
+    }
+
+    @Test
+    void rejectsBlankShaderAndIncludeSources() {
+        var shader = ShaderResourceCatalog.builder();
+        assertThrows(IllegalArgumentException.class,
+                () -> shader.addShader("examplemod", "post/contrast.vsh", "  \\n"));
+
+        var include = ShaderResourceCatalog.builder();
+        assertThrows(IllegalArgumentException.class,
+                () -> include.addInclude("examplemod", "common/color.glsl", ""));
+    }
+
+    @Test
     void builderCannotBeReusedAfterBuild() {
         var builder = ShaderResourceCatalog.builder();
         builder.addShader("examplemod", "post/contrast.vsh", "source");
