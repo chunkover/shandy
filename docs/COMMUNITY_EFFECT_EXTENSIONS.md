@@ -17,7 +17,7 @@ Resource-pack ingestion loads shader source snapshots and GLSL includes. The
 initial public API now binds a third-party effect descriptor to a parameter
 schema and shader program, and the high-level resolver uses the shared effect
 registry. Fabric and NeoForge controllers propagate parameter-layout metadata
-to the pipeline compiler. A real consumer-mod smoke test is still pending.
+to the pipeline compiler. A runnable Fabric consumer-mod example now lives in `examples/community-effect/`; in-game verification and a NeoForge sample remain pending.
 
 ## Intended consumer experience
 
@@ -199,12 +199,13 @@ provider supplies stronger contracts.
    through it into shader program IDs and packed parameter blocks.
 3. [x] Propagate parameter-layout metadata through the common controllers and
    both loader pipeline compilers.
-4. [x] Add a minimal consumer example with a provider, namespaced GLSL stages,
-   and a parameterized `Shandy.postProcessing()` call. See
-   `examples/community-effect/`. This is sample source, not yet a standalone
-   loader build or an in-game verification.
+4. [x] Add a runnable Fabric consumer-mod Gradle subproject with a client
+   entrypoint, provider registration, namespaced GLSL stages, and a
+   parameterized `Shandy.postProcessing()` call. Build it with
+   `./gradlew :community-effect-example:build`. In-game verification remains
+   pending; NeoForge sample integration is not included yet.
 5. [ ] Verify third-party namespaced shader lookup and GLSL include behavior
-   in an actual client on Fabric and NeoForge.
+   in an actual Fabric client; then add equivalent NeoForge consumer coverage.
 6. [ ] Test missing shader stages, GLSL include failures, reload failure
    recovery, duplicate provider IDs, and provider teardown.
 7. [ ] Stabilize and publish the SPI only after client verification.
