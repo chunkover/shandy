@@ -37,7 +37,7 @@ Registration must occur on Minecraft's render thread. The resource pair is loade
 
 Includes are loaded from `assets/<namespace>/shaders/shandy/include/<path>.glsl`.
 
-The profile selects the first subpass of the corresponding Minecraft 26.4 standard `RenderPassLayouts` layout. The caller is responsible for choosing a profile compatible with the actual intended attachments. This is not a runtime validation of an arbitrary live target.
+The profile selects the first subpass of the corresponding Minecraft 26.4 standard `RenderPassLayouts` layout. The caller is responsible for choosing a profile compatible with the actual intended attachments. This is not a runtime validation of an arbitrary live target. Registration immediately attempts compilation against the currently published source snapshot; later resource reloads trigger another reload automatically. If registration happens before the first resource snapshot is published, the initial attempt reports missing stages and the next resource reload retries.
 
 Pipeline identifiers are derived as `<namespace>:shandy/<path>`. Program IDs must therefore be unique within the loader service.
 
