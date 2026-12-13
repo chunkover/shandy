@@ -77,7 +77,7 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
             ShaderResourceId id
     ) {
         FabricShaderRuntimeService service = requireInstance();
-        service.renderThread.assertRenderThread();
+        service.renderThread().assertRenderThread();
         return service.manager.tryAcquire(id);
     }
 
@@ -98,7 +98,7 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
         ShaderPipelineRuntime<CompiledRenderPipeline> runtime = new ShaderPipelineRuntime<>(
                 FabricShaderResources.sourceRepository(),
                 renderExecutor,
-                task -> renderThread.submit(task),
+                task -> renderThread().submit(task),
                 program -> MinecraftPipelineCompiler.compile(
                         RenderSystem::getDevice,
                         program,
@@ -151,7 +151,9 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
 
     @Override
     public void close() {
-        renderThread.assertRenderThread();
+        if (renderThread != null) {
+            renderThread().assertRenderThread();
+        }
         if (closed) {
             return;
         }
