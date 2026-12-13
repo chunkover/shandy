@@ -26,7 +26,6 @@ import java.util.concurrent.Executor;
 public final class NeoForgeShaderRuntimeService implements AutoCloseable {
     private static NeoForgeShaderRuntimeService instance;
 
-    private final NeoForgeGpuBackend backend = new NeoForgeGpuBackend();
     private final NeoForgeRenderThreadExecutor renderThread = new NeoForgeRenderThreadExecutor(
             net.minecraft.client.Minecraft.getInstance());
     private final ShaderProgramRegistry registry = new ShaderProgramRegistry();
@@ -44,6 +43,16 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
     static synchronized void install() {
         if (instance == null) {
             instance = new NeoForgeShaderRuntimeService();
+        }
+    }
+
+    static void shutdownIfInstalled() {
+        NeoForgeShaderRuntimeService current;
+        synchronized (NeoForgeShaderRuntimeService.class) {
+            current = instance;
+        }
+        if (current != null) {
+            current.close();
         }
     }
 
@@ -69,10 +78,6 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         renderThread.assertRenderThread();
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(profile, "profile");
-        if (backend.state() == dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
-            backend.initialize();
-        }
-
         Identifier pipelineId = Identifier.fromNamespaceAndPath(
                 id.namespace(), "shandy/" + id.path());
         var subpass = NeoForgeRenderPassLayouts.firstSubpass(profile);
@@ -134,9 +139,6 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         NeoForgeShaderResources.unregisterReloadListener(reloadListener);
         manager.close();
         registry.close();
-        if (backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
-            backend.close();
-        }
         synchronized (NeoForgeShaderRuntimeService.class) {
             if (instance == this) {
                 instance = null;
