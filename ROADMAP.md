@@ -15,7 +15,7 @@ This roadmap separates implemented foundations from proposed architecture. A che
 
 Still pending in this phase:
 - [ ] Add Gradle wrapper and verify wrapper-based local/CI builds.
-- [ ] Choose and add a project license.
+- [x] Choose and add Apache-2.0 project license.
 
 ## Phase 1 — Runtime foundation
 
@@ -23,7 +23,7 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 
 - [x] Record the Minecraft 26.4 rendering architecture and Fabric event-stage findings in `docs/MINECRAFT_26_4_RENDERING_RESEARCH.md`.
 - [x] Inspect the 26.4-rc-1 `PipelineBuilder`, `RenderPipeline.Builder`, shader reflection, uniform binding, and `RenderPass` APIs; document the fullscreen-pass constraints.
-- [ ] Reconcile all inspected shader/pipeline signatures against the exact resolved stable 26.4 Gradle artifacts before adding loader code.
+- [x] Add loader-local compile-time probes for the shader source, pipeline builder, pending finalization, and executor-overload signatures against the exact resolved stable 26.4 Gradle classpaths; runtime semantics remain a separate verification gate.
 - [x] Extend the loader-neutral source contract with GLSL include lookup and immutable shader-source snapshots, including duplicate/blank-entry validation tests.
 - [x] Add an atomic shader-source repository that publishes reload generations while preserving snapshots captured by in-flight compilation.
 - [x] Add scoped snapshot leases and deferred generation disposal for generation-owned native resources.
@@ -40,7 +40,7 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 - [x] Register NeoForge 26.4.x `RenderLevelStageEvent.AfterLevel` and expose the main color view synchronously.
 - [x] Implement a one-time off-screen RenderPearl clear-pass probe on Fabric and NeoForge, using the backend-owned lease-aware resource registry (build verified; in-game smoke test pending).
 - [x] Implement render-thread creation/destruction for the probe's transient GPU texture and view.
-- [ ] Verify the minimal pass in an actual Minecraft client on both loaders.
+- [ ] Verify the minimal pass in an actual Minecraft client on both loaders. See `docs/CLIENT_RUNTIME_SMOKE_TESTING.md` for the staged client-test strategy.
 - [ ] Test window resize and resource reload invalidation of backend-owned GPU resources.
 - [ ] Test partial initialization failure and cleanup.
 
