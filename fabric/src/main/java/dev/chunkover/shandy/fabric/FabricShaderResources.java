@@ -1,7 +1,7 @@
 package dev.chunkover.shandy.fabric;
 
 import dev.chunkover.shandy.Shandy;
-import dev.chunkover.shandy.runtime.ShaderResourceCatalog;
+import dev.chunkover.shandy.runtime.ShaderSourceReload;
 import dev.chunkover.shandy.runtime.ShaderSourceRepository;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.resources.Identifier;
@@ -10,7 +10,8 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 
-import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -70,30 +71,38 @@ public final class FabricShaderResources {
     private static final class ReloadListener implements ResourceManagerReloadListener {
         @Override
         public void onResourceManagerReload(ResourceManager resourceManager) {
-            ShaderResourceCatalog.Builder builder = ShaderResourceCatalog.builder();
-
+            List<ShaderSourceReload.Asset> shaders = new ArrayList<>();
             for (Map.Entry<Identifier, Resource> entry : resourceManager
                     .listResources(ROOT, id -> isShader(id.getPath())).entrySet()) {
                 Identifier location = entry.getKey();
                 String path = relativePath(location.getPath(), ROOT);
-                builder.addShader(location.getNamespace(), path, read(location, entry.getValue()));
+                shaders.add(new ShaderSourceReload.Asset(
+                        location.getNamespace(),
+                        path,
+                        () -> read(location, entry.getValue())
+                ));
             }
 
-            for (Map.Entry<Identifier, Resource> entry : resourceManager
+            List<ShaderSourceReload.Asset> includes = new ArrayList<>();
+            for (Map.Entry<Identifier, ?> entry : resourceManager
                     .listResources(INCLUDE_ROOT, id -> id.getPath().endsWith(".glsl")).entrySet()) {
                 Identifier location = entry.getKey();
                 String path = relativePath(location.getPath(), INCLUDE_ROOT);
-                builder.addInclude(location.getNamespace(), path, read(location, entry.getValue()));
+                includes.add(new ShaderSourceReload.Asset(
+                        location.getNamespace(),
+                        path,
+                        () -> read(location, entry.getValue())
+                ));
             }
 
-            ShaderResourceCatalog.Result catalog = builder.build();
-            ShaderSourceRepository.Snapshot published = REPOSITORY.publish(catalog.sources());
+            ShaderSourceReload.Published result = ShaderSourceReload.publish(REPOSITORY, shaders, includes);
+            ShaderSourceRepository.Snapshot published = result.snapshot();
             Shandy.LOGGER.log(
                     System.Logger.Level.DEBUG,
                     "Published shader source generation {0}: {1} stages, {2} includes",
                     published.generation(),
-                    catalog.shaderCount(),
-                    catalog.includeCount()
+                    result.shaderCount(),
+                    result.includeCount()
             );
             for (Consumer<ShaderSourceRepository.Snapshot> listener : RELOAD_LISTENERS) {
                 try {
@@ -116,12 +125,6 @@ public final class FabricShaderResources {
             return path.substring(root.length() + 1);
         }
 
-        private static String read(Identifier location, Resource resource) {
-            try {
-                return resource.readAllAsString();
-            } catch (IOException exception) {
-                throw new IllegalStateException("Failed to read Shandy shader resource " + location, exception);
-            }
-        }
+
     }
 }
