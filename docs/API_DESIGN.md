@@ -409,3 +409,18 @@ The backend receives the opaque callback snapshot and each pass assignment.
 Fabric and NeoForge do not yet implement this backend contract. Their active
 path and the public `PostProcessing` facade remain single-effect only; this
 class is not evidence of in-game multi-effect rendering.
+
+
+## 24. Ping-pong callback resource contract
+
+`FullscreenChainTargetSnapshot<T>` is the loader-neutral borrowed-view
+contract for a chain callback: it carries the Minecraft scene input and two
+distinct intermediate views, and maps a planned pass input/output to those
+views without exposing GPU types to common code.
+
+Both loader modules now have a transactional `MinecraftFullscreenTargetPair`
+owner. It allocates both RGBA8 targets before publishing a replacement; if
+allocation of the second target fails, the first new target is retired and the
+previous pair remains active. The pair itself is not yet wired into render
+callbacks or the chain controller. The existing single-effect callback remains
+the only active GPU execution path.
