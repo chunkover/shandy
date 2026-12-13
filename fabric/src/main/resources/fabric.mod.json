@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "shandy",
   "version": "${version}",
+  "license": "${mod_license}",
   "name": "Shandy",
   "description": "A shader-optional rendering framework for Minecraft mods.",
   "environment": "client",
