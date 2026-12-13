@@ -26,6 +26,21 @@ These classes describe intent only. They do not compile a graph, allocate a fram
 
 `ShaderSourceMap` is an immutable in-memory collection of stage sources and GLSL includes. `ShaderSourceRepository` atomically publishes a fully prepared map as a monotonically increasing generation. A compilation must acquire one `ShaderSourceRepository.SnapshotLease` and resolve all of its stages/includes through that leased snapshot; it must not repeatedly query the repository during one compile. Publishing a later generation retires the old generation for new acquisitions, while existing leases keep it alive. A generation-specific disposer runs exactly once after retirement and the final lease closes. Use `snapshot()` only for immutable Java-string data that does not depend on generation-owned native resources. Resource I/O and reload listener registration are implemented in both loader adapters; native include-object bridging and GPU pipeline creation remain pending.
 
+### Built-in effect shader bindings (implemented)
+
+`BuiltinEffectCatalog.shaderProgram(effect)` resolves a built-in effect
+descriptor to a bundled shader resource when a matching program exists.
+Currently, `shandy:grayscale` resolves to
+`shandy:examples/post/grayscale`. Effects without a bundled binding (such
+as blur, bloom, and vignette) return an empty result. A parameter shape that
+does not match the registered descriptor also returns empty.
+
+This catalog is resource metadata only. It does not register the program with
+Fabric or NeoForge, compile it, allocate targets, or execute it. Consumers
+still need the loader runtime and callback-scoped fullscreen APIs described
+below. This deliberately avoids presenting an unresolved descriptor as a
+working visual effect.
+
 ## 3. Loader-specific frame input callbacks
 
 The Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view.

@@ -37,14 +37,14 @@ Implemented foundations currently include:
 - immutable shader source snapshots, resource-pack ingestion on both loaders, GLSL include preprocessing, and paired vertex/fragment program preparation;
 - per-program pipeline runtime management, asynchronous compilation coordination, reload publication, and cache leases;
 - Fabric and NeoForge fullscreen target adapters, an owned resizable RGBA8 intermediate target, fullscreen-triangle execution, and an explicit composition path back to Minecraft's main color target;
-- bundled copy and grayscale shader resource examples;
+- bundled copy and grayscale shader resource examples, plus a common catalog binding the grayscale descriptor to its bundled shader resource;
 - a GitHub Actions build for both loader variants.
 
 Important limits:
 
 - The high-level effect descriptors and render-pipeline builder currently describe intent; they do not yet execute those descriptors.
 - The fullscreen shader path is a lower-level integration path and currently requires explicit program registration, pipeline lease acquisition, sampler ownership, and synchronous callback execution.
-- The bundled copy/grayscale shader files are examples, not yet automatically registered or exposed through a finished high-level effect manager.
+- The bundled copy/grayscale shader files are not yet automatically registered by a finished high-level effect manager. The common catalog currently resolves only the grayscale descriptor to its bundled shader resource; it does not execute it.
 - Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
 - Render-stage coverage is incomplete. Fabric's current hook and NeoForge's current hook are not semantically identical final-frame stages.
 - A typed render-graph compiler/scheduler, high-level effect manager, broad render-domain support, and alternate-renderer compatibility testing remain future work.
