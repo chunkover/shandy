@@ -132,7 +132,9 @@ final class MinecraftFullscreenPass {
             pass.setUniform("InSampler", input, sampler);
             if (parameters != null && !parameters.isEmpty()) {
                 GpuBufferSlice parameterSlice = encoder.transientMemory().uploadGpu(
-                        parameters.data(), 16L, GpuBuffer.USAGE_UNIFORM);
+                        parameters.data(),
+                        Math.max(1, device.getDeviceInfo().limits().minUniformOffsetAlignment()),
+                        GpuBuffer.USAGE_UNIFORM);
                 pass.setUniform("EffectParameters", parameterSlice);
             }
             pass.setViewport(0, 0, width, height);
