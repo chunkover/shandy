@@ -69,19 +69,20 @@ Acceptance criteria:
 - [x] Construct per-program ShaderPipelineRuntime instances from Fabric and NeoForge services, including render-thread device lookup, asynchronous compilation, cache publication, resource-reload fan-out, and client-shutdown teardown.
 - [ ] Expose a safe public compiled-pipeline lease/draw path to consumers and connect it to fullscreen execution.
 - [x] Add a transactional common owner for two distinct, equally-sized fullscreen intermediate targets, including failure-safe replacement and cleanup tests.
-- [ ] Wire the target pair into Fabric and NeoForge frame snapshots and route each chain pass to the correct input/output views.
-- [ ] Add an owned intermediate target and final composition path before claiming a visible effect.
+- [x] Wire transactional target pairs into Fabric and NeoForge chain callbacks and route each chain pass to its declared input/output views.
+- [x] Add the owned intermediate target, fullscreen execution, and final composition path.
+- [ ] Verify visible output in an actual Minecraft client on both loaders.
 
-Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Each loader now has an explicit runtime service that owns a registry/manager, creates per-program ShaderPipelineRuntime instances, resolves the GPU device on the render thread, reloads registered programs after source publication, and tears runtimes down during client shutdown. The loader modules also contain matching fullscreen-triangle RenderPearl command executors. The remaining gap is the consumer-facing pipeline lease/draw path, actual effect scheduling, an owned intermediate target, and final composition. Compilation and cache publication are implemented; visible output is not.
+Both adapters publish shader source snapshots, compile registered programs, expose leases, and execute fullscreen triangle passes. The common post-processing facade is connected to single-effect and ping-pong chain backends. Bundled grayscale, invert, and sepia effects are available. The main remaining Phase 1 acceptance gap is an actual client smoke test on both loaders; render-stage parity and broader resource-reload/resize validation remain open.
 
 ## Phase 2 — First consumer experience
 
 Goal: prove that Shandy is usable by another mod, not just internally.
 
 - [ ] Add an example consumer mod.
-- [ ] Implement one useful built-in effect end-to-end.
-- [ ] Add high-level Java API for supported render stages.
-- [ ] Document effect parameters, color-space behavior, and supported domains.
+- [x] Implement built-in grayscale, invert, and sepia fullscreen effects through the common facade and both loader backends (source/build verified; in-game smoke test pending).
+- [x] Add high-level Java API for the currently supported world-to-screen post-processing stage.
+- [x] Document current effect availability and the supported world-to-screen domain; document color-space/parameter contracts for each future parameterized effect before implementation.
 - [ ] Add a custom pass or shader extension example.
 - [ ] Publish API documentation and an initial compatibility matrix.
 

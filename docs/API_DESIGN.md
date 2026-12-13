@@ -30,9 +30,7 @@ These classes describe intent only. They do not compile a graph, allocate a fram
 
 `BuiltinEffectCatalog.shaderProgram(effect)` resolves a built-in effect
 descriptor to a bundled shader resource when a matching program exists.
-Currently, `shandy:grayscale` resolves to
-`shandy:examples/post/grayscale`. Effects without a bundled binding (such
-as blur, bloom, and vignette) return an empty result. A parameter shape that
+Currently, `shandy:grayscale`, `shandy:invert`, and `shandy:sepia` resolve to their corresponding `shandy:examples/post/*` programs. Effects without a bundled binding (such as blur, bloom, and vignette) return an empty result. A parameter shape that
 does not match the registered descriptor also returns empty.
 
 This catalog is resource metadata only. It does not register the program with
@@ -263,21 +261,10 @@ commands. In particular, a pipeline containing grayscale followed by blur
 currently fails resolution as a whole; Shandy does not silently drop blur.
 
 
-## 17. Single-pass fullscreen execution planning (implemented)
+## 17. Fullscreen execution planning (implemented)
 
 `FullscreenEffectPlans.resolve(EffectPlan)` adapts a resolved descriptor
-plan to the currently implemented adapter resource contract. It currently
-accepts exactly one effect with `WORLD` input and `SCREEN` output. The
-result identifies the effect program and the bundled identity-copy program
-used to composite the intermediate output into Minecraft's main color target.
-
-Plans with multiple effects are rejected: the current adapter owns one
-intermediate target, so chaining effects would require a ping-pong target pair
-or a more general render graph. Other source/target combinations are also
-rejected rather than being silently treated as world post-processing. This
-is still a CPU-side execution description; automatic program registration,
-lease acquisition, callback ownership, and actual in-game rendering remain
-loader integration work.
+plan to the currently implemented adapter resource contract. It supports a single fullscreen pass through `resolve` and ordered multi-pass chains through `resolveChain`, for `WORLD` input and `SCREEN` output. The chain planner assigns alternating A/B targets and records the final buffer for composition. Other source/target combinations are rejected rather than silently treated as world post-processing. Fabric and NeoForge adapters execute the resolved plan; actual in-game rendering remains subject to smoke testing.
 
 
 ## 18. Loader-independent fullscreen effect controller (implemented)
@@ -341,7 +328,7 @@ validated plan to the loader adapter. `enable()` and `Session.close()` must
 run on the Minecraft render thread because installation and listener removal
 touch loader-owned rendering state.
 
-The facade accepts ordered effect chains when every effect resolves to a bundled executable shader. At present only `Effects.grayscale()` has such a binding, so repeating grayscale is the currently available multi-pass validation case. Blur, bloom, vignette, and other unresolved descriptors fail explicitly.
+The facade accepts ordered effect chains when every effect resolves to a bundled executable shader. `Effects.grayscale()`, `Effects.invert()`, and `Effects.sepia()` have bundled programs and can be composed in one chain. Blur, bloom, vignette, and other unresolved descriptors fail explicitly.
 
 The returned `PostProcessing.Session` removes its frame listener through the single-effect or chain controller. It does not unregister shared shader programs; those remain owned by the loader shader runtime. The API hides shader and GPU implementation details from ordinary callers. Render-stage selection, broader effect coverage, and in-game smoke-test coverage remain outstanding.
 
