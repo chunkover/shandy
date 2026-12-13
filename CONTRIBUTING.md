@@ -123,3 +123,13 @@ A feature is not done merely because its API compiles. A rendering feature shoul
 - roadmap and status updates.
 
 For an early milestone, explicitly state which of these are not yet applicable rather than implying full completion.
+
+## Licensing of Contributions
+
+By submitting a pull request, patch, shader program, documentation update, or
+other contribution to Shandy, you agree that your contribution is licensed
+under the Apache License, Version 2.0 (see `LICENSE`), without any additional
+terms or conditions, as described in Section 5 of the license.
+
+If your contribution includes third-party code, shaders, or assets, state
+their original source and license clearly in the pull request description.
