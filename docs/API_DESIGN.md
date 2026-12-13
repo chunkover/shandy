@@ -20,11 +20,11 @@ The current common module contains:
 - `RenderPipeline`: immutable source/effect/target description.
 - `RenderPipelines`: builder for the current descriptor model.
 
-These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The common API now also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. These types establish resource identity and source lookup only: no resource-pack integration, GLSL compilation, reflection, uniform binding, or GPU pipeline execution is implemented yet. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
+These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The common API now also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. These types establish resource identity and source lookup. Fabric and NeoForge resource-pack ingestion and loader-neutral GLSL include preprocessing are implemented; GLSL compilation, reflection, uniform binding, and GPU pipeline execution remain pending. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
 
 ### Shader source snapshots and reload publication
 
-`ShaderSourceMap` is an immutable in-memory collection of stage sources and GLSL includes. `ShaderSourceRepository` atomically publishes a fully prepared map as a monotonically increasing generation. A compilation must capture one `ShaderSourceRepository.Snapshot` and resolve all of its stages/includes through that snapshot; it must not repeatedly query the repository during one compile. Publishing a later generation does not mutate snapshots already held by in-flight compilation work. Resource I/O, loader reload listener registration, native include objects, GLSL compilation, and GPU pipeline creation remain adapter/runtime responsibilities.
+`ShaderSourceMap` is an immutable in-memory collection of stage sources and GLSL includes. `ShaderSourceRepository` atomically publishes a fully prepared map as a monotonically increasing generation. A compilation must acquire one `ShaderSourceRepository.SnapshotLease` and resolve all of its stages/includes through that leased snapshot; it must not repeatedly query the repository during one compile. Publishing a later generation retires the old generation for new acquisitions, while existing leases keep it alive. A generation-specific disposer runs exactly once after retirement and the final lease closes. Use `snapshot()` only for immutable Java-string data that does not depend on generation-owned native resources. Resource I/O and reload listener registration are implemented in both loader adapters; native include-object bridging and GPU pipeline creation remain pending.
 
 ## 3. Loader-specific frame input callbacks
 
@@ -143,10 +143,7 @@ corresponding root, without the stage/include extension. For example,
 `assets/example/shaders/shandy/post/blur.fsh` is exposed as
 `example:post/blur` with stage `FRAGMENT`.
 
-The adapter currently loads source text only. It does not preprocess includes,
-invoke Minecraft's shader compiler, allocate a pipeline, or draw a frame.
-NeoForge resource reload integration is not implemented yet. The loader-neutral
-repository and immutable snapshot contract are shared by both adapters.
+The adapter loads source text only. Common code can preprocess includes from a captured source generation, but this adapter does not yet invoke Minecraft's shader compiler, allocate a pipeline, or draw a frame. The loader-neutral repository and immutable snapshot contract are shared by both adapters.
 
 
 ## 10. NeoForge shader resource loading (implemented)
@@ -171,7 +168,9 @@ future work.
 The two adapters intentionally use their loader-native registration APIs:
 Fabric's `ResourceLoader` and NeoForge's `AddClientReloadListenersEvent`.
 Their public accessors expose the same common
-`ShaderSourceRepository.Snapshot` type.
+`ShaderSourceRepository.Snapshot` type. Common GLSL include preprocessing is
+available to both, but neither adapter currently invokes Minecraft's shader
+compiler or creates a GPU pipeline.
 
 
 ## 13. Loader-neutral GLSL include preprocessing (implemented)
@@ -189,3 +188,25 @@ Successful results include an output-line-to-original-resource/line map for
 compiler diagnostics. It does not inject GLSL `#line` directives, compile
 GLSL, allocate native shaderc include objects, or change source snapshot
 ownership. Callers must use one immutable snapshot throughout preprocessing.
+
+
+## 14. Shader-source generation leases (implemented)
+
+`ShaderSourceRepository.acquire()` returns a `SnapshotLease` for the currently
+published immutable generation. Compilation work that can access generation-
+owned native objects must hold this lease until all asynchronous compiler work
+has completed. Publishing a replacement retires the previous generation:
+new acquisitions see only the replacement, while existing leases may continue
+using the retired snapshot.
+
+Adapters may publish a generation with a disposer using
+`publish(sourceMap, disposer)`. The disposer is invoked exactly once after the
+generation is retired and its final lease closes. This is the ownership hook
+for future native include caches (such as shaderc include-result allocations).
+Repository shutdown retires the active generation and waits for outstanding
+leases before disposal. Plain `snapshot()` remains available for immutable
+Java-only source data, but it does not extend native-resource lifetime.
+
+The lease protects lifetime; it does not make a compiler thread-safe, cancel
+compilation, or permit use after the lease closes. A caller must close the
+lease only after every task using the snapshot has completed.
