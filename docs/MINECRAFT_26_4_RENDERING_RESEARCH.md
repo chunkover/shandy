@@ -446,3 +446,30 @@ References used for this verification pass:
 - 26.3 `PipelineBuilder` Javadocs: https://aldak0.ru/javadoc/26.3.x/com/mojang/renderpearl/frontend/shaders/PipelineBuilder.html
 - 26.3 `GlslCompiler` Javadocs: https://aldak0.ru/javadoc/26.3.x/com/mojang/renderpearl/frontend/shaders/GlslCompiler.html
 - Minecraft 26.4 stable release notes: https://feedback.minecraft.net/hc/en-us/articles/51002078163085-Minecraft-Java-Edition-26-4
+
+
+## 14. Stable 26.4 shader API compile-time verification (2026-12-13)
+
+The repository now contains loader-local compile-time compatibility probes:
+
+- `fabric/src/main/java/dev/chunkover/shandy/fabric/MinecraftShaderApi.java`
+- `neoforge/src/main/java/dev/chunkover/shandy/neoforge/MinecraftShaderApi.java`
+
+Both probes compile against their respective Gradle-resolved loader dependencies and reference the following exact API surface:
+
+- `com.mojang.blaze3d.pipeline.ShaderSource`;
+- `ShaderSource#getShader(Identifier, ShaderType)`;
+- `ShaderSource#getInclude(Identifier)`, returning `ShaderSource.CachedIncludeSource`;
+- `com.mojang.blaze3d.pipeline.PipelineBuilder`;
+- `PipelineBuilder#compilePipeline(RenderPipeline, RenderPassLayout.Subpass, ShaderSource)`, returning `CompiledRenderPipeline.Pending`;
+- `com.mojang.blaze3d.pipeline.RenderPipeline`;
+- `com.mojang.renderpearl.api.pipeline.RenderPassLayout`;
+- `com.mojang.renderpearl.api.pipeline.ShaderType`.
+
+This resolves the earlier package/signature uncertainty for the methods above at Java compile time for both configured loader variants. GitHub Actions Build succeeded for both probe commits:
+- Fabric probe: `6d9ca13042aa7287aa8251746453f0a5a38f8c25`;
+- NeoForge probe: `746e4666c9dfed5872284e095d45578292635a91`.
+
+**Scope limitation:** these probes intentionally do not instantiate a GPU device, allocate a native include result, invoke compilation, or exercise resource reload. They prove that the relevant classes and method signatures exist in each resolved compile classpath; they do not prove runtime behavior, ownership semantics, thread requirements, or that the pending pipeline is finalized correctly. The native include cache and async compilation lifetime gates in section 13 remain in force. Next, implement a generation-owned platform ShaderSource bridge and test its lifecycle independently before invoking PipelineBuilder.
+
+The earlier 26.4-rc-1 source inspection remains useful for understanding likely ownership behavior, but compile-time signature verification does not turn RC-only implementation details into stable runtime guarantees.
