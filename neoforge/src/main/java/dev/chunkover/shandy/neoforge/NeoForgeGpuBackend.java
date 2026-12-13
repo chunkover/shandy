@@ -48,17 +48,20 @@ final class NeoForgeGpuBackend extends AbstractRenderBackend {
 
     @Override
     protected void onInitialize() {
+        RenderSystem.assertOnRenderThread();
         device = RenderSystem.getDevice();
     }
 
     @Override
     protected void onShutdown() {
+        RenderSystem.assertOnRenderThread();
         device = null;
         probeExecuted = false;
     }
 
     void runProbeOnce() {
         renderThreadExecutor().assertRenderThread();
+        RenderSystem.assertOnRenderThread();
         if (state() == BackendState.UNINITIALIZED) {
             initialize();
         }
