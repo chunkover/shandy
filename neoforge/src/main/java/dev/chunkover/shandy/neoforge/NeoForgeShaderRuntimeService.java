@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.api.RenderPassProfile;
 import dev.chunkover.shandy.api.ShaderResourceId;
+import dev.chunkover.shandy.runtime.PipelineCache;
 import dev.chunkover.shandy.runtime.ShaderPipelineRuntime;
 import dev.chunkover.shandy.runtime.ShaderProgramRegistry;
 import dev.chunkover.shandy.runtime.ShaderProgramRuntimeManager;
@@ -66,6 +67,19 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
     public static void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
         NeoForgeShaderRuntimeService service = requireInstance();
         service.register(id, profile);
+    }
+
+    /**
+     * Acquires the latest published pipeline for a registered program.
+     * Must be called on the render thread; close the lease after recording/submitting
+     * every command that uses its pipeline. Empty means no successful compile yet.
+     */
+    public static java.util.Optional<PipelineCache.Lease<CompiledRenderPipeline>> tryAcquirePipeline(
+            ShaderResourceId id
+    ) {
+        NeoForgeShaderRuntimeService service = requireInstance();
+        service.renderThread.assertRenderThread();
+        return service.manager.tryAcquire(id);
     }
 
     /** Returns the currently registered program identifiers. */
