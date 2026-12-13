@@ -3,6 +3,7 @@ package dev.chunkover.shandy.api;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
+import dev.chunkover.shandy.Shandy;
 
 /**
  * Resolves declarative render pipelines against Shandy's built-in shader
@@ -22,9 +23,15 @@ public final class EffectPlans {
         var unsupported = new ArrayList<String>();
 
         for (RenderEffect effect : pipeline.effects()) {
-            Optional<ShaderResourceId> program = BuiltinEffectCatalog.shaderProgram(effect);
-            if (program.isPresent()) {
-                resolved.add(new EffectPlan.ResolvedEffect(effect, program.orElseThrow()));
+            Optional<EffectDefinition> definition = Shandy.findEffect(effect.id());
+            if (definition.isPresent()) {
+                EffectDefinition executable = definition.orElseThrow();
+                try {
+                    resolved.add(new EffectPlan.ResolvedEffect(
+                            effect, executable.program(), executable.pack(effect)));
+                } catch (IllegalArgumentException invalidParameters) {
+                    unsupported.add(effect.id());
+                }
             } else {
                 unsupported.add(effect.id());
             }
