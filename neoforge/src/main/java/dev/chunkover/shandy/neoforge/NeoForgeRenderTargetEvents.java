@@ -9,6 +9,8 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.runtime.FullscreenTargetSnapshot;
+import dev.chunkover.shandy.runtime.FullscreenChainTargetSnapshot;
+import dev.chunkover.shandy.api.FullscreenEffectChainPlan;
 import dev.chunkover.shandy.runtime.PipelineCache;
 import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
 import net.minecraft.client.Minecraft;
@@ -35,11 +37,16 @@ public final class NeoForgeRenderTargetEvents {
             new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<Consumer<FullscreenTargetSnapshot<GpuTextureView>>> FULLSCREEN_LISTENERS =
             new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<Consumer<FullscreenChainTargetSnapshot<GpuTextureView>>> CHAIN_LISTENERS =
+            new CopyOnWriteArrayList<>();
     private static final AtomicLong FRAME_INDEX = new AtomicLong();
     private static final ThreadLocal<FullscreenTargetSnapshot<GpuTextureView>> ACTIVE_FULLSCREEN_SNAPSHOT =
             new ThreadLocal<>();
+    private static final ThreadLocal<FullscreenChainTargetSnapshot<GpuTextureView>> ACTIVE_CHAIN_SNAPSHOT =
+            new ThreadLocal<>();
     private static NeoForgeGpuBackend backend;
     private static MinecraftFullscreenTarget fullscreenTarget;
+    private static MinecraftFullscreenTargetPair fullscreenTargetPair;
 
     private NeoForgeRenderTargetEvents() {
     }
@@ -69,6 +76,9 @@ public final class NeoForgeRenderTargetEvents {
     public static void registerFullscreenTargetListener(
             Consumer<FullscreenTargetSnapshot<GpuTextureView>> listener
     ) {
+        if (!CHAIN_LISTENERS.isEmpty()) {
+            throw new IllegalStateException("Single-effect and effect-chain listeners cannot be active together");
+        }
         FULLSCREEN_LISTENERS.add(Objects.requireNonNull(listener, "listener"));
     }
 
@@ -77,6 +87,23 @@ public final class NeoForgeRenderTargetEvents {
             Consumer<FullscreenTargetSnapshot<GpuTextureView>> listener
     ) {
         FULLSCREEN_LISTENERS.remove(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Registers a synchronous callback for an ordered ping-pong effect chain. */
+    public static void registerFullscreenChainListener(
+            Consumer<FullscreenChainTargetSnapshot<GpuTextureView>> listener
+    ) {
+        if (!FULLSCREEN_LISTENERS.isEmpty()) {
+            throw new IllegalStateException("Single-effect and effect-chain listeners cannot be active together");
+        }
+        CHAIN_LISTENERS.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Removes a previously registered effect-chain callback. */
+    public static void unregisterFullscreenChainListener(
+            Consumer<FullscreenChainTargetSnapshot<GpuTextureView>> listener
+    ) {
+        CHAIN_LISTENERS.remove(Objects.requireNonNull(listener, "listener"));
     }
 
     /**
@@ -212,6 +239,107 @@ public final class NeoForgeRenderTargetEvents {
         );
     }
 
+
+    /** Executes one chain pass using the snapshot's declared ping-pong routing. */
+    public static void renderFullscreenChainPass(
+            FullscreenChainTargetSnapshot<GpuTextureView> snapshot,
+            FullscreenEffectChainPlan.Pass pass,
+            PipelineCache.Lease<CompiledRenderPipeline> pipeline,
+            GpuSampler sampler
+    ) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(pass, "pass");
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(sampler, "sampler");
+        if (ACTIVE_CHAIN_SNAPSHOT.get() != snapshot) {
+            throw new IllegalStateException("Fullscreen chain snapshots are callback-scoped");
+        }
+        GpuTextureView input = snapshot.input(pass.input());
+        GpuTextureView output = snapshot.output(pass.output());
+        validateChainViews(snapshot, input, output);
+        MinecraftFullscreenPass.execute(RenderSystem.getDevice(), pipeline.value(),
+                input, output, sampler, snapshot.width(), snapshot.height());
+    }
+
+    /** Composites the final ping-pong buffer into Minecraft's main color target. */
+    public static void compositeFullscreenChain(
+            FullscreenChainTargetSnapshot<GpuTextureView> snapshot,
+            FullscreenEffectChainPlan.Buffer finalBuffer,
+            PipelineCache.Lease<CompiledRenderPipeline> pipeline,
+            GpuSampler sampler
+    ) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(finalBuffer, "finalBuffer");
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(sampler, "sampler");
+        if (ACTIVE_CHAIN_SNAPSHOT.get() != snapshot) {
+            throw new IllegalStateException("Fullscreen chain snapshots are callback-scoped");
+        }
+        GpuTextureView input = snapshot.output(finalBuffer);
+        GpuTextureView output = snapshot.sceneColorView();
+        validateChainViews(snapshot, input, output);
+        MinecraftFullscreenPass.executeComposite(RenderSystem.getDevice(), pipeline.value(),
+                input, output, sampler, snapshot.width(), snapshot.height());
+    }
+
+    private static void validateChainViews(
+            FullscreenChainTargetSnapshot<GpuTextureView> snapshot,
+            GpuTextureView input,
+            GpuTextureView output
+    ) {
+        if (input.isClosed() || output.isClosed()) {
+            throw new IllegalStateException("Fullscreen chain view is closed");
+        }
+        GpuTexture inTexture = input.texture();
+        GpuTexture outTexture = output.texture();
+        if (inTexture == null || outTexture == null || inTexture.isClosed() || outTexture.isClosed()) {
+            throw new IllegalStateException("Fullscreen chain texture is closed");
+        }
+        if (inTexture == outTexture) {
+            throw new IllegalArgumentException("Fullscreen chain input and output must be distinct");
+        }
+        if ((inTexture.usage() & GpuTexture.USAGE_TEXTURE_BINDING) == 0
+                || (outTexture.usage() & GpuTexture.USAGE_RENDER_ATTACHMENT) == 0) {
+            throw new IllegalStateException("Fullscreen chain texture usage is incompatible");
+        }
+        if (input.getWidth(0) != snapshot.width() || input.getHeight(0) != snapshot.height()
+                || output.getWidth(0) != snapshot.width() || output.getHeight(0) != snapshot.height()) {
+            throw new IllegalStateException("Fullscreen chain dimensions do not match frame snapshot");
+        }
+    }
+
+    private static void captureFullscreenChain(long frameIndex, int width, int height, GpuTextureView sceneView) {
+        if (CHAIN_LISTENERS.isEmpty()) return;
+        try {
+            if (fullscreenTargetPair == null) {
+                fullscreenTargetPair = new MinecraftFullscreenTargetPair(RenderSystem.getDevice(), width, height);
+            } else {
+                fullscreenTargetPair.resize(RenderSystem.getDevice(), width, height);
+            }
+            FullscreenChainTargetSnapshot<GpuTextureView> snapshot = new FullscreenChainTargetSnapshot<>(
+                    frameIndex, width, height, sceneView,
+                    fullscreenTargetPair.a().view(), fullscreenTargetPair.b().view()
+            );
+            for (Consumer<FullscreenChainTargetSnapshot<GpuTextureView>> listener : CHAIN_LISTENERS) {
+                FullscreenChainTargetSnapshot<GpuTextureView> previous = ACTIVE_CHAIN_SNAPSHOT.get();
+                ACTIVE_CHAIN_SNAPSHOT.set(snapshot);
+                try {
+                    listener.accept(snapshot);
+                } catch (RuntimeException failure) {
+                    Shandy.LOGGER.log(System.Logger.Level.ERROR, "NeoForge fullscreen chain listener failed", failure);
+                } finally {
+                    if (previous == null) ACTIVE_CHAIN_SNAPSHOT.remove();
+                    else ACTIVE_CHAIN_SNAPSHOT.set(previous);
+                }
+            }
+        } catch (RuntimeException failure) {
+            Shandy.LOGGER.log(System.Logger.Level.ERROR,
+                    "Unable to prepare NeoForge fullscreen chain targets", failure);
+        }
+    }
+
     static void install() {
         NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onAfterLevel);
         NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onClientStopping);
@@ -222,7 +350,7 @@ public final class NeoForgeRenderTargetEvents {
     }
 
     private static void onAfterLevel(RenderLevelStageEvent.AfterLevel event) {
-        if (MAIN_COLOR_LISTENERS.isEmpty() && FULLSCREEN_LISTENERS.isEmpty()) {
+        if (MAIN_COLOR_LISTENERS.isEmpty() && FULLSCREEN_LISTENERS.isEmpty() && CHAIN_LISTENERS.isEmpty()) {
             return;
         }
 
@@ -268,6 +396,7 @@ public final class NeoForgeRenderTargetEvents {
         }
 
         if (FULLSCREEN_LISTENERS.isEmpty()) {
+            captureFullscreenChain(frameIndex, width, height, colorView);
             return;
         }
 
@@ -307,6 +436,7 @@ public final class NeoForgeRenderTargetEvents {
                     failure
             );
         }
+        captureFullscreenChain(frameIndex, width, height, colorView);
     }
 
     /**
@@ -345,6 +475,7 @@ public final class NeoForgeRenderTargetEvents {
     private static void shutdownClientResources() {
         runShutdownStep("NeoForgeShaderRuntimeService shutdown", NeoForgeShaderRuntimeService::shutdownIfInstalled);
         runShutdownStep("fullscreen target shutdown", NeoForgeRenderTargetEvents::closeFullscreenTarget);
+        runShutdownStep("fullscreen target pair shutdown", NeoForgeRenderTargetEvents::closeFullscreenTargetPair);
         if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
             runShutdownStep("GPU backend shutdown", backend::close);
         }
@@ -361,6 +492,11 @@ public final class NeoForgeRenderTargetEvents {
                     failure
             );
         }
+    }
+
+    private static void closeFullscreenTargetPair() {
+        if (fullscreenTargetPair == null) return;
+        try { fullscreenTargetPair.close(); } finally { fullscreenTargetPair = null; }
     }
 
     private static void closeFullscreenTarget() {
