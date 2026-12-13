@@ -28,8 +28,8 @@ public final class FabricFullscreenEffectChains {
 
     private static final class Backend implements FullscreenEffectChainController.Backend<
             FullscreenChainTargetSnapshot<GpuTextureView>, CompiledRenderPipeline, GpuSampler> {
-        @Override public void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
-            FabricShaderRuntimeService.registerProgram(id, profile);
+        @Override public void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
+            FabricShaderRuntimeService.registerProgram(id, profile, parameterized);
         }
 
         @Override public Optional<? extends FullscreenEffectChainController.Lease<CompiledRenderPipeline>>
