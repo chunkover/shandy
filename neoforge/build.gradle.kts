@@ -26,8 +26,13 @@ tasks.named<Jar>("jar") {
 }
 
 tasks.processResources {
+    val modLicense = rootProject.property("mod_license").toString()
     inputs.property("mod_version", project.version)
+    inputs.property("mod_license", modLicense)
     filesMatching("META-INF/neoforge.mods.toml") {
-        expand("mod_version" to project.version)
+        expand(
+            "mod_version" to project.version,
+            "mod_license" to modLicense
+        )
     }
 }
