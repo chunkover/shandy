@@ -9,6 +9,7 @@ import net.neoforged.fml.common.Mod;
 @Mod(Shandy.MOD_ID)
 public final class ShandyNeoForge {
     public ShandyNeoForge() {
+        NeoForgeRenderTargetEvents.install();
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on NeoForge");
     }
 }
