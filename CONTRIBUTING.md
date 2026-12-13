@@ -9,8 +9,10 @@ This guide is for human contributors and AI coding agents working on Shandy. Rea
 3. `docs/COMPETITIVE_ANALYSIS.md`
 4. `docs/ARCHITECTURE.md`
 5. `docs/RENDER_GRAPH_DESIGN.md`
-6. `docs/API_DESIGN.md`
-7. `ROADMAP.md`
+6. `docs/MINECRAFT_26_4_RENDERING_RESEARCH.md`
+7. `docs/API_DESIGN.md`
+8. `docs/DECISIONS.md`
+9. `ROADMAP.md`
 
 These documents intentionally distinguish implemented behavior from proposed design. Do not turn a future-state design into a claim that the code already supports it.
 
