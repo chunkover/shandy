@@ -183,7 +183,6 @@ public final class GlslIncludePreprocessor {
                     if (hasFollowingLine && output.length() > before
                             && output.charAt(output.length() - 1) != '\n') {
                         output.append('\n');
-                        sourceMap.add(new SourceLocation(sourceMap.size() + 1, currentId, sourceLine));
                     }
                 } else {
                     output.append(line);
