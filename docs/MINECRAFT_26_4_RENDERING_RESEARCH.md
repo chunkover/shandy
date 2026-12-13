@@ -473,3 +473,28 @@ This resolves the earlier package/signature uncertainty for the methods above at
 **Scope limitation:** these probes intentionally do not instantiate a GPU device, allocate a native include result, invoke compilation, or exercise resource reload. They prove that the relevant classes and method signatures exist in each resolved compile classpath; they do not prove runtime behavior, ownership semantics, thread requirements, or that the pending pipeline is finalized correctly. The native include cache and async compilation lifetime gates in section 13 remain in force. Next, implement a generation-owned platform ShaderSource bridge and test its lifecycle independently before invoking PipelineBuilder.
 
 The earlier 26.4-rc-1 source inspection remains useful for understanding likely ownership behavior, but compile-time signature verification does not turn RC-only implementation details into stable runtime guarantees.
+
+
+## 15. Loader-local native ShaderSource adapters (2026-12-13)
+
+Both loader modules now contain a concrete adapter from a fully preprocessed common Shandy program to Minecraft's native `ShaderSource`:
+
+- `fabric/src/main/java/dev/chunkover/shandy/fabric/MinecraftShaderSource.java`
+- `neoforge/src/main/java/dev/chunkover/shandy/neoforge/MinecraftShaderSource.java`
+
+The adapter:
+
+1. derives stable synthetic vertex and fragment shader identifiers below `shaders/shandy/preprocessed/`;
+2. serves the already-expanded stage strings through `getShader`;
+3. deliberately does not forward Shandy's `namespace:path` include syntax to native ShaderC;
+4. returns a cached native error include result for unexpected native include requests, making a missing preprocessing step fail explicitly;
+5. owns every native `CachedIncludeSource` it creates and closes each one exactly once when the adapter closes;
+6. rejects access after close and synchronizes lookup/close so an include result cannot be allocated concurrently with disposal.
+
+The adapter's lifetime is intentionally separate from the common source repository lease. Its shader strings are immutable copies in the preprocessed `Program`; its native include error objects belong to the adapter instance. The caller must keep the adapter open until all asynchronous compiler work that can access it has fully completed, then close it. Do not release it merely because a returned future was cancelled unless the compiler guarantees that the underlying task has stopped.
+
+GitHub Actions Build succeeded for both loader-specific adapter commits:
+- Fabric adapter: `9d9646c7199a7497456a46e30421b9a42fbd93d1`;
+- NeoForge adapter: `3998c3618fcb63ccedb89414a7a149439dc41a27`.
+
+**Still not implemented:** there is no orchestration yet that creates a `RenderPipeline`, invokes `PipelineBuilder`, waits for asynchronous compilation, finalizes a pending pipeline, or issues GPU draw commands. These adapters are source-provider building blocks only. They do not make a shader render in-game. The next gate is to inspect the stable `CompiledRenderPipeline.Pending` completion/finalization API and its required render thread, then add a small compile-only/off-screen proof before any visible compositing work.
