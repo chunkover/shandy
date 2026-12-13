@@ -13,6 +13,8 @@ import dev.chunkover.shandy.runtime.ShaderSourceRepository;
 import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.Executor;
 
@@ -33,6 +35,7 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
             new ShaderProgramRuntimeManager<>(registry);
     private final java.util.function.Consumer<ShaderSourceRepository.Snapshot> reloadListener =
             ignored -> reloadAll();
+    private final Map<ShaderResourceId, RenderPassProfile> registeredProfiles = new HashMap<>();
     private boolean closed;
 
     private NeoForgeShaderRuntimeService() {
@@ -108,7 +111,15 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
                         renderExecutor
                 )
         );
+        RenderPassProfile previousProfile = registeredProfiles.get(id);
+        if (previousProfile != null) {
+            if (previousProfile != profile) {
+                throw new IllegalArgumentException("Shader program is already registered with profile " + previousProfile + ": " + id);
+            }
+            return;
+        }
         manager.register(id, runtime);
+        registeredProfiles.put(id, profile);
         runtime.reload(id).whenComplete((result, failure) -> {
             if (failure != null) {
                 Shandy.LOGGER.log(
@@ -181,6 +192,7 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         closed = true;
         NeoForgeShaderResources.unregisterReloadListener(reloadListener);
         manager.close();
+        registeredProfiles.clear();
         registry.close();
         synchronized (NeoForgeShaderRuntimeService.class) {
             if (instance == this) {
