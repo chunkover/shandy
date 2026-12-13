@@ -1,5 +1,7 @@
 plugins {
     java
+    id("dev.architectury.loom-no-remap")
+    id("architectury-plugin")
 }
 
 architectury {
