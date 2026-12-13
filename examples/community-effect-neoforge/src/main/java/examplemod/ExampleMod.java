@@ -6,8 +6,8 @@ import dev.chunkover.shandy.api.RenderEffect;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.neoforge.client.event.ClientStoppingEvent;
+import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.Map;
@@ -18,7 +18,7 @@ public final class ExampleMod {
     private PostProcessing.Session session;
 
     public ExampleMod(IEventBus modEventBus) {
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLLoader.getCurrent().getDist() == Dist.CLIENT) {
             modEventBus.addListener(this::onClientSetup);
             NeoForge.EVENT_BUS.addListener(this::onClientStopping);
         }
