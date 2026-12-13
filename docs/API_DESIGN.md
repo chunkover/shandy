@@ -120,3 +120,30 @@ Do not silently substitute a visually different effect.
 ## 8. Examples are part of API design
 
 Every public API feature should be exercised by a small consumer example mod. The example should compile against the published API rather than reaching into Shandy internals. This is the best way to detect whether the API is actually usable by another mod author.
+
+
+## 9. Fabric shader resource loading (implemented)
+
+The Fabric adapter registers a client-resource reload listener through Fabric API's
+`ResourceLoader`. It reads the effective resources selected by Minecraft's active
+resource packs and atomically publishes a new `ShaderSourceRepository` snapshot.
+A failed read or invalid resource identifier aborts the reload publication; the
+previous snapshot remains available.
+
+Resource layout:
+
+```text
+assets/<namespace>/shaders/shandy/<program>.vsh
+assets/<namespace>/shaders/shandy/<program>.fsh
+assets/<namespace>/shaders/shandy/include/<include>.glsl
+```
+
+The resource identifier exposed to common code is the path relative to the
+corresponding root, without the stage/include extension. For example,
+`assets/example/shaders/shandy/post/blur.fsh` is exposed as
+`example:post/blur` with stage `FRAGMENT`.
+
+The adapter currently loads source text only. It does not preprocess includes,
+invoke Minecraft's shader compiler, allocate a pipeline, or draw a frame.
+NeoForge resource reload integration is not implemented yet. The loader-neutral
+repository and immutable snapshot contract are shared by both adapters.
