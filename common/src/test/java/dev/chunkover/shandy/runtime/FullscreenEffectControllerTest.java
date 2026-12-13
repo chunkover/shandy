@@ -128,7 +128,7 @@ class FullscreenEffectControllerTest {
         private boolean failListenerRemovalOnce;
 
         @Override
-        public void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
+        public void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
             events.add("register:" + id + ":" + profile);
         }
 
