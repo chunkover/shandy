@@ -11,6 +11,7 @@ import java.util.Objects;
  * leases defer destruction until their final close.</p>
  */
 public abstract class AbstractRenderBackend implements RenderBackend {
+    private static final System.Logger LOGGER = System.getLogger(AbstractRenderBackend.class.getName());
     private final BackendLifecycle lifecycle = new BackendLifecycle();
     private final BackendCapabilities capabilities;
     private final RenderThreadExecutor renderThreadExecutor;
@@ -29,7 +30,12 @@ public abstract class AbstractRenderBackend implements RenderBackend {
             } else {
                 // Off-thread destruction is asynchronous. The executor owns
                 // reporting failures that occur after the task is enqueued.
-                this.renderThreadExecutor.submit(task);
+                this.renderThreadExecutor.submit(task).whenComplete((ignored, failure) -> {
+                    if (failure != null) {
+                        LOGGER.log(System.Logger.Level.ERROR,
+                                "Asynchronous resource destruction failed", failure);
+                    }
+                });
             }
         });
     }
