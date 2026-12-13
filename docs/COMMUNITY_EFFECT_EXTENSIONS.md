@@ -72,10 +72,14 @@ The first tier supports declarative fullscreen effects with:
 - one color output;
 - a vertex/fragment shader program identified by
   `ShaderResourceId(namespace, path)`;
-- typed, validated parameters packed into Shandy's documented uniform ABI;
-- explicit alpha and color-space semantics;
-- a declared supported render stage/domain;
+- a scalar parameter schema with finite, inclusive range validation and
+  deterministic std140-compatible packing;
+- a fixed fullscreen post-processing execution path;
 - no arbitrary framebuffer ownership or direct command submission.
+
+Alpha/color-space metadata and selectable render-stage declarations are not
+currently fields of `EffectDefinition`; those contracts must be added before
+the API claims to support them.
 
 The extension's shader assets live in the contributing mod's namespace:
 
