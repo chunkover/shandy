@@ -310,3 +310,68 @@ The source-level inspection used the public decompilation repository:
 - [PipelineBuilder.java](https://github.com/havaianasdestruido/MC-Client-26.4-rc-1/blob/main/sources/com/mojang/blaze3d/pipeline/PipelineBuilder.java)
 
 Because this is an RC decompilation mirror, verify every method against the resolved stable 26.4 dependency and the exact NeoForge/Fabric runtime before relying on it.
+
+## 11. PipelineBuilder contract and fullscreen-pass implementation notes
+
+The same pinned 26.4-rc-1 source mirror was inspected for the frontend pipeline builder. The following signatures and behaviors are visible in the decompiled source; they must still be checked against the resolved Gradle artifact before code relies on them.
+
+### 11.1 PipelineBuilder
+
+`com.mojang.blaze3d.pipeline.PipelineBuilder` is constructed with a `GpuDevice` and owns a `GlslCompiler`. It is `AutoCloseable` through Minecraft's unchecked closeable interface.
+
+Relevant methods:
+
+- `compilePipeline(RenderPipeline, RenderPassLayout.Subpass, ShaderSource)` returns `CompiledRenderPipeline.Pending`;
+- an overload accepts an `Executor` and returns `CompletableFuture<CompiledRenderPipeline.Pending>`;
+- compilation resolves each shader identifier through `ShaderSource.getShader(id, type)`;
+- GLSL is compiled to SPIR-V using the device's `DeviceInfo`;
+- shader modules are reflected to infer vertex inputs and descriptor bindings;
+- each reflected descriptor must have a matching `BindGroupLayout.UniformDescription`, otherwise compilation fails;
+- `GpuDevice.compilePipeline(CreateInfo)` returns the pending backend pipeline;
+- temporary SPIR-V modules are closed after the backend compile request is created.
+
+This strongly favors reusing Minecraft's `PipelineBuilder` rather than creating a second Shandy GLSL compiler. Shandy should own lifecycle, cache keys, diagnostics, and adapter policy, while delegating compilation to the supported Minecraft frontend.
+
+### 11.2 RenderPipeline builder requirements
+
+The inspected `com.mojang.blaze3d.pipeline.RenderPipeline.Builder` supports:
+- `withLocation`;
+- `withVertexShader` and `withFragmentShader`;
+- `withBindGroupLayout`;
+- `withColorTargetState`;
+- `withVertexBinding`;
+- `withPrimitiveTopology`;
+- optional depth/stencil, culling, polygon mode, defines, and push constants.
+
+Its `build()` requires a location, vertex shader, fragment shader, and primitive topology. Therefore a fullscreen pass cannot be constructed by supplying only a fragment shader. The vertex shader and topology must be explicit even if the intended geometry is a fullscreen triangle.
+
+### 11.3 RenderPass API
+
+The inspected `RenderPass` exposes:
+- `setPipeline(CompiledRenderPipeline)`;
+- texture/sampler and buffer `setUniform` overloads;
+- `setViewport`;
+- `setVertexBuffer` and `setIndexBuffer`;
+- `draw` / `drawIndexed`;
+- `nextSubpass`.
+
+A fullscreen-triangle path may avoid a vertex buffer only if the vertex shader derives positions from `gl_VertexIndex` and the backend accepts a zero-vertex-buffer pipeline. This must be verified against the exact compiled pipeline validation and both OpenGL/Vulkan implementations before choosing it. Otherwise use a small Shandy-owned immutable vertex buffer and manage it with the same epoch/lifetime rules as other GPU resources.
+
+### 11.4 Uniform layout and source sampling
+
+`PipelineBuilder` reflects shader descriptors and requires each descriptor name to exist in a `BindGroupLayout`. This means the fullscreen source sampler must be declared in both GLSL and the pipeline's bind-group layout using the exact descriptor name and resource type. Do not guess the enum values or layout constructors: inspect the pinned `BindGroupLayout`, `UniformDescription`, `UniformType`, and `GpuSampler` signatures from the actual resolved artifact first.
+
+### 11.5 Implementation sequence (no visible-output claim yet)
+
+The first visible-effect implementation should be staged as follows:
+
+1. Add a loader-local shader source backed by Shandy's own namespaced resources; it must resolve vertex, fragment, and include requests and have a clear close/reload lifecycle.
+2. Build a tiny test pipeline with an explicit vertex shader and fragment shader that samples one Shandy-owned input texture and writes to a separate Shandy-owned RGBA8 output.
+3. Compile through Minecraft's `PipelineBuilder` for the exact `RenderPassLayout.Subpass`; finish the pending pipeline on the render thread according to the actual device contract.
+4. Bind the source texture and sampler with a matching reflected uniform layout.
+5. Draw a fullscreen triangle or a small owned vertex buffer into the off-screen output.
+6. Keep the compiled pipeline, shader source, sampler, buffers, views, and textures in an epoch-bound resource owner; invalidate and recreate them on device/resource reload and size changes.
+7. Add a deterministic readback or in-game visual smoke test. Do not report a visible effect as working based only on successful compilation.
+8. Only after the off-screen result is verified, add a separately validated composite stage to the borrowed Minecraft target. Never sample from and render to the same texture in one pass.
+
+The current implementation remains a clear-only probe. None of the shader compilation, sampling, fullscreen geometry, or visible compositing steps above should be marked complete until implemented and tested.
