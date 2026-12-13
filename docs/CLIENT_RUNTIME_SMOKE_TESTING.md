@@ -1,0 +1,86 @@
+# Client Runtime Smoke Testing
+
+> Status: test strategy documented; no automated Minecraft client launch is wired into CI yet.
+> Last reviewed: 2026-12-13
+
+## Purpose
+
+The normal Gradle build proves that Shandy and its consumer examples compile against the pinned Minecraft/loader APIs. It does not initialize a Minecraft client, create a GPU device, execute a render pass, or prove visible output.
+
+The next verification layer must run an actual client with Shandy and the matching community consumer example loaded.
+
+## Supported development launch tasks
+
+The current build uses Fabric Loom for the Fabric module and ModDevGradle for NeoForge.
+
+- Fabric Loom provides a `runClient` Gradle task for launching Fabric Loader as a Minecraft client.
+- ModDevGradle provides client run configurations and corresponding Gradle run tasks; its documented run types also include `gameTestServer`.
+
+These are launch mechanisms, not test assertions. A client process remaining open is not a passing test, and a successful launch alone does not prove a Shandy effect rendered.
+
+## Verification layers
+
+### Layer 1 — compile and package (automated today)
+
+The root `gradle build` verifies all modules and both consumer example JAR layouts. This is the existing GitHub Actions gate.
+
+### Layer 2 — client initialization and first rendered frame
+
+Run the actual Fabric and NeoForge clients with the corresponding community example mod. The example registers a namespaced parameterized effect and enables a post-processing session.
+
+A future smoke-test harness should emit machine-readable milestones for:
+
+1. Minecraft client reached the title screen.
+2. Shandy entrypoint initialized.
+3. Example consumer mod registered its provider and installed its session.
+4. Shader source generation containing the example vertex and fragment stages was published.
+5. The example effect pipeline compiled and was published.
+6. The composite pipeline compiled and was published.
+7. At least one world-render callback was received.
+8. Both fullscreen effect and composite passes were submitted successfully.
+
+The harness should exit the client only after the required milestones have been observed, or fail with a bounded timeout and retain the complete client log. It must not treat a timeout or forced process termination as success.
+
+The current controller skips a frame when either pipeline is not yet available. Therefore, merely observing that the example mod called `enable()` is insufficient; the harness must observe successful pass submission.
+
+### Layer 3 — reload and resize
+
+Once Layer 2 is stable, automate:
+- reload after initial successful compilation;
+- recovery after a temporarily missing or invalid shader stage;
+- recovery after an include becomes available;
+- preservation of the previous published pipeline after a failed reload;
+- fullscreen target resize after the window dimensions change;
+- clean client shutdown with no leaked Shandy-owned GPU resources.
+
+Use deterministic test resources and explicit completion markers. Avoid relying on arbitrary sleeps as proof that a reload or resize finished.
+
+### Layer 4 — visual correctness
+
+A successful draw submission is not proof that the resulting pixels are correct. Visual verification needs a controlled scene and a reliable capture/comparison method. This is a separate gate from compile, initialization, and GPU submission.
+
+## Headless CI considerations
+
+GitHub-hosted Linux runners do not provide a normal desktop session by default. A client smoke job therefore needs a virtual display and a graphics backend compatible with the Minecraft version being tested. Before adding a required CI job:
+
+- verify the pinned Loom and ModDevGradle versions can launch the exact Minecraft 26.4 client in the runner image;
+- verify the required native graphics stack is available;
+- prove that the test client can start and render at least one frame;
+- use bounded startup and completion timeouts;
+- upload logs and crash reports on failure;
+- keep Fabric and NeoForge results separate so one loader cannot mask the other's failure.
+
+Fabric Loom documents a production client run task with optional Xvfb support on Linux. That capability must not be assumed to exist in the repository's current `architectury.loom-no-remap` plugin configuration until the exact task is discovered and executed successfully. NeoForge ModDevGradle documents client and GameTest server run types, but a GameTest server does not exercise client GPU rendering.
+
+## Current acceptance status
+
+- [x] Both loader variants compile in CI.
+- [x] Fabric and NeoForge consumer example JARs are checked for required metadata, entrypoints, and shader assets.
+- [ ] Launch a Fabric 26.4 client with the community example.
+- [ ] Launch a NeoForge 26.4 client with the community example.
+- [ ] Observe successful effect and composite pipeline publication in both clients.
+- [ ] Observe successful fullscreen effect and composite submission in both clients.
+- [ ] Automate resource reload and resize scenarios.
+- [ ] Establish a deterministic visual output check.
+
+Do not mark client runtime or visible rendering as verified until the corresponding acceptance item has reproducible evidence.
