@@ -1,11 +1,8 @@
 # Community effect example
 
-This is a minimal consumer-side example for the initial Shandy extension SPI.
-It intentionally stays outside the Gradle settings: it is sample source for a
-normal Fabric or NeoForge client mod, not a separately published artifact.
+This is a runnable Fabric consumer-mod Gradle subproject for the initial Shandy extension SPI. It is not a separately published artifact.
 
-Replace `examplemod` with your mod's namespace and include Shandy as a
-dependency for the loader you target.
+The example is included in the root Gradle build as `:community-effect-example`. Build it with `./gradlew :community-effect-example:build`. It compiles against Shandy's common API and Fabric's client APIs; Shandy itself must be installed at runtime.
 
 ## Files
 
@@ -13,29 +10,9 @@ dependency for the loader you target.
 - `src/main/resources/assets/examplemod/shaders/shandy/post/contrast.vsh`
 - `src/main/resources/assets/examplemod/shaders/shandy/post/contrast.fsh`
 
-## Register from your client initializer
+## Runtime behavior
 
-Fabric: call this from your `ClientModInitializer.onInitializeClient()`.
-
-NeoForge: call this from your client-only mod initialization path after the
-Shandy mod is available. Keep client rendering code out of dedicated-server
-loading paths.
-
-```java
-ExampleEffects.register();
-```
-
-Then install the effect on Minecraft's render thread:
-
-```java
-var session = Shandy.postProcessing()
-    .add(new RenderEffect("examplemod:contrast", Map.of("amount", 0.35)))
-    .enable();
-
-// When no longer needed, close on the render thread.
-session.close();
-```
+`ExampleMod` implements Fabric's `ClientModInitializer`. It registers the provider and enables the contrast effect during client initialization. The session and provider registration are closed during client shutdown. The example therefore demonstrates the full consumer lifecycle rather than only isolated source snippets.
 
 The example exercises the namespaced shader lookup and one scalar uniform
-parameter. It does not claim to replace an actual client smoke test; visible
-output and reload behavior still need verification on each loader.
+parameter. The Gradle build verifies Java integration and resource packaging. Visible output, resource reload behavior, and shader compilation still need verification in a running Minecraft client. A NeoForge consumer entrypoint is not included yet.
