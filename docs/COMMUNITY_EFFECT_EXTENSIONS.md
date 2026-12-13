@@ -1,6 +1,6 @@
 # Community Effect Extensions
 
-> Status: proposed extension contract, not implemented.
+> Status: initial single-pass SPI implemented; client runtime verification pending.
 > Last reviewed: 2026-12-13
 
 ## Decision
@@ -13,45 +13,60 @@ parameter validation/packing, pipeline compilation, reload, target management,
 and execution.
 
 This is deliberately more than "drop a shader file into a resource pack".
-Resource-pack ingestion already loads shader source snapshots and GLSL
-includes, but there is not yet a public API that binds a third-party effect
-descriptor to a parameter schema, executable program, and the high-level
-post-processing resolver.
+Resource-pack ingestion loads shader source snapshots and GLSL includes. The
+initial public API now binds a third-party effect descriptor to a parameter
+schema and shader program, and the high-level resolver uses the shared effect
+registry. Fabric and NeoForge controllers propagate parameter-layout metadata
+to the pipeline compiler. A real consumer-mod smoke test is still pending.
 
 ## Intended consumer experience
 
-A third-party mod should eventually be able to do something conceptually like:
+The implemented API uses an explicit provider registration:
 
 ```java
 public final class MyEffects implements ShandyEffectProvider {
+    private EffectRegistry.Registration registration;
+
     @Override
     public void register(EffectRegistry registry) {
-        registry.register(EffectDefinition.fullscreen(
-            new EffectId("mymod", "chromatic_shift"),
+        registration = registry.register(EffectDefinition.fullscreen(
+            "mymod:chromatic_shift",
             new ShaderResourceId("mymod", "post/chromatic_shift"),
             new EffectParameterSchema(List.of(
                 new EffectParameterSchema.Field("amount", 0.0, 1.0)
             ))
         ));
     }
+
+    public void close() {
+        if (registration != null) {
+            registration.close();
+            registration = null;
+        }
+    }
 }
 
-// During the mod's client initialization:
+// Call from the consuming mod's client initializer:
 Shandy.registerEffects(new MyEffects());
 
-// Later:
+// Later, on Minecraft's render thread:
 var session = Shandy.postProcessing()
     .add(new RenderEffect("mymod:chromatic_shift", Map.of("amount", 0.35)))
     .enable();
 ```
 
-This is an API sketch, not compilable current API. The final public surface
-should favor a typed effect factory/descriptor over requiring users to
-construct raw string IDs and maps directly.
+The provider should retain its registration handle and close it when its
+client-side integration is removed. The handle unregisters the effect
+definition; it does not own or unload the compiled shader runtime, which
+remains loader-service-owned.
 
-## First extension tier
+The code above is the current common API shape. It supports the first
+fullscreen color-pass contract; it does not expose arbitrary render stages,
+multi-pass effects, or direct GPU command recording.
 
-The first tier should support declarative fullscreen effects with:
+## First extension tier (implemented contract)
+
+The first tier supports declarative fullscreen effects with:
 
 - one scene-color input;
 - one color output;
@@ -103,7 +118,7 @@ Registration rules:
 
 ## Parameter ABI
 
-The initial extension API can expose the current scalar parameter schema:
+The initial extension API exposes the current scalar parameter schema:
 each scalar occupies a 16-byte std140-compatible slot and is read from the
 corresponding `vec4.x` component. This is intentionally simple but not yet a
 general-purpose typed uniform system.
@@ -163,22 +178,19 @@ provider supplies stronger contracts.
 
 ## Implementation sequence
 
-1. Replace the built-in-only lookup with a common `EffectRegistry` while
-   preserving current built-in behavior and duplicate-ID protection.
-2. Add immutable `EffectDefinition` and `ShandyEffectProvider` contracts.
-3. Add explicit registration entry points in Fabric and NeoForge client
-   initialization, delegating to the same common registry.
-4. Resolve custom effect IDs through the registry into program IDs and
-   parameter blocks; remove direct dependency on `BuiltinEffectCatalog`
-   from the generic effect planner.
-5. Register third-party shader programs with each loader's existing runtime
-   and reload coordinator; verify namespaced resource lookup.
-6. Add a minimal example mod that contributes one parameterized effect and
-   consumes it through `Shandy.postProcessing()`.
-7. Test duplicate registration, malformed schemas, missing shader stages,
-   GLSL include failures, reload failure recovery, and both loader builds.
-8. Only then mark the extension SPI supported. Actual in-game verification
-   remains a separate acceptance criterion.
+1. [x] Add common `EffectRegistry`, immutable `EffectDefinition`, and
+   `ShandyEffectProvider` contracts.
+2. [x] Seed the shared registry with built-in effects and resolve custom IDs
+   through it into shader program IDs and packed parameter blocks.
+3. [x] Propagate parameter-layout metadata through the common controllers and
+   both loader pipeline compilers.
+4. [ ] Add a minimal example consumer mod that contributes a parameterized
+   effect and consumes it through `Shandy.postProcessing()`.
+5. [ ] Verify third-party namespaced shader lookup and GLSL include behavior
+   in an actual client on Fabric and NeoForge.
+6. [ ] Test missing shader stages, GLSL include failures, reload failure
+   recovery, duplicate provider IDs, and provider teardown.
+7. [ ] Stabilize and publish the SPI only after client verification.
 
 ## Non-goals for the first version
 
