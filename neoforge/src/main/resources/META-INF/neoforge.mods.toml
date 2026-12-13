@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="[1,)"
-license="License pending"
+license = "${mod_license}"
 
 [[mods]]
 modId="shandy"
