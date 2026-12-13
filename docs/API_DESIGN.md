@@ -246,3 +246,18 @@ hold a `SnapshotLease` around the later asynchronous compiler operation if
 that operation can access generation-owned resources. Program preprocessing
 does not compile GLSL, reflect descriptors, allocate GPU objects, or imply
 that a shader is renderable.
+
+
+## 16. Built-in effect plan resolution (implemented)
+
+`EffectPlans.resolve(RenderPipeline)` performs a CPU-only, all-or-nothing
+resolution of each ordered effect descriptor through `BuiltinEffectCatalog`.
+A successful `EffectResolution` contains an immutable `EffectPlan` with the
+original source/target and each effect paired with its bundled
+`ShaderResourceId`. Unsupported effect IDs are collected in declaration
+order and no partial plan is returned.
+
+This stage does not compile the program, inspect shader reflection, determine
+render-hook compatibility, allocate intermediate targets, or execute GPU
+commands. In particular, a pipeline containing grayscale followed by blur
+currently fails resolution as a whole; Shandy does not silently drop blur.

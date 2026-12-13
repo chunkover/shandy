@@ -1,0 +1,62 @@
+package dev.chunkover.shandy.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class EffectPlansTest {
+    @Test
+    void resolvesSupportedEffectsInDeclaredOrder() {
+        RenderPipeline pipeline = RenderPipelines.create()
+                .source(RenderSource.WORLD)
+                .effect(Effects.grayscale())
+                .output(RenderTarget.SCREEN)
+                .build();
+
+        EffectResolution result = EffectPlans.resolve(pipeline);
+
+        assertTrue(result.successful());
+        EffectPlan plan = result.plan().orElseThrow();
+        assertEquals(RenderSource.WORLD, plan.source());
+        assertEquals(RenderTarget.SCREEN, plan.target());
+        assertEquals(1, plan.effects().size());
+        assertEquals("shandy:grayscale", plan.effects().getFirst().effect().id());
+        assertEquals(
+                new ShaderResourceId("shandy", "examples/post/grayscale"),
+                plan.effects().getFirst().program()
+        );
+    }
+
+    @Test
+    void rejectsEntirePipelineWhenAnEffectIsUnsupported() {
+        RenderPipeline pipeline = RenderPipelines.create()
+                .source(RenderSource.WORLD)
+                .effect(Effects.grayscale())
+                .effect(Effects.blur(3.0))
+                .effect(Effects.bloom(0.5))
+                .output(RenderTarget.SCREEN)
+                .build();
+
+        EffectResolution result = EffectPlans.resolve(pipeline);
+
+        assertFalse(result.successful());
+        assertTrue(result.plan().isEmpty());
+        assertEquals(
+                java.util.List.of("shandy:blur", "shandy:bloom"),
+                result.unsupportedEffectIds()
+        );
+    }
+
+    @Test
+    void resolvesEmptyEffectPipeline() {
+        RenderPipeline pipeline = RenderPipelines.create()
+                .source(RenderSource.WORLD)
+                .output(RenderTarget.SCREEN)
+                .build();
+
+        assertTrue(EffectPlans.resolve(pipeline).successful());
+        assertTrue(EffectPlans.resolve(pipeline).plan().orElseThrow().effects().isEmpty());
+    }
+}
