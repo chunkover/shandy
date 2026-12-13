@@ -86,7 +86,11 @@ public final class NeoForgeRenderTargetEvents {
     public static void unregisterFullscreenTargetListener(
             Consumer<FullscreenTargetSnapshot<GpuTextureView>> listener
     ) {
+        RenderSystem.assertOnRenderThread();
         FULLSCREEN_LISTENERS.remove(Objects.requireNonNull(listener, "listener"));
+        if (FULLSCREEN_LISTENERS.isEmpty()) {
+            closeFullscreenTarget();
+        }
     }
 
     /** Registers a synchronous callback for an ordered ping-pong effect chain. */
