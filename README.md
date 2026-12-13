@@ -55,6 +55,7 @@ Start here before changing architecture or public APIs:
 - [Architecture](docs/ARCHITECTURE.md) — module boundaries, layers, lifecycle, and constraints.
 - [Render graph design](docs/RENDER_GRAPH_DESIGN.md) — proposed pass, resource, validation, scheduling, and optimization model.
 - [Rendering lifecycle](docs/RENDER_LIFECYCLE.md) — backend states, render-thread rules, ownership, invalidation, and teardown.
+- [Minecraft 26.4 rendering research](docs/MINECRAFT_26_4_RENDERING_RESEARCH.md) — version-specific Fabric/NeoForge integration findings and unresolved API questions.
 - [API design](docs/API_DESIGN.md) — existing API versus illustrative future API.
 - [Architecture decisions](docs/DECISIONS.md) — durable decisions and constraints for contributors.
 - [Contributor and AI agent guide](CONTRIBUTING.md) — repository workflow and implementation rules.
