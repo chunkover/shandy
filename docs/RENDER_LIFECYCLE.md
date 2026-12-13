@@ -62,12 +62,7 @@ Implemented contract: `RenderThreadExecutor` exposes `isRenderThread()`, `submit
 
 The backend must define which operations require the render thread. At minimum, GPU resource creation, GPU resource destruction, binding, and command submission are expected to be render-thread-bound unless the exact Minecraft API documents otherwise.
 
-The common `RenderThreadExecutor` interface now defines:
-- `isRenderThread()` or equivalent assertion;
-- immediate execution when already on the render thread where safe;
-- enqueue/submit for work that must run later;
-- clear behavior during shutdown;
-- error propagation or reporting for rejected tasks.
+The common `RenderThreadExecutor` interface currently defines only render-thread detection, asynchronous task submission via `CompletableFuture<Void>`, and a fail-fast `assertRenderThread()` helper. Whether submission runs inline, how queued tasks are handled during shutdown, and how executor failures are surfaced beyond the returned future remain implementation-specific obligations for each adapter.
 
 Do not block the render thread waiting for work that itself must execute on that thread. Avoid synchronous cross-thread waits that can deadlock.
 
