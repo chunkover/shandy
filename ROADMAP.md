@@ -28,6 +28,7 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 - [x] Implement a common lifecycle-managed backend base with render-thread guards, partial-init cleanup contract, idempotent close, and retryable cleanup failure.
 - [x] Define the loader-neutral render-thread executor contract and thread-affinity assertion.
 - [x] Define immutable backend capability reporting.
+- [x] Integrate the lease-aware resource registry into `AbstractRenderBackend`, including render-thread destruction dispatch, handle invalidation on shutdown, and cleanup-failure coverage.
 - [ ] Import a real Minecraft-owned render input with explicit ownership.
 - [ ] Register a valid client render stage on Fabric.
 - [ ] Register the equivalent supported stage on NeoForge.
@@ -82,6 +83,7 @@ Acceptance criteria:
 - [x] Add a pure generation-token primitive for invalidating stale resource handles (`ResourceEpoch`).
 - [x] Define loader-neutral opaque resource handle, owner, and lifetime value types.
 - [x] Implement a generic lease-aware registry with unregister, epoch invalidation, deferred destruction, and borrowed-resource protection.
+- [x] Integrate resource registration/acquisition/invalidation with the common backend lifecycle and render-thread executor.
 - [ ] Model imported, transient, persistent, history, and exported resources in the graph/compiler.
 - [ ] Implement resource invalidation matrix for reload, resize, world/session changes, and backend recreation.
 - [ ] Add transient resource lifetime analysis.
