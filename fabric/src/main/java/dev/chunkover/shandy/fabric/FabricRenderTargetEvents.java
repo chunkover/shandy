@@ -73,14 +73,7 @@ public final class FabricRenderTargetEvents {
 
     static void install() {
         LevelRenderEvents.AFTER_RENDER_PASS.register(context -> captureMainColorTarget());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-            FabricShaderRuntimeService.shutdownIfInstalled();
-            closeFullscreenTarget();
-            if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
-                backend.close();
-            }
-            backend = null;
-        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> shutdownClientResources());
     }
 
     private static void captureMainColorTarget() {
@@ -158,6 +151,27 @@ public final class FabricRenderTargetEvents {
             Shandy.LOGGER.log(
                     System.Logger.Level.ERROR,
                     "Unable to prepare Fabric fullscreen target",
+                    failure
+            );
+        }
+    }
+
+    private static void shutdownClientResources() {
+        runShutdownStep("FabricShaderRuntimeService shutdown", FabricShaderRuntimeService::shutdownIfInstalled);
+        runShutdownStep("fullscreen target shutdown", FabricRenderTargetEvents::closeFullscreenTarget);
+        if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
+            runShutdownStep("GPU backend shutdown", backend::close);
+        }
+        backend = null;
+    }
+
+    private static void runShutdownStep(String operation, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException | Error failure) {
+            Shandy.LOGGER.log(
+                    System.Logger.Level.ERROR,
+                    "Failed during " + operation,
                     failure
             );
         }
