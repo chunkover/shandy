@@ -109,6 +109,27 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
                 )
         );
         manager.register(id, runtime);
+        runtime.reload(id).whenComplete((result, failure) -> {
+            if (failure != null) {
+                Shandy.LOGGER.log(
+                        System.Logger.Level.ERROR,
+                        "NeoForge initial shader compilation failed for " + id,
+                        failure
+                );
+            } else if (!result.preprocessingSuccessful()) {
+                Shandy.LOGGER.log(
+                        System.Logger.Level.ERROR,
+                        "NeoForge shader preprocessing failed for " + id + ": " + result.diagnostics()
+                );
+            } else {
+                Shandy.LOGGER.log(
+                        result.published() ? System.Logger.Level.INFO : System.Logger.Level.WARNING,
+                        "NeoForge initial shader pipeline {0}: {1}",
+                        id,
+                        result.published() ? "published" : "no pipeline produced"
+                );
+            }
+        });
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Registered NeoForge shader program {0}", id);
     }
 
