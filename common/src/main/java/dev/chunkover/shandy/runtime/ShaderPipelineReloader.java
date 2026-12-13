@@ -41,13 +41,20 @@ public final class ShaderPipelineReloader<T extends AutoCloseable> implements Au
      * Preprocesses and compiles the requested program from one leased source
      * generation, then submits the result for newest-request-wins publication.
      *
-     * <p>Preprocessing failures are returned as diagnostics and do not disturb
-     * the currently published pipeline. Compiler failures complete the future
-     * exceptionally and likewise leave the current pipeline untouched.</p>
+     * <p>Every attempt supersedes older pending work, including attempts that
+     * fail during preprocessing or synchronous compiler setup. Preprocessing
+     * failures are returned as diagnostics and do not disturb the currently
+     * published pipeline. Compiler failures complete the future exceptionally
+     * and likewise leave the current pipeline untouched. Calls are serialized
+     * through compiler-future creation so concurrent invocation order is stable.</p>
      */
-    public CompletableFuture<ReloadResult> reload(ShaderResourceId programId) {
+    public synchronized CompletableFuture<ReloadResult> reload(ShaderResourceId programId) {
         Objects.requireNonNull(programId, "programId");
         ensureOpen();
+        // A reload attempt supersedes older work even when preprocessing or
+        // compiler setup fails before a compilation future can be submitted.
+        // Synchronization preserves invocation order across concurrent callers.
+        publication.invalidatePending();
 
         ShaderSourceRepository.SnapshotLease lease = sources.acquire();
         ShaderProgramPreprocessor.Result prepared =
@@ -86,13 +93,13 @@ public final class ShaderPipelineReloader<T extends AutoCloseable> implements Au
     }
 
     /** Invalidates all outstanding compilation requests without closing this reloader. */
-    public void invalidatePending() {
+    public synchronized void invalidatePending() {
         ensureOpen();
         publication.invalidatePending();
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         if (closed.compareAndSet(false, true)) {
             publication.close();
         }
