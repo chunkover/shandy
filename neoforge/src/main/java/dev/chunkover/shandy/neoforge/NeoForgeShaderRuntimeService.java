@@ -1,4 +1,4 @@
-package dev.chunkover.shandy.NeoForge;
+package dev.chunkover.shandy.neoforge;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
@@ -12,7 +12,6 @@ import dev.chunkover.shandy.runtime.ShaderSourceRepository;
 import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.Executor;
 
