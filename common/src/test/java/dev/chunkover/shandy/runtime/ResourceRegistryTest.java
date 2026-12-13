@@ -99,6 +99,20 @@ class ResourceRegistryTest {
     }
 
     @Test
+    void rejectsHandleIssuedByAnotherRegistry() {
+        ResourceRegistry<String> first = new ResourceRegistry<>();
+        ResourceRegistry<String> second = new ResourceRegistry<>();
+        ResourceHandle handle = first.register("minecraft:color",
+                ResourceOwner.MINECRAFT, ResourceLifetime.IMPORTED, "first", null);
+        second.register("minecraft:color", ResourceOwner.MINECRAFT,
+                ResourceLifetime.IMPORTED, "second", null);
+
+        assertThrows(IllegalStateException.class, () -> second.acquire(handle));
+        first.close();
+        second.close();
+    }
+
+    @Test
     void closeInvalidatesHandlesAndIsIdempotent() {
         ResourceRegistry<String> registry = new ResourceRegistry<>();
         AtomicInteger calls = new AtomicInteger();
