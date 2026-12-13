@@ -1,6 +1,6 @@
 # Loader Shader Runtime Integration
 
-> Status: per-program runtime construction, reload wiring, and teardown are implemented for Fabric and NeoForge. The explicit fullscreen pipeline layout contract is now available; scheduling, target ownership, final composition, and in-game verification remain pending.
+> Status: per-program runtime construction, reload wiring, teardown, and loader-owned resizable RGBA8 fullscreen targets are implemented for Fabric and NeoForge. Public draw scheduling, main-scene input capture, final composition, and in-game verification remain pending.
 
 ## 1. Ownership boundary
 
@@ -68,18 +68,32 @@ The manager exposes `tryAcquire(id)`, and each loader service exposes `tryAcquir
 
 This is only safe lifetime access to the compiled pipeline; it is not yet a complete public drawing API. A consumer using `FULLSCREEN_COLOR` may pass its lease to the matching loader fullscreen executor internally, but the executor is currently package-private and no public consumer-facing draw method is exposed. The input/output views and sampler remain caller-owned, and input/output must be distinct.
 
-## 5. Shutdown
+## 5. Owned fullscreen intermediate target
+
+Each loader now has a package-private `MinecraftFullscreenTarget`. It owns one `GpuTexture` and its `GpuTextureView` with both render-attachment and texture-binding usage, using the same `RGBA8_UNORM` format as `FULLSCREEN_COLOR`.
+
+- Construction allocates the requested positive dimensions.
+- `resize` is a no-op when dimensions are unchanged.
+- A resize allocates the replacement texture and view before retiring the previous pair, so allocation failure leaves the previous target intact.
+- If view creation fails, the newly allocated texture is closed before the failure is propagated.
+- `close` is idempotent; accessors reject use after close.
+- The target owns both GPU objects. Callers borrow the view and must not close it.
+- All methods that allocate, resize, access, or destroy GPU objects are render-thread-only.
+
+This is the owned intermediate allocation primitive only. It is not yet registered in the backend resource registry, automatically resized from the window, connected to a frame stage, or fed with the main scene color.
+
+## 6. Shutdown
 
 Fabric's client-stopping callback and NeoForge's `ClientStoppingEvent` call the service shutdown hook. On the render thread, the service unregisters its source callback, closes the manager (which closes each registration and runtime), and closes the registry. The runtime invalidates pending work before retiring cached pipelines; outstanding leases defer pipeline destruction until release.
 
 The loader's separate probe backend is shut down by its existing lifecycle hook.
 
-## 6. Current limits
+## 7. Current limits
 
 This integration currently constructs and reloads compiled pipelines and has an explicit compatible layout for Shandy's fullscreen pass. It does **not** yet:
 
 - expose a public drawing API for consumers;
-- allocate and resize an owned intermediate render target;
+- automatically resize the intermediate target from the active render viewport;
 - capture or import the main scene color as a sampleable input;
 - perform final composition back into a Minecraft-owned target;
 - schedule an effect into a supported visible render stage;
