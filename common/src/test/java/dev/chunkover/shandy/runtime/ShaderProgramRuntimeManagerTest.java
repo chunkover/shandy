@@ -42,6 +42,39 @@ class ShaderProgramRuntimeManagerTest {
     }
 
     @Test
+    void exposesPipelineLeaseAfterSuccessfulManagedReload() {
+        ShaderProgramRegistry registry = new ShaderProgramRegistry();
+        ShaderProgramRuntimeManager<FakePipeline> manager = new ShaderProgramRuntimeManager<>(registry);
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        ShaderResourceId id = new ShaderResourceId("demo", "post/compiled");
+        sources.publish(ShaderSourceMap.builder()
+                .shader(id, dev.chunkover.shandy.api.ShaderStage.VERTEX, "#version 150\\nvoid main() {}")
+                .shader(id, dev.chunkover.shandy.api.ShaderStage.FRAGMENT, "#version 150\\nout vec4 color; void main() { color = vec4(1.0); }")
+                .build());
+
+        manager.register(id, new ShaderPipelineRuntime<>(
+                sources,
+                Runnable::run,
+                Runnable::run,
+                ignored -> CompletableFuture.completedFuture(Optional.of(new FakePipeline()))
+        ));
+
+        assertTrue(manager.tryAcquire(id).isEmpty());
+        ShaderProgramRegistry.ReloadBatch batch = manager.reloadAll().join();
+        assertEquals(1, batch.publishedCount());
+        assertEquals(0, batch.failedCount());
+
+        try (PipelineCache.Lease<FakePipeline> lease = manager.tryAcquire(id).orElseThrow()) {
+            assertNotNull(lease.value());
+            assertEquals(1L, lease.generation());
+        }
+
+        manager.close();
+        sources.close();
+        registry.close();
+    }
+
+    @Test
     void rejectsDuplicateRuntimeAndRegistrationAfterClose() {
         ShaderProgramRegistry registry = new ShaderProgramRegistry();
         ShaderProgramRuntimeManager<FakePipeline> manager = new ShaderProgramRuntimeManager<>(registry);
