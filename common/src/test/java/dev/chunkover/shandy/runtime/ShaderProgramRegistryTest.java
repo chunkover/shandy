@@ -107,6 +107,27 @@ class ShaderProgramRegistryTest {
     }
 
     @Test
+    void nullReloadResultIsRecordedAsFailureWithoutFailingBatch() {
+        ShaderProgramRegistry registry = new ShaderProgramRegistry();
+        ShaderResourceId nullResult = new ShaderResourceId("demo", "null_result");
+        ShaderResourceId success = new ShaderResourceId("demo", "after_null");
+
+        registry.register(nullResult, ignored -> CompletableFuture.completedFuture(null));
+        registry.register(success, ignored -> CompletableFuture.completedFuture(
+                new ShaderPipelineReloader.ReloadResult(true, List.of())));
+
+        ShaderProgramRegistry.ReloadBatch batch = registry.reloadAll().join();
+
+        assertEquals(2, batch.outcomes().size());
+        assertEquals(1, batch.failedCount());
+        assertEquals(1, batch.publishedCount());
+        var failed = batch.outcomes().stream()
+                .filter(outcome -> outcome.programId().equals(nullResult))
+                .findFirst().orElseThrow();
+        assertInstanceOf(NullPointerException.class, failed.failure().orElseThrow());
+    }
+
+    @Test
     void preprocessingFailureIsCountedAsFailedOutcome() {
         ShaderProgramRegistry registry = new ShaderProgramRegistry();
         ShaderResourceId id = new ShaderResourceId("demo", "invalid");
