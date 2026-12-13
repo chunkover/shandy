@@ -58,6 +58,10 @@ public final class NeoForgeShaderResources {
         return REPOSITORY.snapshot();
     }
 
+    static ShaderSourceRepository sourceRepository() {
+        return REPOSITORY;
+    }
+
     static void register(AddClientReloadListenersEvent event) {
         event.addListener(LISTENER_ID, new ReloadListener());
     }
