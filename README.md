@@ -52,7 +52,22 @@ Important limits:
 
 A successful Gradle build proves source and dependency compatibility for the build tasks; it does not prove that a rendering effect appears correctly in-game. See [ROADMAP.md](ROADMAP.md) and the design documents for milestone status and acceptance criteria.
 
-## Quick start (current limited implementation)\n\nAfter Shandy has initialized on Fabric or NeoForge, a client-side mod can install the bundled grayscale effect:\n\n```java\nvar grayscale = Shandy.postProcessing()\n        .add(Effects.grayscale())\n        .enable();\n\n// When the effect is no longer needed, close the session on the render thread.\ngrayscale.close();\n```\n\n`enable()` currently supports one world-to-screen effect and must be called on the render thread. The only bundled effect currently executable through this facade is grayscale. Calling it with multiple effects or with descriptors such as blur, bloom, or vignette fails explicitly instead of silently doing nothing.\n\n## Modules
+## Quick start (current limited implementation)
+
+After Shandy has initialized on Fabric or NeoForge, a client-side mod can install the bundled grayscale effect:
+
+```java
+var grayscale = Shandy.postProcessing()
+        .add(Effects.grayscale())
+        .enable();
+
+// When the effect is no longer needed, close the session on the render thread.
+grayscale.close();
+```
+
+`enable()` currently supports one world-to-screen effect and must be called on the render thread. The only bundled effect currently executable through this facade is grayscale. Calling it with multiple effects or with descriptors such as blur, bloom, or vignette fails explicitly instead of silently doing nothing.
+
+## Modules
 
 - `common`: loader-independent API, effect descriptors, pipeline models, validation, and runtime lifecycle contracts.
 - `fabric`: Fabric entrypoint, resource reload integration, GPU pipeline compiler, and Fabric rendering adapter.
