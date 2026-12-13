@@ -1,18 +1,21 @@
 package dev.chunkover.shandy.runtime;
 
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Base implementation for lifecycle-managed loader backends.
  *
- * <p>All lifecycle methods are render-thread confined. Subclasses own the
- * platform registrations and GPU resources and must make {@code onShutdown}
- * safe after partial initialization and safe to retry after a failed cleanup.</p>
+ * <p>All backend lifecycle operations are render-thread confined. The resource
+ * registry is shared by the backend and routes destruction to the render
+ * thread. Resource handles are invalidated after platform shutdown; outstanding
+ * leases defer destruction until their final close.</p>
  */
 public abstract class AbstractRenderBackend implements RenderBackend {
     private final BackendLifecycle lifecycle = new BackendLifecycle();
     private final BackendCapabilities capabilities;
     private final RenderThreadExecutor renderThreadExecutor;
+    private final ResourceRegistry<Object> resources;
 
     protected AbstractRenderBackend(
             BackendCapabilities capabilities,
@@ -21,28 +24,33 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         this.capabilities = Objects.requireNonNull(capabilities, "capabilities");
         this.renderThreadExecutor =
                 Objects.requireNonNull(renderThreadExecutor, "renderThreadExecutor");
+        this.resources = new ResourceRegistry<>(task -> {
+            if (this.renderThreadExecutor.isRenderThread()) {
+                task.run();
+            } else {
+                CompletableFuture<Void> scheduled = this.renderThreadExecutor.submit(task);
+                // The dispatcher contract is asynchronous off-thread. The future
+                // remains observable to executor implementations/logging; the
+                // registry cannot synchronously report a later task failure.
+            }
+        });
     }
 
     /**
      * Initializes platform registrations and resources.
      *
      * <p>If this method fails, {@link #close()} will still invoke
-     * {@link #onShutdown()} so partially initialized state can be released.</p>
+     * {@link #onShutdown()} and invalidate registered resources.</p>
      */
     protected abstract void onInitialize() throws Exception;
 
     /**
-     * Releases every resource/registration acquired by {@link #onInitialize()}.
-     *
-     * <p>This method must tolerate partial initialization and should be
-     * idempotent. If it fails, the backend remains FAILED and a later close
-     * call may retry cleanup.</p>
+     * Releases platform registrations acquired by {@link #onInitialize()}.
+     * Must tolerate partial initialization and should be safe to retry.
      */
     protected abstract void onShutdown() throws Exception;
 
-    /**
-     * Initializes this backend on the rendering thread.
-     */
+    /** Initializes this backend on the rendering thread. */
     public final void initialize() {
         renderThreadExecutor.assertRenderThread();
         lifecycle.transitionTo(BackendState.INITIALIZING);
@@ -71,12 +79,46 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         return renderThreadExecutor;
     }
 
+    @Override
+    public final ResourceHandle registerResource(
+            String id,
+            ResourceOwner owner,
+            ResourceLifetime lifetime,
+            Object value,
+            Runnable destroyer
+    ) {
+        renderThreadExecutor.assertRenderThread();
+        return resources.register(id, owner, lifetime, value, destroyer);
+    }
+
+    @Override
+    public final ResourceLease<Object> acquireResource(ResourceHandle handle) {
+        return resources.acquire(handle);
+    }
+
+    @Override
+    public final boolean unregisterResource(ResourceHandle handle) {
+        renderThreadExecutor.assertRenderThread();
+        return resources.unregister(handle);
+    }
+
+    @Override
+    public final void invalidateResources() {
+        renderThreadExecutor.assertRenderThread();
+        resources.invalidate();
+    }
+
+    @Override
+    public final int registeredResourceCount() {
+        return resources.registeredCount();
+    }
+
     /**
-     * Releases backend-owned resources on the rendering thread.
+     * Shuts down platform registrations and invalidates resource handles.
      *
-     * <p>Calling close on an uninitialized backend is a no-op. Cleanup failure
-     * leaves the backend in FAILED so callers can inspect the failure and
-     * retry cleanup.</p>
+     * <p>Both cleanup phases are attempted even if one fails. A failure leaves
+     * the backend in FAILED so a later close call can retry platform cleanup.
+     * The resource registry itself remains reusable for a later initialization.</p>
      */
     @Override
     public final void close() {
@@ -86,13 +128,28 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         }
 
         lifecycle.transitionTo(BackendState.SHUTTING_DOWN);
+        Throwable failure = null;
         try {
             onShutdown();
-            lifecycle.transitionTo(BackendState.UNINITIALIZED);
-        } catch (Throwable failure) {
+        } catch (Throwable shutdownFailure) {
+            failure = shutdownFailure;
+        }
+
+        try {
+            resources.invalidate();
+        } catch (Throwable resourceFailure) {
+            if (failure == null) {
+                failure = resourceFailure;
+            } else {
+                failure.addSuppressed(resourceFailure);
+            }
+        }
+
+        if (failure != null) {
             lifecycle.transitionTo(BackendState.FAILED);
             throw propagate("Backend shutdown failed", failure);
         }
+        lifecycle.transitionTo(BackendState.UNINITIALIZED);
     }
 
     private static RuntimeException propagate(String message, Throwable failure) {
