@@ -28,8 +28,8 @@ public final class NeoForgeFullscreenEffectChains {
 
     private static final class Backend implements FullscreenEffectChainController.Backend<
             FullscreenChainTargetSnapshot<GpuTextureView>, CompiledRenderPipeline, GpuSampler> {
-        @Override public void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
-            NeoForgeShaderRuntimeService.registerProgram(id, profile);
+        @Override public void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
+            NeoForgeShaderRuntimeService.registerProgram(id, profile, parameterized);
         }
 
         @Override public Optional<? extends FullscreenEffectChainController.Lease<CompiledRenderPipeline>>
