@@ -148,6 +148,69 @@ public final class FabricRenderTargetEvents {
         );
     }
 
+    /**
+     * Composites the Shandy-owned fullscreen result back into Minecraft's main
+     * color target. The pipeline must be compiled with
+     * {@code RenderPassProfile.COLOR_ONLY} and sample {@code InSampler}.
+     *
+     * <p>This overwrites the main color attachment with the supplied result.
+     * Call it after {@link #renderFullscreenEffect} in the same active callback.
+     * The callback snapshot, pipeline lease, and sampler remain caller-owned;
+     * submission completes before this method returns.</p>
+     */
+    public static void compositeFullscreenEffect(
+            FullscreenTargetSnapshot<GpuTextureView> snapshot,
+            PipelineCache.Lease<CompiledRenderPipeline> pipeline,
+            GpuSampler sampler
+    ) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(sampler, "sampler");
+        if (ACTIVE_FULLSCREEN_SNAPSHOT.get() != snapshot) {
+            throw new IllegalStateException(
+                    "Fullscreen target snapshots are valid only inside their listener callback"
+            );
+        }
+
+        GpuTextureView input = snapshot.outputColorView();
+        GpuTextureView output = snapshot.sceneColorView();
+        if (input.isClosed() || output.isClosed()) {
+            throw new IllegalStateException("Fullscreen composite view is closed");
+        }
+        GpuTexture inputTexture = input.texture();
+        GpuTexture outputTexture = output.texture();
+        if (inputTexture == null || outputTexture == null
+                || inputTexture.isClosed() || outputTexture.isClosed()) {
+            throw new IllegalStateException("Fullscreen composite source or main target is closed");
+        }
+        if (inputTexture == outputTexture) {
+            throw new IllegalArgumentException("Fullscreen composite input and output must use distinct textures");
+        }
+        if ((inputTexture.usage() & GpuTexture.USAGE_TEXTURE_BINDING) == 0) {
+            throw new IllegalStateException("Fullscreen result texture does not support texture sampling");
+        }
+        if ((outputTexture.usage() & GpuTexture.USAGE_RENDER_ATTACHMENT) == 0) {
+            throw new IllegalStateException("Minecraft main color texture is not a render attachment");
+        }
+        if (input.getWidth(0) != snapshot.width()
+                || input.getHeight(0) != snapshot.height()
+                || output.getWidth(0) != snapshot.width()
+                || output.getHeight(0) != snapshot.height()) {
+            throw new IllegalStateException("Fullscreen composite dimensions do not match the frame snapshot");
+        }
+
+        MinecraftFullscreenPass.executeComposite(
+                RenderSystem.getDevice(),
+                pipeline.value(),
+                input,
+                output,
+                sampler,
+                snapshot.width(),
+                snapshot.height()
+        );
+    }
+
     static void install() {
         LevelRenderEvents.AFTER_RENDER_PASS.register(context -> captureMainColorTarget());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> shutdownClientResources());

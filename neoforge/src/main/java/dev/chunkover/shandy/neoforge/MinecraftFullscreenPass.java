@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -56,11 +57,45 @@ final class MinecraftFullscreenPass {
             int width,
             int height
     ) {
+        execute(device, pipeline, input, output, sampler, width, height, LAYOUT);
+    }
+
+    /**
+     * Composites a sampled fullscreen image into Minecraft's standard color-only
+     * target layout. The supplied pipeline must be compiled against
+     * {@code RenderPassLayouts.COLOR_ONLY}.
+     */
+    static void executeComposite(
+            GpuDevice device,
+            CompiledRenderPipeline pipeline,
+            GpuTextureView input,
+            GpuTextureView output,
+            GpuSampler sampler,
+            int width,
+            int height
+    ) {
+        execute(
+                device, pipeline, input, output, sampler, width, height,
+                RenderPassLayouts.COLOR_ONLY
+        );
+    }
+
+    private static void execute(
+            GpuDevice device,
+            CompiledRenderPipeline pipeline,
+            GpuTextureView input,
+            GpuTextureView output,
+            GpuSampler sampler,
+            int width,
+            int height,
+            RenderPassLayout layout
+    ) {
         Objects.requireNonNull(device, "device");
         Objects.requireNonNull(pipeline, "pipeline");
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(output, "output");
         Objects.requireNonNull(sampler, "sampler");
+        Objects.requireNonNull(layout, "layout");
         if (input == output) {
             throw new IllegalArgumentException("Fullscreen pass input and output views must be distinct");
         }
@@ -71,7 +106,7 @@ final class MinecraftFullscreenPass {
         CommandEncoder encoder = device.createCommandEncoder();
         try (RenderPass pass = encoder.createRenderPass(
                 () -> "Shandy fullscreen effect",
-                LAYOUT,
+                layout,
                 output,
                 Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f))
         )) {

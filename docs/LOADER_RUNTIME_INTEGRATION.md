@@ -1,6 +1,6 @@
 # Loader Shader Runtime Integration
 
-> Status: per-program runtime construction, reload wiring, callback-scoped scene input, resizable RGBA8 fullscreen output, and synchronous off-screen fullscreen pass submission are implemented for Fabric and NeoForge. Final composition back to Minecraft's main target and in-game verification remain pending.
+> Status: per-program runtime construction, reload wiring, callback-scoped scene input, resizable RGBA8 fullscreen output, synchronous off-screen fullscreen submission, and explicit composition back to Minecraft's standard color target are implemented for Fabric and NeoForge. In-game verification remains pending.
 
 ## 1. Ownership boundary
 
@@ -74,7 +74,9 @@ Each loader now has a package-private `MinecraftFullscreenTarget`. It owns one `
 
 The public loader adapters expose `registerFullscreenTargetListener(...)`. During the documented post-level callback, the adapter creates the target on first use, resizes it transactionally when the main color view dimensions change, and supplies a common `FullscreenTargetSnapshot<GpuTextureView>` containing the borrowed scene input and distinct Shandy-owned output view. Before exposing the callback, it checks that the scene view and texture are open, that the texture has `USAGE_TEXTURE_BINDING`, and that its dimensions match the active RenderTarget. The listener is skipped if these conditions are not met.
 
-The same adapter exposes `createFullscreenSampler()` and `renderFullscreenEffect(snapshot, pipelineLease, sampler)`. The latter verifies that the exact snapshot is currently being delivered to a listener, that the scene and output are distinct textures, and that the output is an RGBA8 render attachment. It records a fullscreen triangle pass, samples the scene view through `InSampler`, closes the RenderPass, and submits the command encoder synchronously. The caller owns and must close the sampler on the render thread; the pipeline lease may be closed after the method returns. Register the shader program with `RenderPassProfile.FULLSCREEN_COLOR` and declare a compatible `InSampler` uniform in the shader pipeline.
+The same adapter exposes `createFullscreenSampler()` and `renderFullscreenEffect(snapshot, pipelineLease, sampler)`. The latter verifies that the exact snapshot is currently being delivered to a listener, that the scene and output are distinct textures, and that the output is an RGBA8 render attachment. It records a fullscreen triangle pass, samples the scene view through `InSampler`, closes the RenderPass, and submits the command encoder synchronously. The caller owns and must close the sampler on the render thread; the pipeline lease may be closed after the method returns. Register this effect program with `RenderPassProfile.FULLSCREEN_COLOR`.
+
+After the effect pass, call `compositeFullscreenEffect(snapshot, compositePipelineLease, sampler)` in the same callback to write the intermediate result back into Minecraft's main color target. The composite pipeline must be compiled with `RenderPassProfile.COLOR_ONLY` and sample `InSampler`; it should be a copy/composite shader, not the effect shader. The adapter validates that the intermediate can be sampled, the main color texture can be used as a render attachment, both views are open and distinct, and dimensions match the frame snapshot. The main target is overwritten by this pass. Submission is synchronous, so the composite pipeline lease may be released after return. The caller owns the sampler and must close it on the render thread.
 
 - Construction allocates the requested positive dimensions.
 - `resize` is a no-op when dimensions are unchanged.
@@ -85,7 +87,7 @@ The same adapter exposes `createFullscreenSampler()` and `renderFullscreenEffect
 - All methods that allocate, resize, access, or destroy GPU objects are render-thread-only.
 - Both snapshot views are callback-scoped. Consumers must record and submit any work synchronously before returning; retaining either view or deferring GPU work is invalid.
 
-The adapter closes the target during client shutdown. The target is now automatically resized to the observed main color view dimensions, but it is not registered in the backend resource registry, fed with a copy of the main scene color, or composed back to Minecraft's output.
+The adapter closes the target during client shutdown. The effect pass consumes the borrowed main scene view and writes to the Shandy-owned intermediate; a separate caller-supplied COLOR_ONLY pipeline can now composite that intermediate back to the main target. The adapter does not silently copy or compose the image unless the listener explicitly calls both methods.
 
 ## 6. Shutdown
 
@@ -99,7 +101,6 @@ This integration currently constructs and reloads compiled pipelines and has an 
 
 - expose a public drawing API for consumers;
 - capture later overlays, see-through features, or all translucent/OIT stages in one universally equivalent hook;
-- perform final composition back into a Minecraft-owned target;
 - schedule an effect into a supported visible render stage;
 - prove coexistence with alternate renderers;
 - demonstrate a visible effect in an actual client.
