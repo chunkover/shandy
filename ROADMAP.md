@@ -34,7 +34,7 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 - [ ] Register the equivalent supported stage on NeoForge.
 - [ ] Execute one minimal pass in-game.
 - [ ] Implement resource creation/destruction on the render thread.
-- [ ] Test window resize and resource reload invalidation.
+- [ ] Test window resize and resource reload invalidation of backend-owned GPU resources.
 - [ ] Test partial initialization failure and cleanup.
 
 Acceptance criteria:
