@@ -22,7 +22,13 @@ The current common module contains:
 
 These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The runtime now also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
 
-## 3. Loader-specific frame input callbacks\n\nThe Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view.\n\nThis is intentionally a borrowed, synchronous callback API, not a durable resource handle. The view must not be retained, closed, or used by work deferred beyond the callback. The callback does not guarantee that the target contains every later overlay/OIT stage, nor does it create a render pass. The adapters are separate because their hook contracts differ.\n\n## 4. API layers
+## 3. Loader-specific frame input callbacks
+
+The Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view.
+
+This is intentionally a borrowed, synchronous callback API, not a durable resource handle. The view must not be retained, closed, or used by work deferred beyond the callback. The callback does not guarantee that the target contains every later overlay/OIT stage, nor does it create a render pass. The adapters are separate because their hook contracts differ.
+
+## 4. API layers
 
 ### High-level effect API
 
