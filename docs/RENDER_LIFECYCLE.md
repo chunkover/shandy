@@ -94,6 +94,8 @@ Retain prior-frame data for temporal effects. They need defined reset behavior w
 
 Intentionally made available to external consumers. They cannot be returned to an allocator until the external ownership/lease contract ends.
 
+Implemented common model: `ResourceHandle` is an opaque identifier plus `ResourceOwner`, `ResourceLifetime`, and `ResourceEpochToken`. It deliberately exposes no GPU object. `ResourceOwner` distinguishes Minecraft, Shandy, and external destruction responsibility; `ResourceLifetime` distinguishes imported, transient, persistent, history, and exported use. The model does not yet allocate resources, enforce leases, or transfer ownership.
+
 Raw GPU objects should not escape the backend unless the low-level API explicitly documents the risks and lifetime.
 
 ## 6. Invalidation matrix
@@ -195,9 +197,10 @@ Implemented in `common/.../runtime/`:
 - Fabric and NeoForge client event-loop adapters using `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`;
 - `RenderBackend` loader-neutral SPI;
 - `AbstractRenderBackend`, which enforces render-thread-only initialization/shutdown, rejects duplicate initialization, cleans up partial initialization on explicit close, and permits retry after cleanup failure;
-- `ResourceEpoch` and `ResourceEpochToken` for stale-handle generation checks.
+- `ResourceEpoch` and `ResourceEpochToken` for stale-handle generation checks;
+- opaque `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` value types.
 
-Not implemented: concrete Fabric/NeoForge backend instances, automatic lifecycle registration, GPU resource ownership, render hooks, or pass execution. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
+Not implemented: concrete Fabric/NeoForge backend instances, automatic lifecycle registration, GPU resource allocation/destruction, resource leases, render hooks, or pass execution. The executor adapters delegate to Minecraft's client event loop, but are not yet registered as a running backend service. The common interfaces are contracts only.
 
 ## 13. Required tests
 
