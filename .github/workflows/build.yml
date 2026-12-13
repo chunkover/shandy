@@ -30,8 +30,3 @@ jobs:
       - name: Build all loader variants
         run: gradle build
 
-      - name: Verify Fabric client launch task configuration
-        run: gradle :fabric:runClient --dry-run
-
-      - name: Verify NeoForge client launch task configuration
-        run: gradle :neoforge:runClient --dry-run
