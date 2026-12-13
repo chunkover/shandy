@@ -108,7 +108,7 @@ final class FabricGpuBackend extends AbstractRenderBackend {
             probeExecuted = true;
             Shandy.LOGGER.log(System.Logger.Level.INFO,
                     "Fabric RenderPearl off-screen clear pass executed successfully");
-        } catch (Throwable failure) {
+        } catch (RuntimeException | Error failure) {
             if (handle != null) {
                 unregisterResource(handle);
             } else if (owned != null) {
