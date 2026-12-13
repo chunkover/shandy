@@ -9,7 +9,7 @@ architectury {
 
 dependencies {
     add("minecraft", "com.mojang:minecraft:${rootProject.property("minecraft_version")}")
-    add("neoForge", "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
+    implementation("net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation(project(":common"))
 }
 
