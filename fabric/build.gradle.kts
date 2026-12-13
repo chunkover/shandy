@@ -9,8 +9,8 @@ architectury {
 
 dependencies {
     add("minecraft", "com.mojang:minecraft:${rootProject.property("minecraft_version")}")
-    add("modImplementation", "net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
-    add("modImplementation", "net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
+    implementation("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
+    implementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
     implementation(project(":common"))
 }
 
