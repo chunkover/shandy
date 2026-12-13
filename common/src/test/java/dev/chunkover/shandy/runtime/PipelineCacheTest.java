@@ -99,4 +99,48 @@ class PipelineCacheTest {
         assertThrows(NullPointerException.class, () -> cache.replace(null));
         cache.close();
     }
+
+    @Test
+    void dispatchesNativeDisposalThroughConfiguredExecutor() {
+        FakePipeline pipeline = new FakePipeline("dispatched");
+        java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+        AtomicInteger dispatchCount = new AtomicInteger();
+        PipelineCache<FakePipeline> cache = new PipelineCache<>(pipeline, task -> {
+            dispatchCount.incrementAndGet();
+            queue.add(task);
+        });
+
+        cache.close();
+
+        assertEquals(1, dispatchCount.get());
+        assertEquals(0, pipeline.closeCount.get());
+        assertEquals(1, queue.size());
+
+        queue.remove().run();
+        assertEquals(1, pipeline.closeCount.get());
+        cache.close();
+        assertEquals(1, dispatchCount.get());
+    }
+
+    @Test
+    void finalLeaseDispatchesRetiredPipelineDisposal() {
+        FakePipeline first = new FakePipeline("leased");
+        FakePipeline second = new FakePipeline("replacement");
+        java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+        PipelineCache<FakePipeline> cache = new PipelineCache<>(first, queue::add);
+        var lease = cache.acquire();
+
+        cache.replace(second);
+        assertEquals(0, first.closeCount.get());
+
+        lease.close();
+        assertEquals(0, first.closeCount.get());
+        assertEquals(1, queue.size());
+        queue.remove().run();
+        assertEquals(1, first.closeCount.get());
+
+        cache.close();
+        queue.remove().run();
+        assertEquals(1, second.closeCount.get());
+    }
 }
