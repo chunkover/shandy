@@ -147,3 +147,28 @@ The adapter currently loads source text only. It does not preprocess includes,
 invoke Minecraft's shader compiler, allocate a pipeline, or draw a frame.
 NeoForge resource reload integration is not implemented yet. The loader-neutral
 repository and immutable snapshot contract are shared by both adapters.
+
+
+## 10. NeoForge shader resource loading (implemented)
+
+The NeoForge adapter registers a client reload listener through
+`AddClientReloadListenersEvent` on the mod event bus. It uses the same resource
+layout and common source repository contract as Fabric:
+
+```text
+assets/<namespace>/shaders/shandy/<program>.vsh
+assets/<namespace>/shaders/shandy/<program>.fsh
+assets/<namespace>/shaders/shandy/include/<include>.glsl
+```
+
+The listener builds a complete immutable `ShaderSourceMap` and publishes it as
+one new generation only after all resources have been read and validated.
+The source repository is adapter-local, so each loader instance owns its own
+generation sequence. Both adapters currently load source text only; include
+preprocessing, shader compilation, GPU pipeline creation, and drawing remain
+future work.
+
+The two adapters intentionally use their loader-native registration APIs:
+Fabric's `ResourceLoader` and NeoForge's `AddClientReloadListenersEvent`.
+Their public accessors expose the same common
+`ShaderSourceRepository.Snapshot` type.
