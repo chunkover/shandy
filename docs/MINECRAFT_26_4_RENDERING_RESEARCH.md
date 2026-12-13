@@ -634,3 +634,38 @@ The method returns `CompletableFuture<Optional<CompiledRenderPipeline>>`:
 
 The API-probe changes that construct the minimal `RenderPipeline` passed CI on both pinned loader classpaths. The two new compiler classes have been committed; their loader build runs are the current verification gate and must be green before this section is treated as build-verified.
 
+
+
+## 20. Standard render-pass profiles
+
+The Minecraft 26.4 source inspection identifies the vanilla standard layouts
+in `net.minecraft.client.renderer.RenderPassLayouts`:
+
+- `COLOR_ONLY`: one `RGBA8_UNORM` attachment.
+- `COLOR_DEPTH`: `RGBA8_UNORM` color plus `D32_FLOAT` depth.
+- `DEPTH_ONLY`: one `D32_FLOAT` depth attachment.
+
+Shandy now exposes the loader-neutral `RenderPassProfile` enum and maps its
+three standard profiles to the corresponding vanilla first subpass through
+`FabricRenderPassLayouts` and `NeoForgeRenderPassLayouts`.
+
+This mapping is deliberately explicit rather than guessing from a target:
+the caller must know that the active render pass has the same attachment
+formats and topology. A framebuffer's existence or color texture alone does
+not establish compatibility. The helper does not create a render pass, inspect
+a live target, or submit draw calls.
+
+The source inspection also confirms the vanilla reload pattern: Minecraft
+shares a `PipelineBuilder`, compiles required pipeline/subpass pairs on its
+background `taskExecutor`, finalizes pending compilations on the supplied
+`reloadExecutor`, builds a replacement `PipelineCache`, swaps it into
+`RenderSystem`, and closes the previous cache after replacement. This is
+useful lifecycle evidence, but Shandy does not depend on vanilla's private
+`ShaderManager` internals. The inspected source is a third-party decompiled
+mirror; method signatures used by Shandy are separately validated by the
+Fabric and NeoForge Gradle builds.
+
+The next integration step is to bind these standard profiles to real Shandy
+render-pass creation and active-target selection, then exercise the result in
+a running Minecraft client. Until that exists, this is a profile mapping API,
+not proof of rendered Shandy effects.
