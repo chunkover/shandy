@@ -11,6 +11,13 @@ neoForge {
             sourceSet(sourceSets.main.get())
         }
     }
+
+    runs {
+        client {
+            client()
+            gameDirectory = project.file("runs/client")
+        }
+    }
 }
 
 
