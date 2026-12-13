@@ -35,6 +35,7 @@ final class FabricGpuBackend extends AbstractRenderBackend {
 
     private GpuDevice device;
     private boolean probeExecuted;
+    private boolean probeFailed;
 
     FabricGpuBackend() {
         super(
@@ -57,31 +58,40 @@ final class FabricGpuBackend extends AbstractRenderBackend {
         RenderSystem.assertOnRenderThread();
         device = null;
         probeExecuted = false;
+        probeFailed = false;
     }
 
     void runProbeOnce() {
-        renderThreadExecutor().assertRenderThread();
-        RenderSystem.assertOnRenderThread();
-        if (state() == BackendState.UNINITIALIZED) {
-            initialize();
-        }
-        if (state() != BackendState.READY || probeExecuted) {
+        try {
+            renderThreadExecutor().assertRenderThread();
+            RenderSystem.assertOnRenderThread();
+            if (state() == BackendState.UNINITIALIZED) {
+                initialize();
+            }
+        } catch (RuntimeException | Error failure) {
+            probeFailed = true;
+            logProbeFailure(failure);
             return;
         }
 
-        GpuTexture texture = device.createTexture(
-                "Shandy Fabric Probe",
-                GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
-                GpuFormat.RGBA8_UNORM,
-                1,
-                1,
-                1,
-                1
-        );
+        if (state() != BackendState.READY || probeExecuted || probeFailed) {
+            return;
+        }
+
+        GpuTexture texture = null;
         GpuTextureView view = null;
         OwnedTexture owned = null;
         ResourceHandle handle = null;
         try {
+            texture = device.createTexture(
+                    "Shandy Fabric Probe",
+                    GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING,
+                    GpuFormat.RGBA8_UNORM,
+                    1,
+                    1,
+                    1,
+                    1
+            );
             view = device.createTextureView(texture);
             owned = new OwnedTexture(texture, view);
             handle = registerResource(
@@ -104,26 +114,41 @@ final class FabricGpuBackend extends AbstractRenderBackend {
                     // Creating and closing the pass records a color clear.
                 }
                 encoder.submit();
-            } finally {
-                unregisterResource(handle);
             }
 
+            unregisterResource(handle);
+            handle = null;
             probeExecuted = true;
             Shandy.LOGGER.log(System.Logger.Level.INFO,
                     "Fabric RenderPearl off-screen clear pass executed successfully");
         } catch (RuntimeException | Error failure) {
-            if (handle != null) {
-                unregisterResource(handle);
-            } else if (owned != null) {
-                owned.close();
-            } else {
-                if (view != null) {
-                    view.close();
+            probeFailed = true;
+            try {
+                if (handle != null) {
+                    unregisterResource(handle);
+                } else if (owned != null) {
+                    owned.close();
+                } else {
+                    if (view != null) {
+                        view.close();
+                    }
+                    if (texture != null) {
+                        texture.close();
+                    }
                 }
-                texture.close();
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
             }
-            throw failure;
+            logProbeFailure(failure);
         }
+    }
+
+    private void logProbeFailure(Throwable failure) {
+        Shandy.LOGGER.log(
+                System.Logger.Level.ERROR,
+                "Fabric RenderPearl off-screen clear probe failed; disabling the probe for this client session",
+                failure
+        );
     }
 
     private record OwnedTexture(GpuTexture texture, GpuTextureView view) implements AutoCloseable {
