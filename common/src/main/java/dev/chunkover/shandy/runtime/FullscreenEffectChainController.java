@@ -32,9 +32,9 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         this.plan = Objects.requireNonNull(plan, "plan");
 
         for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
-            backend.registerProgram(pass.effect().program(), RenderPassProfile.FULLSCREEN_COLOR);
+            backend.registerProgram(pass.effect().program(), RenderPassProfile.FULLSCREEN_COLOR, !pass.effect().parameters().isEmpty());
         }
-        backend.registerProgram(plan.compositeProgram(), RenderPassProfile.COLOR_ONLY);
+        backend.registerProgram(plan.compositeProgram(), RenderPassProfile.COLOR_ONLY, false);
 
         AutoCloseable candidate = null;
         try {
@@ -177,7 +177,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     }
 
     public interface Backend<S, P, A extends AutoCloseable> {
-        void registerProgram(ShaderResourceId id, RenderPassProfile profile);
+        void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized);
 
         Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
 
