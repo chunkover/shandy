@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FullscreenEffectControllerTest {
@@ -62,6 +63,20 @@ class FullscreenEffectControllerTest {
     }
 
     @Test
+    void releasesEffectLeaseWhenCompositePipelineAcquisitionThrows() {
+        FakeBackend backend = new FakeBackend();
+        backend.failCompositeAcquisition = true;
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, grayscalePlan());
+
+        assertThrows(IllegalStateException.class, () -> backend.emit("frame"));
+
+        assertEquals(1, backend.closedLeases);
+        assertEquals(0, backend.closedSamplers);
+        controller.close();
+    }
+
+    @Test
     void closeIsIdempotent() {
         FakeBackend backend = new FakeBackend();
         FullscreenEffectController<String, String, FakeSampler> controller =
@@ -89,6 +104,7 @@ class FullscreenEffectControllerTest {
         private final List<String> events = new ArrayList<>();
         private Consumer<String> listener;
         private boolean compositeReady = true;
+        private boolean failCompositeAcquisition;
         private int closedLeases;
         private int closedSamplers;
         private int listenerRemovals;
@@ -102,6 +118,9 @@ class FullscreenEffectControllerTest {
         public Optional<? extends FullscreenEffectController.Lease<String>> tryAcquirePipeline(
                 ShaderResourceId id
         ) {
+            if (id.path().endsWith("/copy") && failCompositeAcquisition) {
+                throw new IllegalStateException("synthetic pipeline acquisition failure");
+            }
             if (id.path().endsWith("/copy") && !compositeReady) {
                 return Optional.empty();
             }
