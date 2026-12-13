@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Thread-safe registry for opaque resource handles and scoped resource leases.
@@ -20,9 +21,24 @@ import java.util.UUID;
  */
 public final class ResourceRegistry<T> implements AutoCloseable {
     private final UUID registryId = UUID.randomUUID();
+    private final Consumer<Runnable> destroyerDispatcher;
     private final ResourceEpoch epoch = new ResourceEpoch();
     private final Map<String, Entry<T>> entries = new HashMap<>();
     private boolean closed;
+
+    /** Creates a registry that invokes destroyers on the calling thread. */
+    public ResourceRegistry() {
+        this(Runnable::run);
+    }
+
+    /**
+     * Creates a registry that routes destruction through the supplied dispatcher.
+     * The dispatcher should execute inline when already on the owning thread and
+     * enqueue otherwise.
+     */
+    public ResourceRegistry(Consumer<Runnable> destroyerDispatcher) {
+        this.destroyerDispatcher = Objects.requireNonNull(destroyerDispatcher, "destroyerDispatcher");
+    }
 
     /**
      * Registers a resource and returns its opaque handle.
@@ -178,11 +194,11 @@ public final class ResourceRegistry<T> implements AutoCloseable {
         }
     }
 
-    private static void runDestroyers(List<Runnable> destroyers) {
+    private void runDestroyers(List<Runnable> destroyers) {
         RuntimeException failure = null;
         for (Runnable destroyer : destroyers) {
             try {
-                destroyer.run();
+                destroyerDispatcher.accept(destroyer);
             } catch (RuntimeException exception) {
                 if (failure == null) {
                     failure = new IllegalStateException("One or more resource destroyers failed");
