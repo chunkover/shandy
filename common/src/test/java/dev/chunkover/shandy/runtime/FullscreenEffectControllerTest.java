@@ -77,6 +77,21 @@ class FullscreenEffectControllerTest {
     }
 
     @Test
+    void retriesCloseAfterListenerRemovalFails() {
+        FakeBackend backend = new FakeBackend();
+        backend.failListenerRemovalOnce = true;
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, grayscalePlan());
+
+        assertThrows(IllegalStateException.class, controller::close);
+        controller.close();
+        backend.emit("after-close");
+
+        assertEquals(2, backend.listenerRemovalAttempts);
+        assertFalse(backend.events.contains("effect:after-close"));
+    }
+
+    @Test
     void closeIsIdempotent() {
         FakeBackend backend = new FakeBackend();
         FullscreenEffectController<String, String, FakeSampler> controller =
@@ -108,6 +123,8 @@ class FullscreenEffectControllerTest {
         private int closedLeases;
         private int closedSamplers;
         private int listenerRemovals;
+        private int listenerRemovalAttempts;
+        private boolean failListenerRemovalOnce;
 
         @Override
         public void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
@@ -146,6 +163,11 @@ class FullscreenEffectControllerTest {
         public AutoCloseable registerFrameListener(Consumer<String> listener) {
             this.listener = listener;
             return () -> {
+                listenerRemovalAttempts++;
+                if (failListenerRemovalOnce) {
+                    failListenerRemovalOnce = false;
+                    throw new IllegalStateException("synthetic listener removal failure");
+                }
                 listenerRemovals++;
                 this.listener = null;
             };
