@@ -16,7 +16,7 @@ The current common module contains:
 - `RenderSource`: initial source-domain enum.
 - `RenderTarget`: initial output-target enum.
 - `RenderEffect`: immutable effect identifier and parameter map.
-- `Effects`: static factories for initial blur, bloom, and vignette descriptors.
+- `Effects`: static factories for grayscale, blur, bloom, and vignette descriptors.
 - `RenderPipeline`: immutable source/effect/target description.
 - `RenderPipelines`: builder for the current descriptor model.
 
