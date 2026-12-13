@@ -23,6 +23,16 @@ public final class Effects {
         return new RenderEffect("shandy:grayscale", Map.of());
     }
 
+    /** Creates a color-inversion effect description. */
+    public static RenderEffect invert() {
+        return new RenderEffect("shandy:invert", Map.of());
+    }
+
+    /** Creates a sepia-tone effect description. */
+    public static RenderEffect sepia() {
+        return new RenderEffect("shandy:sepia", Map.of());
+    }
+
     /**
      * Creates a Gaussian-style blur effect description.
      *

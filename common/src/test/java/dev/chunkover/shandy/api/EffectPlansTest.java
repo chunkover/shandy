@@ -30,6 +30,18 @@ class EffectPlansTest {
     }
 
     @Test
+    void resolvesInvertAndSepiaInDeclaredOrder() {
+        RenderPipeline pipeline = RenderPipelines.create().source(RenderSource.WORLD)
+                .effect(Effects.invert()).effect(Effects.sepia()).output(RenderTarget.SCREEN).build();
+        EffectResolution result = EffectPlans.resolve(pipeline);
+        assertTrue(result.successful());
+        assertEquals(java.util.List.of(
+                new ShaderResourceId("shandy", "examples/post/invert"),
+                new ShaderResourceId("shandy", "examples/post/sepia")),
+                result.plan().orElseThrow().effects().stream().map(EffectPlan.ResolvedEffect::program).toList());
+    }
+
+    @Test
     void rejectsEntirePipelineWhenAnEffectIsUnsupported() {
         RenderPipeline pipeline = RenderPipelines.create()
                 .source(RenderSource.WORLD)

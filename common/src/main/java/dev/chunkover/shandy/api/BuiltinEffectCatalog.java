@@ -14,7 +14,9 @@ import java.util.Optional;
  */
 public final class BuiltinEffectCatalog {
     private static final Map<String, ShaderResourceId> PROGRAMS = Map.of(
-            "shandy:grayscale", new ShaderResourceId("shandy", "examples/post/grayscale")
+            "shandy:grayscale", new ShaderResourceId("shandy", "examples/post/grayscale"),
+            "shandy:invert", new ShaderResourceId("shandy", "examples/post/invert"),
+            "shandy:sepia", new ShaderResourceId("shandy", "examples/post/sepia")
     );
 
     private static final ShaderResourceId FULLSCREEN_COMPOSITE =
@@ -42,7 +44,8 @@ public final class BuiltinEffectCatalog {
         }
 
         // A binding is valid only for the parameter shape it was authored for.
-        if (effect.id().equals("shandy:grayscale") && !effect.parameters().isEmpty()) {
+        if ((effect.id().equals("shandy:grayscale") || effect.id().equals("shandy:invert")
+                || effect.id().equals("shandy:sepia")) && !effect.parameters().isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(program);
