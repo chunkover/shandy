@@ -1,6 +1,6 @@
 # Rendering Backend and Resource Lifecycle Contract
 
-> Status: proposed contract; no runtime backend is implemented yet.
+> Status: common lifecycle contracts and pure state/capability models implemented; loader runtime backends and GPU execution are not implemented yet.
 > Last reviewed: 2026-12-13
 
 ## 1. Scope
@@ -25,6 +25,8 @@ A backend implementation is expected to provide:
 The common API should describe these operations through interfaces and value types. The Fabric and NeoForge modules implement them using their actual supported hooks and rendering APIs.
 
 ## 3. Lifecycle state machine
+
+Implemented in `common/.../runtime/BackendLifecycle.java`: a synchronized, pure-Java transition validator. It owns no Minecraft resources and does not automatically transition a backend. Adapter code must call it only after the real operation succeeds. Its allowed transitions are tested in `BackendLifecycleTest`.
 
 Proposed backend states:
 
@@ -56,9 +58,11 @@ The implementation may refine this state machine, but it must preserve the core 
 
 ## 4. Render-thread contract
 
+Implemented contract: `RenderThreadExecutor` exposes `isRenderThread()`, `submit(Runnable)`, and `assertRenderThread()`. No Fabric/NeoForge executor implementation exists yet; do not treat this interface as proof that tasks are currently scheduled.
+
 The backend must define which operations require the render thread. At minimum, GPU resource creation, GPU resource destruction, binding, and command submission are expected to be render-thread-bound unless the exact Minecraft API documents otherwise.
 
-A future `RenderThreadExecutor` should provide:
+The common `RenderThreadExecutor` interface now defines:
 - `isRenderThread()` or equivalent assertion;
 - immediate execution when already on the render thread where safe;
 - enqueue/submit for work that must run later;
@@ -155,6 +159,8 @@ The framework must define recovery behavior. It must not silently continue using
 
 ## 10. Capabilities
 
+Implemented model: `BackendCapabilities` is an immutable snapshot of explicitly declared `RenderCapability` values. `RenderCapability` currently contains only coarse initial features. Loader adapters must report a capability only after verifying the exact runtime configuration and stage. The current enum is not a complete GPU feature taxonomy.
+
 Capabilities should be discovered from the actual backend and runtime configuration, not inferred from the loader name alone.
 
 Potential capability dimensions include:
@@ -181,7 +187,18 @@ Shutdown must:
 
 If initialization fails halfway through, all successfully created resources and registrations must be released. Tests should inject failures at multiple initialization points.
 
-## 12. Required tests
+## 12. Current implementation boundary
+
+Implemented in `common/.../runtime/`:
+- `BackendState` lifecycle vocabulary;
+- `BackendLifecycle` transition validation;
+- `RenderCapability` and immutable `BackendCapabilities`;
+- `RenderThreadExecutor` interface and thread assertion;
+- `RenderBackend` loader-neutral SPI.
+
+Not implemented: actual backend instances, task queueing, GPU resource ownership, render hooks, or pass execution. The common interfaces are contracts only.
+
+## 13. Required tests
 
 - backend state transition tests;
 - wrong-thread operation assertions;
