@@ -50,6 +50,13 @@ layout for Shandy-owned built-in effects:
 5. Add CPU packing tests and backend contract tests before enabling any
    parameterized built-in effect.
 
+## Common-side implementation status
+
+The common module now contains `EffectParameterSchema` and `EffectParameterBlock`.
+Schemas validate exact parameter names and inclusive ranges, reject non-finite float conversions, and pack scalars into deterministic 16-byte slots. The returned block exposes fresh read-only `ByteBuffer` views. Unit tests cover packing, invalid input, duplicate fields, and view immutability.
+
+This is the CPU-side ABI foundation only. It is not yet bound to a RenderPearl GPU buffer, and no effect is enabled by this work alone. The shader block declaration, GPU buffer creation/binding, and frame-safe buffer lifetime still require verification against the pinned 26.4 runtime.
+
 ## First parameterized effect
 
 Vignette is the preferred first implementation because it is a single pass
