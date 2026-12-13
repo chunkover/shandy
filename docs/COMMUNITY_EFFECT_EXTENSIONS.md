@@ -199,8 +199,10 @@ provider supplies stronger contracts.
    through it into shader program IDs and packed parameter blocks.
 3. [x] Propagate parameter-layout metadata through the common controllers and
    both loader pipeline compilers.
-4. [ ] Add a minimal example consumer mod that contributes a parameterized
-   effect and consumes it through `Shandy.postProcessing()`.
+4. [x] Add a minimal consumer example with a provider, namespaced GLSL stages,
+   and a parameterized `Shandy.postProcessing()` call. See
+   `examples/community-effect/`. This is sample source, not yet a standalone
+   loader build or an in-game verification.
 5. [ ] Verify third-party namespaced shader lookup and GLSL include behavior
    in an actual client on Fabric and NeoForge.
 6. [ ] Test missing shader stages, GLSL include failures, reload failure
