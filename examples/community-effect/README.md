@@ -12,7 +12,6 @@ The example is included in the root Gradle build as `:community-effect-example`.
 
 ## Runtime behavior
 
-`ExampleMod` implements Fabric's `ClientModInitializer`. It registers the provider and enables the contrast effect during client initialization. The session and provider registration are closed during client shutdown. The example therefore demonstrates the full consumer lifecycle rather than only isolated source snippets.
+`ExampleMod` implements Fabric's `ClientModInitializer`. It registers the provider and enables the contrast effect during client initialization. The session and provider registration are closed during client shutdown.
 
-The example exercises the namespaced shader lookup and one scalar uniform
-parameter. The Gradle build verifies Java integration and the produced JAR layout, including the client entrypoint, GLSL resources, Fabric metadata, and the absence of bundled Shandy classes. Visible output, resource reload behavior, and shader compilation still need verification in a running Minecraft client. A NeoForge consumer entrypoint is not included yet.
+The example exercises namespaced shader lookup and one scalar parameter. The Gradle build verifies Java integration and the produced JAR layout, including the client entrypoint, GLSL resources, Fabric metadata, and the absence of bundled Shandy classes. Visible output, resource reload behavior, and shader compilation still need verification in a running Minecraft client. The equivalent NeoForge example is in `examples/community-effect-neoforge/`.
