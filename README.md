@@ -54,7 +54,10 @@ Start here before changing architecture or public APIs:
 - [Competitive analysis](docs/COMPETITIVE_ANALYSIS.md) — overlap with Veil, Satin, and VFXWeaver; conservative differentiation claims.
 - [Architecture](docs/ARCHITECTURE.md) — module boundaries, layers, lifecycle, and constraints.
 - [Render graph design](docs/RENDER_GRAPH_DESIGN.md) — proposed pass, resource, validation, scheduling, and optimization model.
+- [Rendering lifecycle](docs/RENDER_LIFECYCLE.md) — backend states, render-thread rules, ownership, invalidation, and teardown.
 - [API design](docs/API_DESIGN.md) — existing API versus illustrative future API.
+- [Architecture decisions](docs/DECISIONS.md) — durable decisions and constraints for contributors.
+- [Contributor and AI agent guide](CONTRIBUTING.md) — repository workflow and implementation rules.
 - [Roadmap](ROADMAP.md) — implementation milestones and acceptance criteria.
 
 ## Design principles
