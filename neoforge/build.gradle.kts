@@ -13,9 +13,9 @@ neoForge {
     }
 
     runs {
-        client {
+        create("client") {
             client()
-            gameDirectory = project.file("runs/client")
+            gameDirectory = project.layout.projectDirectory.dir("runs/client")
         }
     }
 }
