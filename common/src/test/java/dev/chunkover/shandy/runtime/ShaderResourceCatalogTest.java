@@ -71,7 +71,7 @@ class ShaderResourceCatalogTest {
     void rejectsBlankShaderAndIncludeSources() {
         var shader = ShaderResourceCatalog.builder();
         assertThrows(IllegalArgumentException.class,
-                () -> shader.addShader("examplemod", "post/contrast.vsh", "  \\n"));
+                () -> shader.addShader("examplemod", "post/contrast.vsh", "  \n"));
 
         var include = ShaderResourceCatalog.builder();
         assertThrows(IllegalArgumentException.class,
