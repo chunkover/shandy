@@ -1,6 +1,7 @@
 package dev.chunkover.shandy.neoforge;
 
 import dev.chunkover.shandy.Shandy;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 
 /**
@@ -8,7 +9,8 @@ import net.neoforged.fml.common.Mod;
  */
 @Mod(Shandy.MOD_ID)
 public final class ShandyNeoForge {
-    public ShandyNeoForge() {
+    public ShandyNeoForge(IEventBus modEventBus) {
+        modEventBus.addListener(NeoForgeShaderResources::register);
         NeoForgeRenderTargetEvents.install();
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on NeoForge");
     }
