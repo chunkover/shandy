@@ -2,26 +2,41 @@ package dev.chunkover.shandy.runtime;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Owns the currently published compiled pipeline and retires replaced
  * pipelines only after all render operations holding a lease have completed.
  *
- * <p>All values are closed exactly once. The cache does not choose a thread:
- * callers must invoke {@link #replace(AutoCloseable)} and {@link #close()} on
- * the graphics thread, and must close leases on a thread where closing the
- * retired pipeline is permitted.</p>
+ * <p>All values are closed exactly once. The disposal dispatcher controls the
+ * thread on which native pipeline destruction occurs. Use a dispatcher that
+ * executes inline on the graphics thread and enqueues otherwise. Asynchronous
+ * dispatchers are responsible for reporting failures after enqueueing.</p>
  *
  * @param <T> compiled, closeable backend pipeline
  */
 public final class PipelineCache<T extends AutoCloseable> implements AutoCloseable {
     private final Object lock = new Object();
+    private final Consumer<Runnable> disposalDispatcher;
     private Generation<T> current;
     private long nextGeneration = 1;
     private boolean closed;
 
+    /** Creates a cache that disposes pipelines on the calling thread. */
     public PipelineCache(T initial) {
+        this(initial, Runnable::run);
+    }
+
+    /**
+     * Creates a cache with explicit native-resource disposal dispatch.
+     *
+     * <p>The dispatcher must not block waiting for work that requires the
+     * calling thread. It should execute inline when already on the graphics
+     * thread and enqueue otherwise.</p>
+     */
+    public PipelineCache(T initial, Consumer<Runnable> disposalDispatcher) {
         current = new Generation<>(1, Objects.requireNonNull(initial, "initial"));
+        this.disposalDispatcher = Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
     }
 
     /** Acquires the currently published pipeline. */
@@ -36,9 +51,9 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
     /**
      * Atomically publishes a fully constructed replacement.
      *
-     * <p>The old pipeline is closed immediately if it has no leases, otherwise
-     * its final lease performs the close. If closing the old pipeline fails,
-     * the replacement remains published and the close failure is propagated.</p>
+     * <p>The old pipeline is disposed immediately if it has no leases,
+     * otherwise its final lease schedules disposal. The replacement remains
+     * published if disposal dispatch fails.</p>
      *
      * @return the generation number assigned to the replacement
      */
@@ -56,7 +71,7 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
             current = new Generation<>(generation, replacement);
             retired.retired = true;
         }
-        closeIfUnused(retired);
+        disposeIfUnused(retired);
         return generation;
     }
 
@@ -80,7 +95,7 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
             retired = current;
             retired.retired = true;
         }
-        closeIfUnused(retired);
+        disposeIfUnused(retired);
     }
 
     private void release(Generation<T> generation) {
@@ -90,26 +105,30 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
             }
             generation.leases--;
         }
-        closeIfUnused(generation);
+        disposeIfUnused(generation);
     }
 
-    private void closeIfUnused(Generation<T> generation) {
-        boolean shouldClose;
+    private void disposeIfUnused(Generation<T> generation) {
+        boolean shouldDispose;
         synchronized (lock) {
-            shouldClose = generation.retired && generation.leases == 0 && !generation.disposed;
-            if (shouldClose) {
+            shouldDispose = generation.retired && generation.leases == 0 && !generation.disposed;
+            if (shouldDispose) {
                 generation.disposed = true;
             }
         }
-        if (shouldClose) {
-            try {
-                generation.value.close();
-            } catch (RuntimeException | Error failure) {
-                throw failure;
-            } catch (Exception failure) {
-                throw new IllegalStateException("Failed to close compiled pipeline generation "
-                        + generation.id, failure);
-            }
+        if (shouldDispose) {
+            disposalDispatcher.accept(() -> closeValue(generation));
+        }
+    }
+
+    private static void closeValue(Generation<?> generation) {
+        try {
+            generation.value.close();
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to close compiled pipeline generation "
+                    + generation.id, failure);
         }
     }
 
