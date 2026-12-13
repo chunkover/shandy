@@ -91,7 +91,7 @@ public final class FabricShaderResources {
                 includes.add(new ShaderSourceReload.Asset(
                         location.getNamespace(),
                         path,
-                        () -> read(location, entry.getValue())
+                        () -> entry.getValue().readAllAsString()
                 ));
             }
 
