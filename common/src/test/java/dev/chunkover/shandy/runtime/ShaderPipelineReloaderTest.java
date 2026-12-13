@@ -174,6 +174,40 @@ class ShaderPipelineReloaderTest {
         assertTrue(initial.closed);
     }
 
+    @Test
+    void failedNewerPreprocessingAttemptInvalidatesOlderPendingCompilation() {
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        sources.publish(ShaderSourceMap.builder()
+                .shader(PROGRAM, ShaderStage.VERTEX, "vertex")
+                .shader(PROGRAM, ShaderStage.FRAGMENT, "fragment")
+                .build());
+        TestPipeline initial = new TestPipeline();
+        TestPipeline obsolete = new TestPipeline();
+        PipelineCache<TestPipeline> cache = new PipelineCache<>(initial);
+        PipelineReloadCoordinator<TestPipeline> publication =
+                new PipelineReloadCoordinator<>(cache, Runnable::run, Runnable::run);
+        CompletableFuture<Optional<TestPipeline>> pending = new CompletableFuture<>();
+        ShaderPipelineReloader<TestPipeline> reloader = new ShaderPipelineReloader<>(
+                sources, publication, program -> pending);
+
+        var olderReload = reloader.reload(PROGRAM);
+        sources.publish(ShaderSourceMap.builder().build());
+        var failedNewerReload = reloader.reload(PROGRAM);
+
+        assertFalse(failedNewerReload.join().preprocessingSuccessful());
+        pending.complete(Optional.of(obsolete));
+
+        assertFalse(olderReload.join().published());
+        assertTrue(obsolete.closed);
+        assertEquals(1, cache.generation());
+        assertFalse(initial.closed);
+
+        reloader.close();
+        cache.close();
+        sources.close();
+        assertTrue(initial.closed);
+    }
+
     private static final class TestPipeline implements AutoCloseable {
         private boolean closed;
 
