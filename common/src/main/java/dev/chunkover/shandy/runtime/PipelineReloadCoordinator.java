@@ -83,11 +83,20 @@ public final class PipelineReloadCoordinator<T extends AutoCloseable> implements
     ) {
         synchronized (lock) {
             if (closed || request != latestRequest) {
-                disposeCandidate(candidate, null);
-                result.complete(false);
+                try {
+                    disposeCandidate(candidate, null);
+                    result.complete(false);
+                } catch (RuntimeException | Error disposalFailure) {
+                    result.completeExceptionally(disposalFailure);
+                }
                 return;
             }
             if (failure != null) {
+                try {
+                    disposeCandidate(candidate, failure);
+                } catch (RuntimeException | Error disposalFailure) {
+                    failure.addSuppressed(disposalFailure);
+                }
                 result.completeExceptionally(unwrap(failure));
                 return;
             }
