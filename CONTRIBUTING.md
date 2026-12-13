@@ -13,8 +13,10 @@ This guide is for human contributors and AI coding agents working on Shandy. Rea
 7. `docs/API_DESIGN.md`
 8. `docs/DECISIONS.md`
 9. `ROADMAP.md`
+10. `docs/LOADER_RUNTIME_INTEGRATION.md`
+11. `docs/FULLSCREEN_SHADER_EXAMPLES.md`
 
-These documents intentionally distinguish implemented behavior from proposed design. Do not turn a future-state design into a claim that the code already supports it.
+These documents intentionally distinguish implemented behavior from proposed design. If documents disagree, inspect the source and tests, then correct the stale document as part of the change. Never turn a future-state design into a claim that the code already supports it.
 
 ## 2. Product direction
 
@@ -30,30 +32,33 @@ The central product direction is to provide a coherent system for:
 - applying only well-defined optimizations;
 - exposing diagnostics and profiling to downstream mod developers.
 
-Built-in shader-optional effects are important, but they are an entry point to the rendering framework rather than the sole differentiator.
+Built-in shader-optional effects are an important entry point, but they are not the entire product. Common use cases should eventually require only high-level Java API calls; advanced integrations must retain an explicit low-level extension path.
 
 ## 3. Current reality (2026-12-13)
 
-Implemented:
+Implemented in source:
 - Gradle multi-module project with `common`, `fabric`, and `neoforge`;
 - Minecraft 26.4 / Java 25 target configuration;
-- Fabric and NeoForge entrypoints;
-- common source/target/effect/ordered-pipeline descriptor API;
-- initial descriptor validation tests;
-- GitHub Actions build for loader variants.
+- common source/target/effect/ordered-pipeline descriptors and validation tests;
+- common backend lifecycle, render-thread executor, capability, resource epoch, resource registry, and lease-aware lifetime contracts;
+- immutable shader source maps and generation snapshots;
+- Fabric and NeoForge resource-pack ingestion and reload publication;
+- loader-neutral GLSL include preprocessing and complete vertex/fragment program preparation;
+- per-program shader runtime management, asynchronous pipeline compilation/reload coordination, cache publication, and lease acquisition;
+- loader-specific fullscreen output targets, fullscreen-triangle execution, and explicit composition to Minecraft's main color target;
+- bundled copy and grayscale shader source examples;
+- GitHub Actions build for both loader variants.
 
-Not implemented:
-- actual in-game rendering hooks or pass execution;
-- backend runtime and capability discovery;
-- render-thread executor;
-- GPU resource manager;
-- typed render graph compiler or scheduler;
-- built-in shader execution;
-- entity/block isolation and compositing;
-- resource invalidation implementation;
-- compatibility testing with alternate renderers.
+Not yet complete or verified:
+- high-level effect descriptors are not connected to a renderer and do not execute by themselves;
+- built-in effects are not automatically registered or managed by a high-level effect API;
+- fullscreen rendering still requires the low-level registration/lease/sampler/callback sequence;
+- actual visible output has not been verified in a running Minecraft client;
+- render hooks do not cover every overlay, transparency, OIT, entity, or block stage;
+- Fabric and NeoForge hook semantics are not assumed to be identical;
+- typed render-graph compilation/scheduling, broad render-domain support, profiling, and alternate-renderer compatibility remain future work.
 
-The GitHub Actions build passed on commit `284a716995e8ea5bfa8e03762766c617c388d15d`. That proves the build completed, not that an in-game renderer works.
+A passing CI build is not an in-game rendering test. State the exact verification performed and keep unverified behavior clearly labeled.
 
 ## 4. Rules for AI agents
 
@@ -69,7 +74,7 @@ AI agents must:
 8. Add tests for pure common logic and explain which behavior still requires an actual game client.
 9. Treat unknown custom passes as side-effecting and non-optimizable by default.
 10. Never enable approximate rendering changes silently.
-11. Do not claim superiority over Veil, Satin, or VFXWeaver without a reproducible comparison.
+11. Do not claim superiority over competing frameworks without a reproducible comparison.
 12. Preserve existing user work and inspect the branch head before writing.
 
 ## 5. Rendering correctness requirements
@@ -95,11 +100,11 @@ AI agents must:
 ## 7. Development workflow
 
 - Keep changes focused and reviewable.
-- Run the relevant unit tests and full Gradle build.
-- If local execution is unavailable, state that clearly and rely on CI only for what CI actually tests.
-- Update `ROADMAP.md`, README, and design docs when behavior or project direction changes.
+- Run relevant unit tests and the full Gradle build.
+- If local execution is unavailable, state that clearly and rely on CI only for what it actually tests.
+- Update README, roadmap, and design docs when behavior or project direction changes.
 - Use commit messages that describe the actual change.
-- For commits made during the current assisted workflow, include:
+- For commits made during the assisted workflow, include:
   `Co-authored-by: OpenAI Codex <noreply@openai.com>`
 
 ## 8. Definition of done

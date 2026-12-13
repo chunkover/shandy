@@ -22,6 +22,14 @@ class RenderPipelineTest {
     }
 
     @Test
+    void createsShaderOptionalGrayscaleDescriptor() {
+        RenderEffect grayscale = Effects.grayscale();
+
+        assertEquals("shandy:grayscale", grayscale.id());
+        assertEquals(java.util.Map.of(), grayscale.parameters());
+    }
+
+    @Test
     void requiresSourceAndOutput() {
         assertThrows(IllegalStateException.class,
                 () -> RenderPipelines.create().output(RenderTarget.SCREEN).build());

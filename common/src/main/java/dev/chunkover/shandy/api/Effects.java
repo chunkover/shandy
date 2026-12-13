@@ -13,6 +13,17 @@ public final class Effects {
     }
 
     /**
+     * Creates a grayscale color-conversion effect description.
+     *
+     * <p>The intended conversion uses Rec. 709 luminance coefficients and
+     * preserves the input alpha channel. This is a descriptor only; it does
+     * not execute unless a backend supports this effect.</p>
+     */
+    public static RenderEffect grayscale() {
+        return new RenderEffect("shandy:grayscale", Map.of());
+    }
+
+    /**
      * Creates a Gaussian-style blur effect description.
      *
      * @param radius logical blur radius; must be finite and greater than zero

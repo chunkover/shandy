@@ -1,8 +1,6 @@
 # Shandy
 
-**Shandy is a shader-agnostic rendering framework for Minecraft mods.**
-
-Shandy is intended to help mod developers declare, compose, validate, schedule, and execute rendering work through a consistent API. Built-in effects are an accessible entry point; the rendering pipeline, resource lifecycle, and platform integration are the core product.
+**Shandy is a shader-agnostic rendering framework for Minecraft mods.** Shandy aims to let mod developers declare, compose, validate, schedule, and execute rendering work through a consistent API. Built-in shader-optional effects are the accessible entry point; the rendering pipeline, resource lifecycle, and platform integration are the core product.
 
 Shandy is not merely a collection of shader effects or a shader-loading helper. The long-term design includes a typed render graph, explicit resource lifetimes, lifecycle-aware execution, diagnostics, and carefully constrained optimization.
 
@@ -12,10 +10,10 @@ Shandy is not merely a collection of shader effects or a shader-loading helper. 
 - Java 25
 - Fabric
 - NeoForge
-- Architectury Loom (no-remap) for the Fabric-side multi-loader build coordination
+- Architectury Loom (no-remap) for Fabric-side multi-loader build coordination
 - ModDevGradle for the NeoForge module
 
-Architectury API is deliberately not a runtime dependency at this stage. The common rendering model should remain independent of loader-specific abstractions.
+Architectury API is deliberately not a runtime dependency at this stage. The common rendering model remains independent of loader-specific abstractions.
 
 ## Project goals
 
@@ -30,37 +28,51 @@ Architectury API is deliberately not a runtime dependency at this stage. The com
 
 ## Current status
 
-**Early development; not yet an in-game rendering framework.**
+**Early development; not yet a complete, verified in-game rendering framework.**
 
-The repository currently contains:
-- a loader-independent descriptor API for render sources, targets, effects, and ordered pipelines;
-- initial unit tests for pipeline construction and parameter validation;
-- loader-neutral backend lifecycle, capability, and render-thread contracts with pure unit tests;
-- Fabric and NeoForge mod entrypoints;
+Implemented foundations currently include:
+
+- loader-independent source/target/effect descriptors and an immutable ordered pipeline builder;
+- common backend lifecycle, render-thread, capability, resource-ownership, lease, and invalidation contracts with unit tests;
+- immutable shader source snapshots, resource-pack ingestion on both loaders, GLSL include preprocessing, and paired vertex/fragment program preparation;
+- per-program pipeline runtime management, asynchronous compilation coordination, reload publication, and cache leases;
+- Fabric and NeoForge fullscreen target adapters, an owned resizable RGBA8 intermediate target, fullscreen-triangle execution, and an explicit composition path back to Minecraft's main color target;
+- bundled copy and grayscale shader resource examples;
 - a GitHub Actions build for both loader variants.
 
-The last confirmed successful build is commit `284a716`; CI for the latest runtime-contract changes is still being verified. No GPU effects are executed yet. Render hooks, backend execution, graph compilation/scheduling, GPU resource management, entity isolation, and renderer compatibility testing remain future work.
+Important limits:
+
+- The high-level effect descriptors and render-pipeline builder currently describe intent; they do not yet execute those descriptors.
+- The fullscreen shader path is a lower-level integration path and currently requires explicit program registration, pipeline lease acquisition, sampler ownership, and synchronous callback execution.
+- The bundled copy/grayscale shader files are examples, not yet automatically registered or exposed through a finished high-level effect manager.
+- Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
+- Render-stage coverage is incomplete. Fabric's current hook and NeoForge's current hook are not semantically identical final-frame stages.
+- A typed render-graph compiler/scheduler, high-level effect manager, broad render-domain support, and alternate-renderer compatibility testing remain future work.
+
+A successful Gradle build proves source and dependency compatibility for the build tasks; it does not prove that a rendering effect appears correctly in-game. See [ROADMAP.md](ROADMAP.md) and the design documents for milestone status and acceptance criteria.
 
 ## Modules
 
-- `common`: loader-independent API, effect descriptors, pipeline models, and validation.
-- `fabric`: Fabric entrypoint and future Fabric-specific rendering adapter.
-- `neoforge`: NeoForge entrypoint and future NeoForge-specific rendering adapter.
+- `common`: loader-independent API, effect descriptors, pipeline models, validation, and runtime lifecycle contracts.
+- `fabric`: Fabric entrypoint, resource reload integration, GPU pipeline compiler, and Fabric rendering adapter.
+- `neoforge`: NeoForge entrypoint, resource reload integration, GPU pipeline compiler, and NeoForge rendering adapter.
 
 ## Design documentation
 
-Start here before changing architecture or public APIs:
+Read these before changing architecture or public APIs:
 
-- [Product vision](docs/PRODUCT_VISION.md) — what Shandy is, who it serves, and what it is not.
-- [Competitive analysis](docs/COMPETITIVE_ANALYSIS.md) — overlap with Veil, Satin, VFXWeaver, and Nebuperl; conservative differentiation claims.
-- [Architecture](docs/ARCHITECTURE.md) — module boundaries, layers, lifecycle, and constraints.
-- [Render graph design](docs/RENDER_GRAPH_DESIGN.md) — proposed pass, resource, validation, scheduling, and optimization model.
-- [Rendering lifecycle](docs/RENDER_LIFECYCLE.md) — backend states, render-thread rules, ownership, invalidation, and teardown.
-- [Minecraft 26.4 rendering research](docs/MINECRAFT_26_4_RENDERING_RESEARCH.md) — version-specific Fabric/NeoForge integration findings and unresolved API questions.
-- [API design](docs/API_DESIGN.md) — existing API versus illustrative future API.
-- [Architecture decisions](docs/DECISIONS.md) — durable decisions and constraints for contributors.
-- [Contributor and AI agent guide](CONTRIBUTING.md) — repository workflow and implementation rules.
-- [Roadmap](ROADMAP.md) — implementation milestones and acceptance criteria.
+- [Product vision](docs/PRODUCT_VISION.md)
+- [Competitive analysis](docs/COMPETITIVE_ANALYSIS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Render graph design](docs/RENDER_GRAPH_DESIGN.md)
+- [Rendering lifecycle](docs/RENDER_LIFECYCLE.md)
+- [Minecraft 26.4 rendering research](docs/MINECRAFT_26_4_RENDERING_RESEARCH.md)
+- [API design](docs/API_DESIGN.md)
+- [Architecture decisions](docs/DECISIONS.md)
+- [Fullscreen shader examples](docs/FULLSCREEN_SHADER_EXAMPLES.md)
+- [Loader runtime integration](docs/LOADER_RUNTIME_INTEGRATION.md)
+- [Contributor and AI agent guide](CONTRIBUTING.md)
+- [Roadmap](ROADMAP.md)
 
 ## Design principles
 
@@ -72,7 +84,8 @@ Start here before changing architecture or public APIs:
 6. Pipeline construction and validation must not allocate GPU resources.
 7. Resource ownership, thread affinity, and invalidation must be explicit.
 8. Optimizations must preserve declared semantics unless an explicitly approximate quality mode is selected.
-9. Claims about performance and compatibility require reproducible tests.
+9. Performance and compatibility claims require reproducible tests.
+10. A descriptor compiling is not evidence that its effect is executed.
 
 ## License
 
