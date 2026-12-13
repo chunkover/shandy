@@ -393,3 +393,56 @@ A Shandy adapter must not create a fresh CachedIncludeSource on every include lo
 The common ShaderSourceMap added in this milestone stores only immutable Java strings and does not allocate or own native include objects. The platform bridge that implements Minecraft's ShaderSource remains pending until the stable 26.4 resolved artifact signatures and reload/compilation concurrency contract are verified.
 
 **Important version caveat:** these method names and Identifier types were read from the 26.4-rc-1 decompilation mirror. Do not replace them with older ResourceLocation examples, but still reconcile the signatures against the exact stable artifact resolved by this repository before implementing the bridge.
+
+
+
+## 13. ShaderSource API verification gate (2026-12-13)
+
+The shader-source bridge is intentionally **not implemented yet**. The available evidence is split across version boundaries, and those boundaries matter:
+
+- The 26.3 Javadocs expose `com.mojang.renderpearl.api.pipeline.ShaderSource`, with `getShader(Identifier, ShaderType)` and `getInclude(Identifier)`.
+- The 26.3 Javadocs describe `ShaderSource.CachedIncludeSource` as an `AutoCloseable` record with `create(Identifier, String)`, `createError(String)`, and `close()`.
+- The 26.3 Javadocs expose `com.mojang.renderpearl.frontend.shaders.PipelineBuilder`, whose `compilePipeline(RenderPipeline, ShaderSource, Executor)` returns `CompletableFuture<CompiledRenderPipeline.Pending>`.
+- The existing 26.4-rc-1 decompilation notes in section 12 describe a different-looking bridge shape under `com.mojang.blaze3d.pipeline`. That RC mirror is not the pinned stable artifact and must not be treated as proof of the stable package/signatures.
+- The 26.4 stable Javadoc package overview indicates RenderPearl packages are present, but the individual class pages could not be retrieved during this verification pass. The exact Gradle-resolved Minecraft/NeoForge artifact has not yet been inspected directly.
+
+Therefore, none of those method signatures should be copied into production code until the resolved 26.4 artifact used by the current Gradle build has been inspected. In particular, do not resolve the apparent package/API discrepancy by assuming that 26.3 Javadocs or the 26.4-rc-1 mirror are authoritative.
+
+### Native include ownership findings and constraints
+
+The 26.3 Javadocs establish that a cached include result is closeable, but do not by themselves establish the lifetime/ownership contract of objects returned from `ShaderSource.getInclude`. The 26.4-rc-1 vanilla decompilation notes indicate that vanilla caches include-result objects and closes the cache as a group. This is useful evidence for a design, but still needs stable-artifact confirmation.
+
+The safe implementation constraints are:
+
+1. Never allocate a native include-result object on every lookup without retaining ownership of it.
+2. Never share one closeable include-result object across unrelated owners or generations unless the stable API explicitly documents that sharing.
+3. Keep a generation-local include cache if native include objects are needed.
+4. Close every generation-owned native object exactly once, only after all compilation tasks using that generation have completed.
+5. Hold a `ShaderSourceRepository.SnapshotLease` until the entire asynchronous compilation future completes, including exceptional completion or cancellation. If the compile method throws before returning a future, release the lease synchronously.
+6. Do not close a compiler/builder while its compilation tasks are still using it; builder lifetime must be managed separately from source-generation lifetime.
+
+The repository lease primitive already supplies the source-generation lifetime mechanism. The missing part is a bridge whose exact native types and ownership semantics are verified against the pinned stable artifact.
+
+### Shandy preprocessor versus native ShaderC includes
+
+Shandy's common `GlslIncludePreprocessor` currently accepts the explicit Shandy syntax `#include "namespace:path"` and expands it to plain GLSL before compilation. This is a loader-neutral source transformation and is distinct from Minecraft ShaderC's native include callback contract.
+
+The intended first integration should preprocess each shader against one captured immutable source snapshot, then compile the expanded vertex/fragment text. It should not accidentally send Shandy's `namespace:path` include syntax to ShaderC as though it were a vanilla include identifier. If the stable Minecraft pipeline builder only accepts shader identifiers and a `ShaderSource` resolver (rather than direct source strings), the bridge must expose the preprocessed stage text under stable synthetic identifiers and resolve those identifiers from the captured snapshot. The exact implementation depends on the stable method signatures.
+
+Native `getInclude` support should be implemented only if the stable compiler path actually requires it after preprocessing, or if Shandy deliberately supports a second, explicitly documented native-include mode. Do not silently mix the two include syntaxes.
+
+### Required verification before implementation
+
+- [ ] Inspect the exact Minecraft 26.4 artifact resolved by the Fabric build and record the fully qualified `ShaderSource`, `CachedIncludeSource`, `PipelineBuilder`, `RenderPipeline`, and `CompiledRenderPipeline` signatures.
+- [ ] Inspect the exact Minecraft artifact resolved by NeoForge 26.4.0.0-beta and compare the API surface; do not assume both loaders resolve identical artifacts.
+- [ ] Inspect bytecode/source for include-result allocation, cache ownership, and close behavior.
+- [ ] Confirm whether `PipelineBuilder.compilePipeline` retains the source provider after its returned future completes, or whether the future is the full source-access boundary.
+- [ ] Confirm how pending pipelines are finalized and which thread owns that operation.
+- [ ] Add adapter-level compile tests or a minimal client smoke test before marking the bridge implemented.
+
+References used for this verification pass:
+
+- 26.3 `ShaderSource.CachedIncludeSource` Javadocs: https://aldak0.ru/javadoc/26.3.x/com/mojang/renderpearl/api/pipeline/ShaderSource.CachedIncludeSource.html
+- 26.3 `PipelineBuilder` Javadocs: https://aldak0.ru/javadoc/26.3.x/com/mojang/renderpearl/frontend/shaders/PipelineBuilder.html
+- 26.3 `GlslCompiler` Javadocs: https://aldak0.ru/javadoc/26.3.x/com/mojang/renderpearl/frontend/shaders/GlslCompiler.html
+- Minecraft 26.4 stable release notes: https://feedback.minecraft.net/hc/en-us/articles/51002078163085-Minecraft-Java-Edition-26-4
