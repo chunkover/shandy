@@ -1,6 +1,7 @@
 package examplemod;
 
 import dev.chunkover.shandy.Shandy;
+import dev.chunkover.shandy.api.EffectRegistry;
 import dev.chunkover.shandy.api.PostProcessing;
 import dev.chunkover.shandy.api.RenderEffect;
 import net.neoforged.api.distmarker.Dist;
@@ -16,6 +17,7 @@ import java.util.Map;
 @Mod("shandy_community_effect_example")
 public final class ExampleMod {
     private PostProcessing.Session session;
+    private EffectRegistry.RegistrationGroup effectRegistrations;
 
     public ExampleMod(IEventBus modEventBus) {
         if (FMLLoader.getCurrent().getDist() == Dist.CLIENT) {
@@ -26,7 +28,7 @@ public final class ExampleMod {
 
     private void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            ExampleEffects.register();
+            effectRegistrations = Shandy.registerEffects(new ExampleEffects());
             session = Shandy.postProcessing()
                     .add(new RenderEffect("examplemod:contrast", Map.of("amount", 0.35)))
                     .enable();
@@ -38,6 +40,9 @@ public final class ExampleMod {
             session.close();
             session = null;
         }
-        ExampleEffects.unregister();
+        if (effectRegistrations != null) {
+            effectRegistrations.close();
+            effectRegistrations = null;
+        }
     }
 }
