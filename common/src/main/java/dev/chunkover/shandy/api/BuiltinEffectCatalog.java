@@ -33,6 +33,16 @@ public final class BuiltinEffectCatalog {
     private BuiltinEffectCatalog() {
     }
 
+    /** Returns immutable declarations for every built-in executable effect. */
+    public static List<EffectDefinition> definitions() {
+        return PARAMETER_SCHEMAS.entrySet().stream()
+                .filter(entry -> PROGRAMS.containsKey(entry.getKey()))
+                .map(entry -> new EffectDefinition(
+                        entry.getKey(), PROGRAMS.get(entry.getKey()), entry.getValue()))
+                .sorted(java.util.Comparator.comparing(EffectDefinition::id))
+                .toList();
+    }
+
     /** Returns the bundled identity program used to composite fullscreen output. */
     public static ShaderResourceId fullscreenCompositeProgram() {
         return FULLSCREEN_COMPOSITE;
