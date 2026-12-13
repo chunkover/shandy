@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Thread-safe registry for opaque resource handles and scoped resource leases.
@@ -18,6 +19,7 @@ import java.util.Objects;
  * @param <T> backend-specific resource representation
  */
 public final class ResourceRegistry<T> implements AutoCloseable {
+    private final UUID registryId = UUID.randomUUID();
     private final ResourceEpoch epoch = new ResourceEpoch();
     private final Map<String, Entry<T>> entries = new HashMap<>();
     private boolean closed;
@@ -58,7 +60,7 @@ public final class ResourceRegistry<T> implements AutoCloseable {
             throw new IllegalArgumentException("Resource id is already registered: " + id);
         }
 
-        ResourceHandle handle = new ResourceHandle(id, owner, lifetime, epoch.currentToken());
+        ResourceHandle handle = new ResourceHandle(registryId, id, owner, lifetime, epoch.currentToken());
         entries.put(id, new Entry<>(handle, value, destroyer));
         return handle;
     }
