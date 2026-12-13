@@ -30,6 +30,26 @@ jobs:
       - name: Build all loader variants
         run: gradle build
 
+      - name: Execute consumer example staging tasks
+        run: gradle :fabric:stageCommunityEffectExampleForClient :neoforge:stageCommunityEffectExampleForClient
+
+      - name: Verify staged consumer example JARs
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t fabric_jars < <(find fabric/run/mods -maxdepth 1 -type f -name '*.jar' -print)
+          test "${#fabric_jars[@]}" -eq 1
+          jar tf "${fabric_jars[0]}" | grep -Fx 'fabric.mod.json'
+          jar tf "${fabric_jars[0]}" | grep -Fx 'examplemod/ExampleMod.class'
+          jar tf "${fabric_jars[0]}" | grep -Fx 'assets/examplemod/shaders/shandy/post/contrast.fsh'
+
+          mapfile -t neoforge_jars < <(find neoforge/runs/client/mods -maxdepth 1 -type f -name '*.jar' -print)
+          test "${#neoforge_jars[@]}" -eq 1
+          jar tf "${neoforge_jars[0]}" | grep -Fx 'META-INF/neoforge.mods.toml'
+          jar tf "${neoforge_jars[0]}" | grep -Fx 'examplemod/ExampleMod.class'
+          jar tf "${neoforge_jars[0]}" | grep -Fx 'assets/examplemod/shaders/shandy/post/contrast.fsh'
+
       - name: Verify Fabric client launch task
         run: gradle :fabric:runClient --dry-run
 
