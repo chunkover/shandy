@@ -298,3 +298,26 @@ the loader shader runtime because programs may be shared by multiple clients.
 The controller is backend-neutral and covered by fake-backend lifecycle tests.
 The Fabric and NeoForge backend adapters that connect it to their respective
 runtime services and render-target events are a separate integration step.
+
+
+## 19. Loader fullscreen adapters (implemented)
+
+The common controller is now connected to concrete loader APIs:
+
+- Fabric: `FabricFullscreenEffects.install(FullscreenEffectPlan)`
+- NeoForge: `NeoForgeFullscreenEffects.install(FullscreenEffectPlan)`
+
+Both adapters delegate program registration and pipeline acquisition to their
+loader's shader runtime service, create the loader's fullscreen sampler, route
+the callback snapshot through the existing fullscreen render/composite methods,
+and unregister the exact listener when the controller is closed.
+
+The loader runtime services treat repeated registration of the same shader ID
+with the same render-pass profile as idempotent. Attempting to register the same
+ID with a different profile fails explicitly. Program registrations remain
+owned by the loader runtime service until client shutdown.
+
+The adapters are currently loader-facing integration APIs, not yet the final
+single cross-loader `Shandy.postProcessing()` facade. A caller still needs a
+resolved `FullscreenEffectPlan`; automatic plan construction, effect-chain
+ping-pong, and a user-facing configuration lifecycle remain future work.
