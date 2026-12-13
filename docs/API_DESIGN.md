@@ -30,7 +30,9 @@ These classes describe intent only. They do not compile a graph, allocate a fram
 
 The Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view.
 
-This is intentionally a borrowed, synchronous callback API, not a durable resource handle. The view must not be retained, closed, or used by work deferred beyond the callback. The callback does not guarantee that the target contains every later overlay/OIT stage, nor does it create a render pass. The adapters are separate because their hook contracts differ.
+Both adapters also expose `registerFullscreenTargetListener(...)`. Its callback receives a `FullscreenTargetSnapshot<GpuTextureView>` containing the scene color view and a distinct Shandy-owned RGBA8 output view. The adapter allocates this output lazily, resizes it to the observed scene-view dimensions, and closes it during client shutdown.
+
+These are intentionally borrowed, synchronous callback APIs, not durable resource handles. Neither view may be retained, closed, or used by work deferred beyond the callback. Fabric's `AFTER_RENDER_PASS` occurs before some later overlays and, with improved transparency, before translucent OIT rendering; NeoForge's `AfterLevel` is emitted after the level renderer completes. They are therefore not semantically identical final-frame hooks. Neither callback itself copies the scene color, opens a Shandy pass, or composes output to the screen. The adapters remain separate because their hook contracts differ.
 
 ## 4. API layers
 
