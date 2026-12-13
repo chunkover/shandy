@@ -15,7 +15,8 @@ public final class BuiltinEffectCatalog {
     private static final Map<String, ShaderResourceId> PROGRAMS = Map.of(
             "shandy:grayscale", new ShaderResourceId("shandy", "examples/post/grayscale"),
             "shandy:invert", new ShaderResourceId("shandy", "examples/post/invert"),
-            "shandy:sepia", new ShaderResourceId("shandy", "examples/post/sepia")
+            "shandy:sepia", new ShaderResourceId("shandy", "examples/post/sepia"),
+            "shandy:vignette", new ShaderResourceId("shandy", "examples/post/vignette")
     );
 
     private static final Map<String, EffectParameterSchema> PARAMETER_SCHEMAS = Map.of(
