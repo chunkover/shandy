@@ -106,4 +106,5 @@ Read these before changing architecture or public APIs:
 
 ## License
 
-License selection is pending.
+Shandy is licensed under the [Apache License, Version 2.0](LICENSE).
+See [NOTICE](NOTICE) for attribution notices.
