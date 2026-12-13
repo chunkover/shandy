@@ -2,6 +2,7 @@ package dev.chunkover.shandy.neoforge;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.runtime.FullscreenTargetSnapshot;
@@ -97,7 +98,7 @@ public final class NeoForgeRenderTargetEvents {
         }
 
         GpuTextureView colorView = target.getColorTextureView();
-        if (colorView == null || colorView.isClosed()) {
+        if (!isSampleableSceneColor(target, colorView)) {
             return;
         }
 
@@ -159,6 +160,39 @@ public final class NeoForgeRenderTargetEvents {
                     failure
             );
         }
+    }
+
+    /**
+     * Verifies the public RenderPearl texture metadata before exposing the
+     * Minecraft-owned scene view to shader consumers. A view alone does not
+     * imply texture-binding usage.
+     */
+    private static boolean isSampleableSceneColor(RenderTarget target, GpuTextureView view) {
+        if (view == null || view.isClosed()) {
+            return false;
+        }
+        GpuTexture texture = view.texture();
+        if (texture == null || texture.isClosed()) {
+            return false;
+        }
+        int requiredUsage = GpuTexture.USAGE_TEXTURE_BINDING;
+        if ((texture.usage() & requiredUsage) != requiredUsage) {
+            Shandy.LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Skipping scene color callback: Minecraft main color texture is not sampleable"
+            );
+            return false;
+        }
+        int width = view.getWidth(0);
+        int height = view.getHeight(0);
+        if (width <= 0 || height <= 0 || width != target.width || height != target.height) {
+            Shandy.LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Skipping scene color callback: texture view dimensions do not match the active render target"
+            );
+            return false;
+        }
+        return true;
     }
 
     private static void shutdownClientResources() {
