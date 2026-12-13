@@ -6,6 +6,7 @@ import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
 import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.Objects;
@@ -25,6 +26,7 @@ public final class NeoForgeRenderTargetEvents {
     private static final CopyOnWriteArrayList<Consumer<RenderTargetSnapshot<GpuTextureView>>> MAIN_COLOR_LISTENERS =
             new CopyOnWriteArrayList<>();
     private static final AtomicLong FRAME_INDEX = new AtomicLong();
+    private static NeoForgeGpuBackend backend;
 
     private NeoForgeRenderTargetEvents() {
     }
@@ -48,13 +50,17 @@ public final class NeoForgeRenderTargetEvents {
 
     static void install() {
         NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onAfterLevel);
+        NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onClientStopping);
+    }
+
+    private static void onClientStopping(ClientStoppingEvent event) {
+        if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
+            backend.close();
+        }
+        backend = null;
     }
 
     private static void onAfterLevel(RenderLevelStageEvent.AfterLevel event) {
-        if (MAIN_COLOR_LISTENERS.isEmpty()) {
-            return;
-        }
-
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.gameRenderer == null) {
             return;
@@ -67,6 +73,15 @@ public final class NeoForgeRenderTargetEvents {
 
         GpuTextureView colorView = target.getColorTextureView();
         if (colorView == null || colorView.isClosed()) {
+            return;
+        }
+
+        if (backend == null) {
+            backend = new NeoForgeGpuBackend();
+        }
+        backend.runProbeOnce();
+
+        if (MAIN_COLOR_LISTENERS.isEmpty()) {
             return;
         }
 
