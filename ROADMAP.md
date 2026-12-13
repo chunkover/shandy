@@ -5,13 +5,15 @@
 - [x] Define loader-independent effect descriptors.
 - [x] Define immutable ordered pipeline model and builder.
 - [x] Add validation tests for the public API.
+- [x] Configure Architectury Loom multi-loader build.
+- [x] Add Fabric and NeoForge modules.
+- [x] Pin Minecraft 26.4, Java 25, and initial loader versions.
 - [ ] Add Gradle wrapper and CI.
-- [ ] Select and pin the initial Minecraft version and matching loader versions.
 
 ## Phase 1 — First executable rendering path
-- [ ] Add Architectury Loom multi-loader build.
-- [ ] Add Fabric and NeoForge modules.
 - [ ] Implement backend lifecycle and render-thread contract.
+- [ ] Register a client render stage on Fabric.
+- [ ] Register the equivalent client render stage on NeoForge.
 - [ ] Execute one built-in full-screen effect in-game.
 - [ ] Verify resize and resource-reload behavior.
 
