@@ -76,12 +76,12 @@ public final class NeoForgeShaderResources {
                 shaders.add(new ShaderSourceReload.Asset(
                         location.getNamespace(),
                         path,
-                        () -> read(location, entry.getValue())
+                        () -> entry.getValue().readAllAsString()
                 ));
             }
 
             List<ShaderSourceReload.Asset> includes = new ArrayList<>();
-            for (Map.Entry<Identifier, ?> entry : resourceManager
+            for (Map.Entry<Identifier, Resource> entry : resourceManager
                     .listResources(INCLUDE_ROOT, id -> id.getPath().endsWith(".glsl")).entrySet()) {
                 Identifier location = entry.getKey();
                 String path = relativePath(location.getPath(), INCLUDE_ROOT);
@@ -121,7 +121,5 @@ public final class NeoForgeShaderResources {
         private static String relativePath(String path, String root) {
             return path.substring(root.length() + 1);
         }
-
-
     }
 }
