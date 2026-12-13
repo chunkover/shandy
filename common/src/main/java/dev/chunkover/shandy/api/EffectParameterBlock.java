@@ -38,4 +38,16 @@ public final class EffectParameterBlock {
     public int byteSize() {
         return bytes.capacity();
     }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) return true;
+        if (!(other instanceof EffectParameterBlock block)) return false;
+        return parameterCount == block.parameterCount && data().equals(block.data());
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * Integer.hashCode(parameterCount) + data().hashCode();
+    }
 }
