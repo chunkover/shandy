@@ -58,9 +58,10 @@ Acceptance criteria:
 - [x] Add equivalent NeoForge resource reload integration.
 - [ ] Add loader-level tests for resource-pack priority, missing stages, and reload failure.
 - [x] Add loader-neutral recursive GLSL include preprocessing with cycle detection, diagnostics, and source-line mapping.
+- [x] Prepare complete vertex/fragment programs against one resolver, with immutable per-stage source maps and structured failure diagnostics.
 - [ ] Connect preprocessed source snapshots to Minecraft shader compilation.
 
-Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can now preprocess GLSL includes from one captured snapshot; neither adapter compiles or renders these shaders yet.
+Both Fabric and NeoForge adapters publish source text snapshots from active client resource packs. Common code can preprocess both stages of a program against one captured snapshot and produce compiler-ready text plus source maps. Neither adapter compiles or renders these shaders yet.
 
 ## Phase 2 — First consumer experience
 
