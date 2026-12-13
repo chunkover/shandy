@@ -18,6 +18,7 @@ import java.util.Optional;
  */
 public final class EffectRegistry {
     private final Map<String, Entry> definitions = new LinkedHashMap<>();
+    private final ThreadLocal<List<Registration>> activeProviderRegistrations = new ThreadLocal<>();
 
     /** Creates an empty registry for isolated tooling and tests. */
     public EffectRegistry() {
@@ -32,7 +33,10 @@ public final class EffectRegistry {
 
     /** Registers a community effect. IDs in the reserved {@code shandy} namespace are rejected. */
     public synchronized Registration register(EffectDefinition definition) {
-        return register(definition, false);
+        Registration registration = register(definition, false);
+        List<Registration> active = activeProviderRegistrations.get();
+        if (active != null) active.add(registration);
+        return registration;
     }
 
     /**
@@ -42,20 +46,19 @@ public final class EffectRegistry {
      */
     public RegistrationGroup registerProvider(ShandyEffectProvider provider) {
         Objects.requireNonNull(provider, "provider");
+        if (activeProviderRegistrations.get() != null) {
+            throw new IllegalStateException("Nested effect provider registration is not supported");
+        }
         List<Registration> registrations = new ArrayList<>();
+        activeProviderRegistrations.set(registrations);
         try {
-            provider.register(new EffectRegistry() {
-                @Override
-                public synchronized Registration register(EffectDefinition definition) {
-                    Registration registration = EffectRegistry.this.register(definition);
-                    registrations.add(registration);
-                    return registration;
-                }
-            });
+            provider.register(this);
             return new RegistrationGroup(registrations);
         } catch (RuntimeException | Error failure) {
             closeRegistrations(registrations, failure);
             throw failure;
+        } finally {
+            activeProviderRegistrations.remove();
         }
     }
 
