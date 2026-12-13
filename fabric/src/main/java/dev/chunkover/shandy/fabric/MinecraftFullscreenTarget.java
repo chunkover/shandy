@@ -106,18 +106,18 @@ final class MinecraftFullscreenTarget implements AutoCloseable {
     }
 
     private static void closePair(GpuTexture texture, GpuTextureView view) {
-        RuntimeException failure = null;
+        Throwable failure = null;
         if (view != null) {
             try {
                 view.close();
-            } catch (RuntimeException closeFailure) {
+            } catch (RuntimeException | Error closeFailure) {
                 failure = closeFailure;
             }
         }
         if (texture != null) {
             try {
                 texture.close();
-            } catch (RuntimeException closeFailure) {
+            } catch (RuntimeException | Error closeFailure) {
                 if (failure == null) {
                     failure = closeFailure;
                 } else {
@@ -125,8 +125,11 @@ final class MinecraftFullscreenTarget implements AutoCloseable {
                 }
             }
         }
-        if (failure != null) {
-            throw failure;
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        if (failure instanceof RuntimeException runtimeException) {
+            throw runtimeException;
         }
     }
 }
