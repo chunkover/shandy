@@ -87,7 +87,7 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
                 renderExecutor,
                 task -> renderThread.submit(task),
                 program -> MinecraftPipelineCompiler.compile(
-                        RenderSystem.getDevice(),
+                        RenderSystem::getDevice,
                         program,
                         pipelineId,
                         subpass,
