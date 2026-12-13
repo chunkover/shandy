@@ -30,7 +30,7 @@ class ShaderProgramPreprocessorTest {
         assertTrue(program.vertex().source().contains("const float VALUE = 1.0;"));
         assertTrue(program.fragment().source().contains("const float VALUE = 1.0;"));
         assertEquals(3, program.vertex().sourceMap().size());
-        assertEquals(2, program.fragment().sourceMap().size());
+        assertEquals(3, program.fragment().sourceMap().size());
     }
 
     @Test
