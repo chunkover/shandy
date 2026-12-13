@@ -35,10 +35,11 @@ Architectury API is deliberately not a runtime dependency at this stage. The com
 The repository currently contains:
 - a loader-independent descriptor API for render sources, targets, effects, and ordered pipelines;
 - initial unit tests for pipeline construction and parameter validation;
+- loader-neutral backend lifecycle, capability, and render-thread contracts with pure unit tests;
 - Fabric and NeoForge mod entrypoints;
 - a GitHub Actions build for both loader variants.
 
-The current CI build is passing. However, no GPU effects are executed yet. Render hooks, backend execution, graph compilation/scheduling, GPU resource management, entity isolation, and renderer compatibility testing remain future work.
+The last confirmed successful build is commit `284a716`; CI for the latest runtime-contract changes is still being verified. No GPU effects are executed yet. Render hooks, backend execution, graph compilation/scheduling, GPU resource management, entity isolation, and renderer compatibility testing remain future work.
 
 ## Modules
 
@@ -51,7 +52,7 @@ The current CI build is passing. However, no GPU effects are executed yet. Rende
 Start here before changing architecture or public APIs:
 
 - [Product vision](docs/PRODUCT_VISION.md) — what Shandy is, who it serves, and what it is not.
-- [Competitive analysis](docs/COMPETITIVE_ANALYSIS.md) — overlap with Veil, Satin, and VFXWeaver; conservative differentiation claims.
+- [Competitive analysis](docs/COMPETITIVE_ANALYSIS.md) — overlap with Veil, Satin, VFXWeaver, and Nebuperl; conservative differentiation claims.
 - [Architecture](docs/ARCHITECTURE.md) — module boundaries, layers, lifecycle, and constraints.
 - [Render graph design](docs/RENDER_GRAPH_DESIGN.md) — proposed pass, resource, validation, scheduling, and optimization model.
 - [Rendering lifecycle](docs/RENDER_LIFECYCLE.md) — backend states, render-thread rules, ownership, invalidation, and teardown.
