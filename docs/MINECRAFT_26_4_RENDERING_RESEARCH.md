@@ -375,3 +375,21 @@ The first visible-effect implementation should be staged as follows:
 8. Only after the off-screen result is verified, add a separately validated composite stage to the borrowed Minecraft target. Never sample from and render to the same texture in one pass.
 
 The current implementation remains a clear-only probe. None of the shader compilation, sampling, fullscreen geometry, or visible compositing steps above should be marked complete until implemented and tested.
+
+
+## 12. ShaderSource bridge details and include ownership
+
+A further inspection of the 26.4-rc-1 decompilation clarified the native shader-source contract:
+
+- com.mojang.blaze3d.pipeline.ShaderSource is an AutoCloseable interface.
+- Its shader lookup is getShader(Identifier id, ShaderType type), returning nullable source text.
+- Its include lookup is getInclude(Identifier id), returning ShaderSource.CachedIncludeSource.
+- CachedIncludeSource.create(Identifier id, String source) allocates a native shaderc_include_result; each returned cached include object must eventually be closed to free its native allocations.
+- Vanilla ShaderManager.Configs stores shader text keyed by (Identifier, ShaderType) and cached include objects keyed by Identifier; its close() closes every cached include object.
+- Vanilla shader files are discovered below shaders; include files use shaders/include/ and the .glsl extension. Shader stage extensions are provided by ShaderType.
+
+A Shandy adapter must not create a fresh CachedIncludeSource on every include lookup and lose track of it. It should own a cache for the full lifetime of one immutable source snapshot, return stable cached include objects, and close them exactly once when that snapshot is retired. A reload should build a replacement snapshot, atomically publish it at a safe boundary, and defer closing the old snapshot until no in-flight compilation can still use it.
+
+The common ShaderSourceMap added in this milestone stores only immutable Java strings and does not allocate or own native include objects. The platform bridge that implements Minecraft's ShaderSource remains pending until the stable 26.4 resolved artifact signatures and reload/compilation concurrency contract are verified.
+
+**Important version caveat:** these method names and Identifier types were read from the 26.4-rc-1 decompilation mirror. Do not replace them with older ResourceLocation examples, but still reconcile the signatures against the exact stable artifact resolved by this repository before implementing the bridge.
