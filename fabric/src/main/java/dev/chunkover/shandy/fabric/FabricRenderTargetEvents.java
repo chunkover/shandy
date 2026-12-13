@@ -50,6 +50,7 @@ public final class FabricRenderTargetEvents {
     static void install() {
         LevelRenderEvents.AFTER_RENDER_PASS.register(context -> captureMainColorTarget());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            FabricShaderRuntimeService.shutdownIfInstalled();
             if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
                 backend.close();
             }
