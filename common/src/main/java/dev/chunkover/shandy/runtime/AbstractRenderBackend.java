@@ -1,7 +1,6 @@
 package dev.chunkover.shandy.runtime;
 
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Base implementation for lifecycle-managed loader backends.
@@ -28,10 +27,9 @@ public abstract class AbstractRenderBackend implements RenderBackend {
             if (this.renderThreadExecutor.isRenderThread()) {
                 task.run();
             } else {
-                CompletableFuture<Void> scheduled = this.renderThreadExecutor.submit(task);
-                // The dispatcher contract is asynchronous off-thread. The future
-                // remains observable to executor implementations/logging; the
-                // registry cannot synchronously report a later task failure.
+                // Off-thread destruction is asynchronous. The executor owns
+                // reporting failures that occur after the task is enqueued.
+                this.renderThreadExecutor.submit(task);
             }
         });
     }
