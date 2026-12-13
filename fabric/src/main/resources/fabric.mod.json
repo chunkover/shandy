@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "shandy",
+  "version": "${version}",
+  "name": "Shandy",
+  "description": "A shader-optional rendering framework for Minecraft mods.",
+  "environment": "client",
+  "entrypoints": {
+    "main": [
+      "dev.chunkover.shandy.fabric.ShandyFabric"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25"
+  }
+}
