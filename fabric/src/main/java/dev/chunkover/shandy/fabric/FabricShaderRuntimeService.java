@@ -12,7 +12,6 @@ import dev.chunkover.shandy.runtime.ShaderSourceRepository;
 import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.Executor;
 
@@ -27,7 +26,6 @@ import java.util.concurrent.Executor;
 public final class FabricShaderRuntimeService implements AutoCloseable {
     private static FabricShaderRuntimeService instance;
 
-    private final FabricGpuBackend backend = new FabricGpuBackend();
     private final FabricRenderThreadExecutor renderThread = new FabricRenderThreadExecutor(
             net.minecraft.client.Minecraft.getInstance());
     private final ShaderProgramRegistry registry = new ShaderProgramRegistry();
@@ -45,6 +43,16 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
     static synchronized void install() {
         if (instance == null) {
             instance = new FabricShaderRuntimeService();
+        }
+    }
+
+    static void shutdownIfInstalled() {
+        FabricShaderRuntimeService current;
+        synchronized (FabricShaderRuntimeService.class) {
+            current = instance;
+        }
+        if (current != null) {
+            current.close();
         }
     }
 
@@ -70,10 +78,6 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
         renderThread.assertRenderThread();
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(profile, "profile");
-        if (backend.state() == dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
-            backend.initialize();
-        }
-
         Identifier pipelineId = Identifier.fromNamespaceAndPath(
                 id.namespace(), "shandy/" + id.path());
         var subpass = FabricRenderPassLayouts.firstSubpass(profile);
@@ -135,9 +139,6 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
         FabricShaderResources.unregisterReloadListener(reloadListener);
         manager.close();
         registry.close();
-        if (backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
-            backend.close();
-        }
         synchronized (FabricShaderRuntimeService.class) {
             if (instance == this) {
                 instance = null;
