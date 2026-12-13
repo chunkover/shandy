@@ -3,7 +3,7 @@ package dev.chunkover.shandy.api;
 import java.util.Map;
 
 /**
- * Factory methods for built-in shader-optional effects.
+ * Factory methods for built-in effect descriptors.
  *
  * <p>The methods create portable effect descriptions. Actual visual output
  * depends on a platform backend implementing the corresponding effect.</p>
