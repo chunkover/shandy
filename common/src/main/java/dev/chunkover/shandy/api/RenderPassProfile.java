@@ -1,14 +1,21 @@
 package dev.chunkover.shandy.api;
 
 /**
- * Describes a standard Minecraft render-pass attachment profile.
+ * Describes a render-pass attachment profile understood by Shandy's Minecraft
+ * adapters.
  *
- * <p>This is a compatibility profile, not a promise that a particular live
- * target uses these formats. A backend must select a profile matching the
- * actual render pass it is compiling for.</p>
+ * <p>Standard profiles map to Minecraft's standard layouts. {@link
+ * #FULLSCREEN_COLOR} is Shandy's explicit off-screen post-process contract:
+ * one RGBA8_UNORM color attachment, matching the fullscreen-triangle executor.
+ * It is not interchangeable with an arbitrary live main-target layout.</p>
  */
 public enum RenderPassProfile {
+    /** Minecraft's standard color-only layout. */
     COLOR_ONLY,
+    /** Minecraft's standard color-plus-depth layout. */
     COLOR_DEPTH,
-    DEPTH_ONLY
+    /** Minecraft's standard depth-only layout. */
+    DEPTH_ONLY,
+    /** Shandy off-screen fullscreen pass with one RGBA8_UNORM color attachment. */
+    FULLSCREEN_COLOR
 }
