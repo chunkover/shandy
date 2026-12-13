@@ -6,7 +6,7 @@ import java.util.Objects;
 /**
  * Immutable, fully resolved effect sequence for a declarative render pipeline.
  *
- * <p>Every effect has a known bundled shader program. This is still a
+ * <p>Every effect has a registered shader program. This is still a
  * preparation artifact, not a GPU execution plan: it does not compile programs,
  * allocate targets, bind samplers, or submit commands.</p>
  */
