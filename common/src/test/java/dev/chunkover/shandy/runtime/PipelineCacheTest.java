@@ -22,6 +22,40 @@ class PipelineCacheTest {
     }
 
     @Test
+    void emptyCacheCanPublishItsFirstPipeline() {
+        FakePipeline first = new FakePipeline("first");
+        PipelineCache<FakePipeline> cache = new PipelineCache<>();
+
+        assertEquals(0, cache.generation());
+        assertTrue(cache.tryAcquire().isEmpty());
+        assertThrows(IllegalStateException.class, cache::acquire);
+
+        assertEquals(1, cache.replace(first));
+        try (var lease = cache.tryAcquire().orElseThrow()) {
+            assertSame(first, lease.value());
+            assertEquals(1, lease.generation());
+        }
+
+        cache.close();
+        assertEquals(1, first.closeCount.get());
+    }
+
+    @Test
+    void emptyCacheDisposesFirstPipelineOnConfiguredExecutor() {
+        FakePipeline first = new FakePipeline("first");
+        java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+        PipelineCache<FakePipeline> cache = new PipelineCache<>(queue::add);
+
+        cache.replace(first);
+        cache.close();
+
+        assertEquals(1, queue.size());
+        assertEquals(0, first.closeCount.get());
+        queue.remove().run();
+        assertEquals(1, first.closeCount.get());
+    }
+
+    @Test
     void publishesReplacementAndClosesUnleasedOldPipeline() {
         FakePipeline first = new FakePipeline("first");
         FakePipeline second = new FakePipeline("second");
