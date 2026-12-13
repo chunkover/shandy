@@ -4,14 +4,8 @@ plugins {
 
 dependencies {
     compileOnly(project(":common"))
-    modImplementation("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
-    modImplementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
-}
-
-configurations {
-    compileOnly {
-        extendsFrom(configurations.getByName("modImplementation"))
-    }
+    compileOnly("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
+    compileOnly("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
 }
 
 tasks.processResources {
