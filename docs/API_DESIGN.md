@@ -321,3 +321,41 @@ The adapters are currently loader-facing integration APIs, not yet the final
 single cross-loader `Shandy.postProcessing()` facade. A caller still needs a
 resolved `FullscreenEffectPlan`; automatic plan construction, effect-chain
 ping-pong, and a user-facing configuration lifecycle remain future work.
+
+
+## 20. Common post-processing facade (implemented, single-effect scope)
+
+Client mods can use the loader-independent facade without importing Fabric,
+NeoForge, Minecraft GPU, or shader-runtime types:
+
+```java
+var session = Shandy.postProcessing()
+        .add(Effects.grayscale())
+        .enable();
+
+// Later, on the render thread:
+session.close();
+```
+
+The loader entrypoints install their corresponding backend during Shandy
+bootstrap. The facade builds a world-to-screen declarative pipeline, resolves
+it through `EffectPlans` and `FullscreenEffectPlans`, and delegates the
+validated plan to the loader adapter. `enable()` and `Session.close()` must
+run on the Minecraft render thread because installation and listener removal
+touch loader-owned rendering state.
+
+The facade currently accepts exactly one effect per session. Only
+`Effects.grayscale()` has a bundled executable shader binding. Calls using
+multiple effects, blur, bloom, vignette, or any other unresolved descriptor
+fail explicitly. This is intentional: the facade must not claim an effect is
+active when no compatible shader pipeline exists. Multiple-effect chains
+remain blocked until ping-pong render targets and their lifecycle are
+implemented.
+
+The returned `PostProcessing.Session` is idempotently closeable and removes
+the frame listener through the existing fullscreen controller. It does not
+unregister shared shader programs; those remain owned by the loader shader
+runtime. The API hides shader and GPU implementation details from ordinary
+callers, but this first facade is not yet a complete effect manager: automatic
+resize policy, multi-effect scheduling, render-stage selection, and in-game
+smoke-test coverage remain outstanding.
