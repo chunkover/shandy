@@ -43,7 +43,7 @@ Implemented foundations currently include:
 Important limits:
 
 - The common `Shandy.postProcessing()` facade is now connected to both loader adapters. It can install the bundled grayscale fullscreen effect without exposing shader or GPU APIs to callers.
-- A CPU-only ping-pong chain planner now assigns ordered passes to alternating intermediate buffers and validates non-aliasing/dependencies. The high-level facade and loader runtime still support exactly one effect per session; multi-effect execution remains disabled until the two-target lifecycle and pass routing are implemented.
+- Both loader adapters now execute ordered chains through two owned ping-pong targets. The high-level facade resolves and installs chains when every effect has a bundled shader program. Only grayscale currently has one, so repeated grayscale is the available multi-pass validation case.
 - Only `Effects.grayscale()` currently has a bundled shader binding. `blur`, `bloom`, and `vignette` remain descriptors without executable bundled programs.
 - Call `enable()` and close the returned session on Minecraft's render thread. The current implementation owns a frame listener and per-frame GPU resources for the session.
 - Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
@@ -65,7 +65,7 @@ var grayscale = Shandy.postProcessing()
 grayscale.close();
 ```
 
-`enable()` currently supports one world-to-screen effect and must be called on the render thread. The only bundled effect currently executable through this facade is grayscale. Calling it with multiple effects or with descriptors such as blur, bloom, or vignette fails explicitly instead of silently doing nothing.
+`enable()` supports world-to-screen effect chains when every requested effect has a bundled shader program, and must be called on the render thread. At present only grayscale has a bundled executable program; repeated grayscale can exercise multi-pass execution. Blur, bloom, and vignette still fail explicitly.
 
 ## Modules
 

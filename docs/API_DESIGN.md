@@ -317,13 +317,10 @@ with the same render-pass profile as idempotent. Attempting to register the same
 ID with a different profile fails explicitly. Program registrations remain
 owned by the loader runtime service until client shutdown.
 
-The adapters are currently loader-facing integration APIs, not yet the final
-single cross-loader `Shandy.postProcessing()` facade. A caller still needs a
-resolved `FullscreenEffectPlan`; automatic plan construction, effect-chain
-ping-pong, and a user-facing configuration lifecycle remain future work.
+The loader-facing APIs are used by the common `Shandy.postProcessing()` facade. It resolves one effect to `FullscreenEffectPlan` and multiple effects to `FullscreenEffectChainPlan`, then delegates to the matching loader backend.
 
 
-## 20. Common post-processing facade (implemented, single-effect scope)
+## 20. Common post-processing facade (implemented)
 
 Client mods can use the loader-independent facade without importing Fabric,
 NeoForge, Minecraft GPU, or shader-runtime types:
@@ -344,24 +341,12 @@ validated plan to the loader adapter. `enable()` and `Session.close()` must
 run on the Minecraft render thread because installation and listener removal
 touch loader-owned rendering state.
 
-The facade currently accepts exactly one effect per session. Only
-`Effects.grayscale()` has a bundled executable shader binding. Calls using
-multiple effects, blur, bloom, vignette, or any other unresolved descriptor
-fail explicitly. This is intentional: the facade must not claim an effect is
-active when no compatible shader pipeline exists. Multiple-effect chains
-remain blocked until ping-pong render targets and their lifecycle are
-implemented.
+The facade accepts ordered effect chains when every effect resolves to a bundled executable shader. At present only `Effects.grayscale()` has such a binding, so repeating grayscale is the currently available multi-pass validation case. Blur, bloom, vignette, and other unresolved descriptors fail explicitly.
 
-The returned `PostProcessing.Session` is idempotently closeable and removes
-the frame listener through the existing fullscreen controller. It does not
-unregister shared shader programs; those remain owned by the loader shader
-runtime. The API hides shader and GPU implementation details from ordinary
-callers, but this first facade is not yet a complete effect manager: automatic
-resize policy, multi-effect scheduling, render-stage selection, and in-game
-smoke-test coverage remain outstanding.
+The returned `PostProcessing.Session` removes its frame listener through the single-effect or chain controller. It does not unregister shared shader programs; those remain owned by the loader shader runtime. The API hides shader and GPU implementation details from ordinary callers. Render-stage selection, broader effect coverage, and in-game smoke-test coverage remain outstanding.
 
 
-## 21. Ping-pong chain planning (implemented; execution pending)
+## 21. Ping-pong chain planning and loader execution (implemented; in-game verification pending)
 
 `FullscreenEffectPlans.resolveChain(EffectPlan)` now produces a deterministic,
 CPU-only pass assignment for an ordered world-to-screen effect sequence.
@@ -371,15 +356,7 @@ plan records which buffer must be composited to the screen. The immutable plan
 validates dependency continuity, final-buffer identity, and read/write
 non-aliasing before any GPU allocation is considered.
 
-This is an execution-planning foundation, not a claim that effect chains are
-rendered in-game. The current Fabric and NeoForge adapters still expose only
-one intermediate output target and the single-effect controller. The
-`PostProcessing` facade therefore continues to reject multiple effects.
-The bundled catalog also still provides only the grayscale shader; repeating
-grayscale is useful for exercising planner correctness but is not a meaningful
-multi-effect product feature. Next runtime work must allocate and resize two
-owned targets transactionally, route each pass to the correct views, acquire
-all required pipeline leases safely, and composite the final buffer.
+The common chain controller and both loader adapters now execute this plan using two owned ping-pong targets. The controller acquires every effect and composite pipeline lease before drawing, routes passes in order, composites the final buffer, and releases all frame resources. The catalog still provides only grayscale, so repeated grayscale is an execution validation case rather than a meaningful multi-effect product feature. In-game smoke testing remains outstanding.
 
 
 ## 22. Transactional fullscreen target-pair ownership (implemented)
@@ -396,7 +373,7 @@ wired into Fabric or NeoForge frame snapshots; the active render path still
 uses one intermediate target and the public facade still rejects effect chains.
 
 
-## 23. Loader-neutral effect-chain orchestration (implemented; adapters pending)
+## 23. Loader-neutral effect-chain orchestration (implemented)
 
 `FullscreenEffectChainController` manages callback registration and frame-scoped
 pipeline leases for a `FullscreenEffectChainPlan`. It acquires every pass and
@@ -405,10 +382,7 @@ skips the whole frame rather than rendering a partial chain. It then dispatches
 passes in plan order, composites the declared final buffer, and releases the
 sampler and all leases even when a pass fails.
 
-The backend receives the opaque callback snapshot and each pass assignment.
-Fabric and NeoForge do not yet implement this backend contract. Their active
-path and the public `PostProcessing` facade remain single-effect only; this
-class is not evidence of in-game multi-effect rendering.
+The backend receives the callback snapshot and each pass assignment. Fabric and NeoForge implement this contract through their loader shader runtime, RenderPearl fullscreen pass, and target-pair owners. The public facade routes multiple resolved effects to this controller. This is source/build-verified integration, not yet proof of visible in-game output.
 
 
 ## 24. Ping-pong callback resource contract
@@ -421,6 +395,4 @@ views without exposing GPU types to common code.
 Both loader modules now have a transactional `MinecraftFullscreenTargetPair`
 owner. It allocates both RGBA8 targets before publishing a replacement; if
 allocation of the second target fails, the first new target is retired and the
-previous pair remains active. The pair itself is not yet wired into render
-callbacks or the chain controller. The existing single-effect callback remains
-the only active GPU execution path.
+previous pair remains active. The pair is wired into dedicated chain callbacks on both loaders. The callbacks expose borrowed scene/A/B views, validate callback identity and resource compatibility, execute each planned pass, and composite the final buffer. Single-effect callbacks remain separate and cannot be registered while a chain callback is active.

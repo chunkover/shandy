@@ -14,6 +14,7 @@ public final class ShandyNeoForge {
         NeoForgeShaderRuntimeService.install();
         NeoForgeRenderTargetEvents.install();
         NeoForgeFullscreenEffects.installAsDefaultBackend();
+        dev.chunkover.shandy.api.PostProcessing.installChainBackend(NeoForgeFullscreenEffectChains::install);
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on NeoForge");
     }
 }

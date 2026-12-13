@@ -13,6 +13,7 @@ public final class ShandyFabric implements ModInitializer {
         FabricShaderResources.install();
         FabricShaderRuntimeService.install();
         FabricFullscreenEffects.installAsDefaultBackend();
+        dev.chunkover.shandy.api.PostProcessing.installChainBackend(FabricFullscreenEffectChains::install);
         Shandy.LOGGER.log(System.Logger.Level.INFO, "Shandy initialized on Fabric");
     }
 }

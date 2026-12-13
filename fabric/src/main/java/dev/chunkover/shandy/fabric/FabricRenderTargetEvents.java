@@ -95,6 +95,9 @@ public final class FabricRenderTargetEvents {
         if (!FULLSCREEN_LISTENERS.isEmpty()) {
             throw new IllegalStateException("Single-effect and effect-chain listeners cannot be active together");
         }
+        if (!CHAIN_LISTENERS.isEmpty()) {
+            throw new IllegalStateException("Only one fullscreen effect-chain session may be active at a time");
+        }
         CHAIN_LISTENERS.add(Objects.requireNonNull(listener, "listener"));
     }
 
