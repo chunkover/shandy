@@ -20,7 +20,7 @@ The current common module contains:
 - `RenderPipeline`: immutable source/effect/target description.
 - `RenderPipelines`: builder for the current descriptor model.
 
-These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The common API now also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. These types establish resource identity and source lookup. Fabric and NeoForge resource-pack ingestion and loader-neutral GLSL include preprocessing are implemented; GLSL compilation, reflection, uniform binding, and GPU pipeline execution remain pending. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
+These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect. The common API now also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. These types establish resource identity and source lookup. Fabric and NeoForge resource-pack ingestion, loader-neutral GLSL include preprocessing, and complete vertex/fragment program preparation are implemented; GLSL compilation, reflection, uniform binding, and GPU pipeline execution remain pending. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view. Fabric and NeoForge expose loader-specific synchronous callbacks for the Minecraft main world color target; the snapshot is valid only for the duration of the callback.
 
 ### Shader source snapshots and reload publication
 
@@ -210,3 +210,20 @@ Java-only source data, but it does not extend native-resource lifetime.
 The lease protects lifetime; it does not make a compiler thread-safe, cancel
 compilation, or permit use after the lease closes. A caller must close the
 lease only after every task using the snapshot has completed.
+
+
+## 15. Complete shader-program preprocessing (implemented)
+
+`ShaderProgramPreprocessor` prepares a program identified by one
+`ShaderResourceId`. It resolves the vertex and fragment stages from the same
+`ShaderSource` instance, expands Shandy include directives in both stages,
+and returns immutable preprocessed stage text with source-line mappings.
+Missing stages and include failures are returned as structured diagnostics;
+a partial program is never returned as successful.
+
+The preprocessor is synchronous and loader-neutral. The caller controls the
+source-generation boundary: use one captured snapshot for both stages, and
+hold a `SnapshotLease` around the later asynchronous compiler operation if
+that operation can access generation-owned resources. Program preprocessing
+does not compile GLSL, reflect descriptors, allocate GPU objects, or imply
+that a shader is renderable.
