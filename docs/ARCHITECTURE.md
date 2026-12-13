@@ -102,7 +102,8 @@ Implemented common runtime contracts in `dev.chunkover.shandy.runtime`:
 - Fabric and NeoForge adapters delegate to the Minecraft client event loop;
 - `RenderBackend` is the loader-neutral backend SPI;
 - `AbstractRenderBackend` enforces render-thread lifecycle transitions and retryable cleanup;
-- `ResourceEpoch` / `ResourceEpochToken` provide generation-based stale-handle detection.
+- `ResourceEpoch` / `ResourceEpochToken` provide generation-based stale-handle detection;
+- `ResourceHandle`, `ResourceOwner`, and `ResourceLifetime` describe opaque resources without exposing GPU objects.
 
 These are common contracts and lifecycle primitives. `AbstractRenderBackend` provides a tested lifecycle implementation, but no concrete loader backend or GPU pass execution exists yet. Fabric and NeoForge now have render-thread executor adapters that delegate to `Minecraft.isSameThread()` and `Minecraft.execute(Runnable)`; they do not create an independent thread.
 
@@ -174,7 +175,7 @@ Not implemented:
 - runtime render hooks;
 - executable render backend;
 - automatic lifecycle registration of concrete loader backends;
-- GPU resource handles and their lease/access semantics (the epoch primitive alone is not a complete resource manager);
+- GPU resource allocation, lease/access semantics, and ownership enforcement (the current handle is metadata only);
 - GPU resource manager;
 - render graph compiler/scheduler;
 - actual built-in shader/effect execution;
