@@ -27,8 +27,7 @@ import java.util.concurrent.Executor;
 public final class FabricShaderRuntimeService implements AutoCloseable {
     private static FabricShaderRuntimeService instance;
 
-    private final FabricRenderThreadExecutor renderThread = new FabricRenderThreadExecutor(
-            net.minecraft.client.Minecraft.getInstance());
+    private FabricRenderThreadExecutor renderThread;
     private final ShaderProgramRegistry registry = new ShaderProgramRegistry();
     private final ShaderProgramRuntimeManager<CompiledRenderPipeline> manager =
             new ShaderProgramRuntimeManager<>(registry);
@@ -89,13 +88,13 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
 
     private void register(ShaderResourceId id, RenderPassProfile profile) {
         ensureOpen();
-        renderThread.assertRenderThread();
+        renderThread().assertRenderThread();
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(profile, "profile");
         Identifier pipelineId = Identifier.fromNamespaceAndPath(
                 id.namespace(), "shandy/" + id.path());
         var subpass = FabricRenderPassLayouts.firstSubpass(profile);
-        Executor renderExecutor = task -> renderThread.submit(task);
+        Executor renderExecutor = task -> renderThread().submit(task);
         ShaderPipelineRuntime<CompiledRenderPipeline> runtime = new ShaderPipelineRuntime<>(
                 FabricShaderResources.sourceRepository(),
                 renderExecutor,
@@ -135,6 +134,13 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
             }
             return instance;
         }
+    }
+
+    private synchronized FabricRenderThreadExecutor renderThread() {
+        if (renderThread == null) {
+            renderThread = new FabricRenderThreadExecutor(net.minecraft.client.Minecraft.getInstance());
+        }
+        return renderThread;
     }
 
     private void ensureOpen() {
