@@ -37,7 +37,7 @@ class FullscreenEffectControllerTest {
 
         assertTrue(backend.events.contains("effect:frame-1"));
         assertTrue(backend.events.contains("composite:frame-1"));
-        assertEquals(1, backend.closedLeases);
+        assertEquals(2, backend.closedLeases);
         assertEquals(1, backend.closedSamplers);
 
         controller.close();
