@@ -42,7 +42,7 @@ public final class ShaderPipelineRuntime<T extends AutoCloseable> implements Aut
         Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
         Objects.requireNonNull(compiler, "compiler");
 
-        cache = new PipelineCache<>(disposalDispatcher);
+        cache = PipelineCache.empty(disposalDispatcher);
         PipelineReloadCoordinator<T> publication = new PipelineReloadCoordinator<>(
                 cache, publicationExecutor, disposalDispatcher);
         reloader = new ShaderPipelineReloader<>(sources, publication, compiler);
