@@ -4,14 +4,18 @@
 
 Shandy is a Minecraft rendering framework, not a collection of shader files. It aims to offer a shader-optional high-level API while keeping lower-level extension points available to advanced mod developers.
 
+## Target platform
+
+The initial target is Minecraft **26.4**, Java **25**, Fabric, and NeoForge.
+
+The build uses **Architectury Loom's no-remap variant** to coordinate the multi-loader project. Minecraft 26.x is distributed unobfuscated, so the initial build does not need the older named/intermediary remapping pipeline. Architectury API is not a runtime dependency of the rendering core; use it only if a concrete loader-neutral need appears.
+
 ## Module boundaries
 
 - **common** owns loader-independent API types, effect descriptors, pipeline models, and validation.
 - **fabric** owns Fabric entrypoints, Minecraft rendering hooks, and the Fabric implementation of the rendering backend.
 - **neoforge** owns NeoForge entrypoints, Minecraft rendering hooks, and the NeoForge implementation of the rendering backend.
-- **examples** contains a small consumer mod used to validate the public developer experience.
-
-Architectury Loom is intended to coordinate the multi-loader build. Architectury API may be used where it provides useful loader-neutral services, but the rendering core must not depend on Architectury-specific rendering abstractions.
+- **examples** will contain a small consumer mod used to validate the public developer experience.
 
 ## Rendering layers
 
@@ -32,4 +36,4 @@ Architectury Loom is intended to coordinate the multi-loader build. Architectury
 
 ## Initial implementation scope
 
-The first milestone establishes a pure-Java pipeline description and effect descriptors. The next milestone adds a backend contract and a minimal in-game pass on one Minecraft version, then ports that integration to the second loader.
+The first milestone establishes a pure-Java pipeline description and effect descriptors. The next milestone adds a backend contract and a minimal in-game pass, then validates that integration on both loaders.
