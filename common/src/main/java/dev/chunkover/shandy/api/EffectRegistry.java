@@ -158,7 +158,7 @@ public final class EffectRegistry {
             for (int index = registrations.size() - 1; index >= 0; index--) {
                 try {
                     registrations.get(index).close();
-                } catch (RuntimeException failure) {
+                } catch (RuntimeException | Error failure) {
                     if (aggregate == null) {
                         aggregate = new IllegalStateException("Failed to close effect registration group");
                     }
