@@ -1,10 +1,7 @@
 plugins {
     id("dev.architectury.loom-no-remap") version "1.17.495" apply false
-    id("architectury-plugin") version "3.5-SNAPSHOT"
-}
-
-architectury {
-    minecraft = providers.gradleProperty("minecraft_version").get()
+    id("architectury-plugin") version "3.5-SNAPSHOT" apply false
+    id("net.neoforged.moddev") version "2.0.150" apply false
 }
 
 allprojects {
@@ -19,9 +16,6 @@ allprojects {
 }
 
 subprojects {
-    apply(plugin = "dev.architectury.loom-no-remap")
-    apply(plugin = "architectury-plugin")
-
     plugins.withId("java") {
         extensions.configure<JavaPluginExtension> {
             toolchain {
