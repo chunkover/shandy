@@ -28,6 +28,10 @@ final class MinecraftShaderApi {
         return source.getInclude(id);
     }
 
+    static CompiledRenderPipeline finish(CompiledRenderPipeline.Pending pending) {
+        return pending.finishCompile();
+    }
+
     static CompiledRenderPipeline.Pending compile(
             PipelineBuilder builder,
             RenderPipeline pipeline,
