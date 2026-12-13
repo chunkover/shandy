@@ -36,6 +36,7 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
     private final java.util.function.Consumer<ShaderSourceRepository.Snapshot> reloadListener =
             ignored -> reloadAll();
     private final Map<ShaderResourceId, RenderPassProfile> registeredProfiles = new HashMap<>();
+    private final Map<ShaderResourceId, Boolean> registeredParameterized = new HashMap<>();
     private boolean closed;
 
     private NeoForgeShaderRuntimeService() {
@@ -66,9 +67,9 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
      * .fsh resources must already be available in the repository or a later
      * resource reload will attempt compilation.</p>
      */
-    public static void registerProgram(ShaderResourceId id, RenderPassProfile profile) {
+    public static void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
         NeoForgeShaderRuntimeService service = requireInstance();
-        service.register(id, profile);
+        service.register(id, profile, parameterized);
     }
 
     /**
@@ -89,7 +90,7 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         return requireInstance().manager.programIds();
     }
 
-    private void register(ShaderResourceId id, RenderPassProfile profile) {
+    private void register(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
         ensureOpen();
         renderThread().assertRenderThread();
         Objects.requireNonNull(id, "id");
@@ -107,19 +108,22 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
                         program,
                         pipelineId,
                         subpass,
+                        parameterized,
                         ForkJoinPool.commonPool(),
                         renderExecutor
                 )
         );
         RenderPassProfile previousProfile = registeredProfiles.get(id);
         if (previousProfile != null) {
-            if (previousProfile != profile) {
-                throw new IllegalArgumentException("Shader program is already registered with profile " + previousProfile + ": " + id);
+            boolean previousParameterized = registeredParameterized.getOrDefault(id, false);
+            if (previousProfile != profile || previousParameterized != parameterized) {
+                throw new IllegalArgumentException("Shader program is already registered with incompatible pipeline metadata: " + id);
             }
             return;
         }
         manager.register(id, runtime);
         registeredProfiles.put(id, profile);
+        registeredParameterized.put(id, parameterized);
         runtime.reload(id).whenComplete((result, failure) -> {
             if (failure != null) {
                 Shandy.LOGGER.log(
@@ -193,6 +197,7 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         NeoForgeShaderResources.unregisterReloadListener(reloadListener);
         manager.close();
         registeredProfiles.clear();
+        registeredParameterized.clear();
         registry.close();
         synchronized (NeoForgeShaderRuntimeService.class) {
             if (instance == this) {
