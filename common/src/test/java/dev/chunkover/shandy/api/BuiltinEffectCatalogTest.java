@@ -17,10 +17,11 @@ class BuiltinEffectCatalogTest {
                 BuiltinEffectCatalog.shaderProgram(Effects.sepia()));
     }
 
-    @Test void exposesVignetteParameterSchemaWithoutClaimingShaderSupport() {
+    @Test void resolvesParameterizedVignetteProgram() {
         var schema = BuiltinEffectCatalog.parameterSchema(Effects.vignette(0.4)).orElseThrow();
         assertEquals(16, schema.pack(Effects.vignette(0.4)).byteSize());
-        assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.vignette(0.4)).isEmpty());
+        assertEquals(java.util.Optional.of(new ShaderResourceId("shandy", "examples/post/vignette")),
+                BuiltinEffectCatalog.shaderProgram(Effects.vignette(0.4)));
     }
 
     @Test void rejectsInvalidParametersDuringProgramResolution() {
@@ -33,7 +34,8 @@ class BuiltinEffectCatalogTest {
     @Test void reportsEffectsWithoutBundledProgramsAsUnsupported() {
         assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.blur(4.0)).isEmpty());
         assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.bloom(0.5)).isEmpty());
-        assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.vignette(0.4)).isEmpty());
+        assertEquals(java.util.Optional.of(new ShaderResourceId("shandy", "examples/post/vignette")),
+                BuiltinEffectCatalog.shaderProgram(Effects.vignette(0.4)));
         assertTrue(BuiltinEffectCatalog.shaderProgram(
                 new RenderEffect("shandy:grayscale", java.util.Map.of("strength", 1.0))).isEmpty());
         assertTrue(BuiltinEffectCatalog.shaderProgram(
