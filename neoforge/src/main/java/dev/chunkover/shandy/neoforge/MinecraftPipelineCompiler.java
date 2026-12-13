@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 
 /**
  * Starts Minecraft 26.4 pipeline setup on the supplied render executor,
@@ -28,14 +29,14 @@ final class MinecraftPipelineCompiler {
     }
 
     static CompletableFuture<Optional<CompiledRenderPipeline>> compile(
-            GpuDevice device,
+            Supplier<GpuDevice> deviceSupplier,
             ShaderProgramPreprocessor.Program program,
             Identifier pipelineId,
             RenderPassLayout.Subpass subpass,
             Executor compilationExecutor,
             Executor renderExecutor
     ) {
-        Objects.requireNonNull(device, "device");
+        Objects.requireNonNull(deviceSupplier, "deviceSupplier");
         Objects.requireNonNull(program, "program");
         Objects.requireNonNull(pipelineId, "pipelineId");
         Objects.requireNonNull(subpass, "subpass");
@@ -43,6 +44,7 @@ final class MinecraftPipelineCompiler {
         Objects.requireNonNull(renderExecutor, "renderExecutor");
 
         return PipelineCompilationCoordinator.startOn(renderExecutor, () -> {
+            GpuDevice device = Objects.requireNonNull(deviceSupplier.get(), "deviceSupplier returned null");
             MinecraftShaderSource source = null;
             PipelineBuilder builder = null;
             try {
