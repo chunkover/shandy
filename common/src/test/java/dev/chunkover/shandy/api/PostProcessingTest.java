@@ -5,6 +5,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PostProcessingTest {
+    @Test void retriesSessionCloseAfterDelegateFailure() {
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        PostProcessing.Session session = new PostProcessing.Session(() -> {
+            if (attempts.incrementAndGet() == 1) {
+                throw new IllegalStateException("transient close failure");
+            }
+        });
+
+        assertThrows(IllegalStateException.class, session::close);
+        session.close();
+        session.close();
+        org.junit.jupiter.api.Assertions.assertEquals(2, attempts.get());
+    }
+
     @Test void rejectsAnEmptyEffectList() {
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> PostProcessing.create().enable());

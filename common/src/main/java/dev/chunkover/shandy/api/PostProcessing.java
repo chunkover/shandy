@@ -3,7 +3,6 @@ package dev.chunkover.shandy.api;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Beginner-friendly entry point for installing world-to-screen post-processing effects. */
@@ -98,13 +97,18 @@ public final class PostProcessing {
     /** Handle for an installed effect chain; close it to stop applying effects. */
     public static final class Session implements AutoCloseable {
         private final AutoCloseable delegate;
-        private final AtomicBoolean closed = new AtomicBoolean();
-        private Session(AutoCloseable delegate) { this.delegate = delegate; }
+        private boolean closed;
+        Session(AutoCloseable delegate) { this.delegate = delegate; }
 
-        @Override public void close() {
-            if (!closed.compareAndSet(false, true)) return;
+        /**
+         * Closes the installed backend session. A failed close remains retryable:
+         * the session is marked closed only after the delegate confirms success.
+         */
+        @Override public synchronized void close() {
+            if (closed) return;
             try {
                 delegate.close();
+                closed = true;
             } catch (RuntimeException | Error failure) {
                 throw failure;
             } catch (Exception failure) {
