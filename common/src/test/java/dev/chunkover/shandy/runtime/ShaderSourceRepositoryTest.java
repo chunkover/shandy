@@ -1,59 +1,110 @@
 package dev.chunkover.shandy.runtime;
 
 import dev.chunkover.shandy.api.ShaderResourceId;
-import dev.chunkover.shandy.api.ShaderStage;
 import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShaderSourceRepositoryTest {
-    private static final ShaderResourceId SHADER =
-            new ShaderResourceId("example", "post/test");
-
-    @Test
-    void startsWithAnEmptyGenerationZeroSnapshot() {
-        ShaderSourceRepository repository = new ShaderSourceRepository();
-
-        assertEquals(0L, repository.snapshot().generation());
-        assertTrue(repository.snapshot().find(SHADER, ShaderStage.FRAGMENT).isEmpty());
+    private static ShaderResourceId id(String value) {
+        return ShaderResourceId.parse(value);
     }
 
     @Test
-    void publishesNewSnapshotWithIncreasingGeneration() {
+    void publishesMonotonicallyIncreasingGenerations() {
         ShaderSourceRepository repository = new ShaderSourceRepository();
-        ShaderSourceRepository.Snapshot published = repository.publish(source("new"));
+        var first = repository.publish(ShaderSourceMap.builder().build());
+        var second = repository.publish(ShaderSourceMap.builder().build());
 
-        assertEquals(1L, published.generation());
-        assertSame(published, repository.snapshot());
-        assertEquals("new", repository.snapshot().find(SHADER, ShaderStage.FRAGMENT).orElseThrow());
+        assertEquals(1L, first.generation());
+        assertEquals(2L, second.generation());
+        assertSame(second, repository.snapshot());
     }
 
     @Test
-    void previouslyCapturedSnapshotRemainsStableAfterReload() {
+    void capturedSnapshotsRemainStableAfterPublication() {
         ShaderSourceRepository repository = new ShaderSourceRepository();
-        repository.publish(source("first"));
-        ShaderSourceRepository.Snapshot compilationSnapshot = repository.snapshot();
-
-        repository.publish(source("second"));
-
-        assertEquals(1L, compilationSnapshot.generation());
-        assertEquals("first", compilationSnapshot.find(SHADER, ShaderStage.FRAGMENT).orElseThrow());
-        assertEquals(2L, repository.snapshot().generation());
-        assertEquals("second", repository.snapshot().find(SHADER, ShaderStage.FRAGMENT).orElseThrow());
-    }
-
-    @Test
-    void rejectsNullWithoutReplacingCurrentSnapshot() {
-        ShaderSourceRepository repository = new ShaderSourceRepository();
-        ShaderSourceRepository.Snapshot before = repository.snapshot();
-
-        assertThrows(NullPointerException.class, () -> repository.publish(null));
-        assertSame(before, repository.snapshot());
-    }
-
-    private static ShaderSourceMap source(String text) {
-        return ShaderSourceMap.builder()
-                .shader(SHADER, ShaderStage.FRAGMENT, text)
+        var firstMap = ShaderSourceMap.builder()
+                .shader(id("example:test"), dev.chunkover.shandy.api.ShaderStage.FRAGMENT, "first")
                 .build();
+        var secondMap = ShaderSourceMap.builder()
+                .shader(id("example:test"), dev.chunkover.shandy.api.ShaderStage.FRAGMENT, "second")
+                .build();
+
+        var first = repository.publish(firstMap);
+        repository.publish(secondMap);
+
+        assertEquals("first", first.find(id("example:test"),
+                dev.chunkover.shandy.api.ShaderStage.FRAGMENT).orElseThrow());
+        assertEquals("second", repository.snapshot().find(id("example:test"),
+                dev.chunkover.shandy.api.ShaderStage.FRAGMENT).orElseThrow());
+    }
+
+    @Test
+    void retiresOldGenerationOnlyAfterItsLastLeaseCloses() {
+        ShaderSourceRepository repository = new ShaderSourceRepository();
+        AtomicInteger disposed = new AtomicInteger();
+        var oldSnapshot = repository.publish(ShaderSourceMap.builder()
+                .include(id("example:include"), "const float A = 1.0;")
+                .build(), disposed::incrementAndGet);
+        var firstLease = repository.acquire();
+        var secondLease = repository.acquire();
+
+        assertSame(oldSnapshot, firstLease.snapshot());
+        repository.publish(ShaderSourceMap.builder().build());
+
+        assertEquals(0, disposed.get());
+        assertEquals("const float A = 1.0;",
+                firstLease.snapshot().findInclude(id("example:include")).orElseThrow());
+
+        firstLease.close();
+        assertEquals(0, disposed.get());
+        secondLease.close();
+        assertEquals(1, disposed.get());
+        secondLease.close();
+        assertEquals(1, disposed.get());
+    }
+
+    @Test
+    void disposesImmediatelyWhenRetiredGenerationHasNoLeases() {
+        ShaderSourceRepository repository = new ShaderSourceRepository();
+        AtomicInteger disposed = new AtomicInteger();
+
+        repository.publish(ShaderSourceMap.builder().build(), disposed::incrementAndGet);
+        repository.publish(ShaderSourceMap.builder().build());
+
+        assertEquals(1, disposed.get());
+    }
+
+    @Test
+    void repositoryCloseRetiresCurrentGenerationAndWaitsForLeases() {
+        ShaderSourceRepository repository = new ShaderSourceRepository();
+        AtomicInteger disposed = new AtomicInteger();
+        repository.publish(ShaderSourceMap.builder().build(), disposed::incrementAndGet);
+        var lease = repository.acquire();
+
+        repository.close();
+        assertEquals(0, disposed.get());
+        assertThrows(IllegalStateException.class, repository::snapshot);
+        assertThrows(IllegalStateException.class, repository::acquire);
+        assertThrows(IllegalStateException.class,
+                () -> repository.publish(ShaderSourceMap.builder().build()));
+
+        lease.close();
+        assertEquals(1, disposed.get());
+        repository.close();
+        assertEquals(1, disposed.get());
+    }
+
+    @Test
+    void rejectsUseOfClosedSnapshotLease() {
+        ShaderSourceRepository repository = new ShaderSourceRepository();
+        var lease = repository.acquire();
+        lease.close();
+
+        assertTrue(lease.isClosed());
+        assertThrows(IllegalStateException.class, lease::snapshot);
     }
 }
