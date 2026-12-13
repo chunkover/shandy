@@ -1,8 +1,18 @@
 # Shandy
 
-Shandy is a developer-oriented rendering framework for Minecraft mods.
+Shandy is a shader-agnostic rendering framework for Minecraft mods.
 
 Its goal is to make common rendering effects and composable render pipelines accessible through a high-level Java API, while retaining an escape hatch for custom shaders and lower-level rendering work.
+
+## Initial target
+
+- Minecraft 26.4
+- Java 25
+- Fabric
+- NeoForge
+- Architectury Loom (no-remap)
+
+Architectury Loom coordinates the multi-loader build. Architectury API is deliberately not a runtime dependency at this stage; the rendering core should remain independent of loader-specific abstractions.
 
 ## Project goals
 
@@ -15,14 +25,13 @@ Its goal is to make common rendering effects and composable render pipelines acc
 
 ## Status
 
-**Early development.** The repository currently contains the initial API and architecture foundation. It is not yet a working in-game mod: Minecraft integration, actual GPU execution, loader adapters, and compatibility testing are still pending.
+**Early development.** The repository currently contains a loader-independent pipeline description API and initial Fabric/NeoForge mod entrypoints. It is not yet a usable in-game rendering framework: no GPU effects are executed yet, and rendering hooks, backend lifecycle, resource management, and compatibility testing remain to be implemented.
 
-## Planned modules
+## Modules
 
 - `common`: loader-independent public API and pipeline model.
 - `fabric`: Fabric entrypoint and rendering adapter.
 - `neoforge`: NeoForge entrypoint and rendering adapter.
-- `examples`: example mod demonstrating API usage.
 
 ## Design principles
 
