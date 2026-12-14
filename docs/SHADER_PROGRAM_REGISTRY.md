@@ -60,3 +60,21 @@ The common registry and the Fabric/NeoForge source-generation callbacks now exis
 ## Runtime ownership helper
 
 `ShaderProgramRuntimeManager<T>` is the loader/backend-side owner for per-program `ShaderPipelineRuntime<T>` instances. A loader constructs each runtime with its concrete compiler, render publication executor, and graphics-thread disposal dispatcher, then transfers ownership with `register(id, runtime)`. The manager registers `runtime::reload` with the shared `ShaderProgramRegistry`, exposes managed IDs and `reloadAll()`, and closes each registration and runtime during teardown. The manager itself does not choose a pipeline layout or invent a default program identifier; those remain explicit loader/API decisions. Its `close()` must run on the graphics thread required by the owned runtimes.
+
+
+### Per-program retirement
+
+`ShaderProgramRuntimeManager.unregister(id)` removes one runtime from the manager
+and from the shared reload registry, then closes that runtime. It returns
+`false` when the identifier is not managed and `true` when it retires one
+runtime. Closing the manager after an individual unregister remains safe.
+
+Runtime retirement delegates native pipeline lifetime to `ShaderPipelineRuntime`
+and its `PipelineCache`: outstanding pipeline leases remain valid until their
+owners release them, and retired native pipelines are disposed through the
+configured graphics-thread dispatcher. The manager does not forcibly invalidate
+a pipeline object that an already-recorded frame still leases.
+
+This primitive is the ownership foundation for future effect-chain replacement.
+It is not yet exposed as a public consumer operation, and loader effect
+controllers do not yet acquire/release per-program registration leases.
