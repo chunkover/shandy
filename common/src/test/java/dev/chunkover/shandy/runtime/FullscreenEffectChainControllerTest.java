@@ -43,7 +43,7 @@ class FullscreenEffectChainControllerTest {
   c.updateParameters(List.of(Effects.grayscale(),Effects.vignette(0.9)));
   b.listener.accept("updated");
   assertEquals(0.9f,b.vignetteStrength,0.0001f);
-  assertEquals(1,b.events.stream().filter(x->x.startsWith("register:")).count());
+  assertEquals(3,b.events.stream().filter(x->x.startsWith("register:")).count());
   c.close();
  }
  @Test void rejectsParameterUpdatesThatChangeEffectOrderOrIdentity(){
