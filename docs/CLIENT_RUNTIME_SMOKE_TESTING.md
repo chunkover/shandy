@@ -28,7 +28,7 @@ The root `gradle build` verifies all modules and both consumer example JAR layou
 
 ### Layer 2 — client initialization and first rendered frame
 
-Run the actual Fabric and NeoForge clients with the corresponding community example mod. The example registers a namespaced parameterized effect and enables a post-processing session.
+Run the actual Fabric and NeoForge clients with the corresponding community example mod. The example registers a namespaced parameterized effect during loader client setup, then enables its GPU-backed post-processing session from the first level-render callback. This deliberately avoids creating or registering GPU resources from a mod initialization callback, which may run before Minecraft has created its rendering device.
 
 A future smoke-test harness should emit machine-readable milestones for:
 
@@ -42,6 +42,8 @@ A future smoke-test harness should emit machine-readable milestones for:
 8. Both fullscreen effect and composite passes were submitted successfully.
 
 The harness should exit the client only after the required milestones have been observed, or fail with a bounded timeout and retain the complete client log. It must not treat a timeout or forced process termination as success.
+
+The runnable consumer examples defer `PostProcessing.Builder.enable()` until a level-render callback (`LevelRenderEvents.AFTER_RENDER_PASS` on Fabric and `RenderLevelStageEvent.AfterLevel` on NeoForge). This is the first point in the example lifecycle where the render loop is actively processing a level; it avoids assuming that client initialization or `FMLClientSetupEvent.enqueueWork` implies a ready graphics context. The public synchronous `enable()` API still requires its caller to be on the graphics thread.
 
 The loader adapters emit one-time, grep-friendly markers when the corresponding events occur:
 
