@@ -47,6 +47,9 @@ public final class FabricRenderTargetEvents {
     private static FabricGpuBackend backend;
     private static MinecraftFullscreenTarget fullscreenTarget;
     private static MinecraftFullscreenTargetPair fullscreenTargetPair;
+    private static boolean loggedFirstWorldRenderCallback;
+    private static boolean loggedFirstEffectSubmission;
+    private static boolean loggedFirstCompositeSubmission;
 
     private FabricRenderTargetEvents() {
     }
@@ -187,6 +190,10 @@ public final class FabricRenderTargetEvents {
                 snapshot.height(),
                 parameters
         );
+        if (!loggedFirstEffectSubmission) {
+            loggedFirstEffectSubmission = true;
+            Shandy.LOGGER.log(System.Logger.Level.INFO, "SHANDY_SMOKE: fullscreen-effect-submitted");
+        }
     }
 
     /**
@@ -250,6 +257,10 @@ public final class FabricRenderTargetEvents {
                 snapshot.width(),
                 snapshot.height()
         );
+        if (!loggedFirstCompositeSubmission) {
+            loggedFirstCompositeSubmission = true;
+            Shandy.LOGGER.log(System.Logger.Level.INFO, "SHANDY_SMOKE: fullscreen-composite-submitted");
+        }
     }
 
 
@@ -382,6 +393,10 @@ public final class FabricRenderTargetEvents {
         int width = colorView.getWidth(0);
         int height = colorView.getHeight(0);
         long frameIndex = FRAME_INDEX.getAndIncrement();
+        if (!loggedFirstWorldRenderCallback) {
+            loggedFirstWorldRenderCallback = true;
+            Shandy.LOGGER.log(System.Logger.Level.INFO, "SHANDY_SMOKE: world-render-callback");
+        }
 
         if (backend == null) {
             backend = new FabricGpuBackend();
