@@ -44,6 +44,15 @@ public final class PostProcessing {
         AutoCloseable install(FullscreenEffectChainPlan plan);
     }
 
+    /** Optional capability implemented by sessions that support live parameter updates. */
+    public interface ParameterUpdatable {
+        /**
+         * Atomically replaces parameter values for the already-installed effects.
+         * Effect IDs and order must remain unchanged; shader pipelines are not rebuilt.
+         */
+        void updateParameters(List<RenderEffect> effects);
+    }
+
     public static final class Builder {
         private final List<RenderEffect> effects = new ArrayList<>();
         private Builder() {}
@@ -99,6 +108,23 @@ public final class PostProcessing {
         private final AutoCloseable delegate;
         private boolean closed;
         Session(AutoCloseable delegate) { this.delegate = delegate; }
+
+        /**
+         * Updates parameters without recompiling shaders. The number, IDs, and
+         * order of effects must match the installed chain. Values are validated
+         * against each registered effect's schema before publication.
+         */
+        public synchronized void updateParameters(List<RenderEffect> effects) {
+            if (closed) {
+                throw new IllegalStateException("Post-processing session is closed");
+            }
+            Objects.requireNonNull(effects, "effects");
+            if (!(delegate instanceof ParameterUpdatable updatable)) {
+                throw new UnsupportedOperationException(
+                        "This post-processing backend does not support live parameter updates");
+            }
+            updatable.updateParameters(List.copyOf(effects));
+        }
 
         /**
          * Closes the installed backend session. A failed close remains retryable:
