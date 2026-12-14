@@ -399,10 +399,9 @@ pipelines, so every pass in that frame observes one coherent parameter
 generation. An update racing with a frame takes effect on a subsequent frame;
 it does not mutate a block already being uploaded by the current frame.
 
-This initial live-update capability applies to ordered multi-pass chain
-sessions. The single-effect controller does not yet implement
-PostProcessing.ParameterUpdatable, so calling updateParameters on a
-single-effect session reports an unsupported capability. The API changes
-numeric parameters only: it cannot add/remove/reorder effects or change shader
-program identity. Invalid values, unknown parameters, changed IDs, and changed
-chain lengths are rejected before the new values become visible.
+This live-update capability applies to both single-effect and ordered multi-pass
+sessions. A single-effect session accepts exactly one descriptor; a chain
+session accepts one descriptor per installed pass. The API changes numeric
+parameters only: it cannot add/remove/reorder effects or change shader program
+identity. Invalid values, unknown parameters, changed IDs, and changed chain
+lengths are rejected before the new values become visible.
