@@ -43,6 +43,14 @@ A future smoke-test harness should emit machine-readable milestones for:
 
 The harness should exit the client only after the required milestones have been observed, or fail with a bounded timeout and retain the complete client log. It must not treat a timeout or forced process termination as success.
 
+The loader adapters emit one-time, grep-friendly markers when the corresponding events occur:
+
+- `SHANDY_SMOKE: world-render-callback` — a valid, sampleable main scene color target reached the loader render callback.
+- `SHANDY_SMOKE: fullscreen-effect-submitted` — the effect pass execution/submission method returned successfully.
+- `SHANDY_SMOKE: fullscreen-composite-submitted` — the composite pass execution/submission method returned successfully.
+
+These markers are emitted once per client process. The submission markers confirm that Shandy reached the respective backend submission calls without a synchronous exception; they do not prove GPU completion or pixel correctness. Pipeline publication remains independently visible in the shader runtime logs.
+
 The current controller skips a frame when either pipeline is not yet available. Therefore, merely observing that the example mod called `enable()` is insufficient; the harness must observe successful pass submission.
 
 ### Layer 3 — reload and resize
