@@ -75,6 +75,46 @@ class ShaderProgramRuntimeManagerTest {
     }
 
     @Test
+    void unregisterRetiresRuntimeAndRemovesResourceReloadRegistration() {
+        ShaderProgramRegistry registry = new ShaderProgramRegistry();
+        ShaderProgramRuntimeManager<FakePipeline> manager = new ShaderProgramRuntimeManager<>(registry);
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        ShaderResourceId id = new ShaderResourceId("demo", "post/temporary");
+        ShaderPipelineRuntime<FakePipeline> runtime = runtime(sources);
+
+        manager.register(id, runtime);
+        assertEquals(java.util.List.of(id), registry.programIds());
+        assertTrue(manager.unregister(id));
+        assertFalse(manager.unregister(id));
+        assertTrue(manager.programIds().isEmpty());
+        assertTrue(registry.programIds().isEmpty());
+        assertThrows(IllegalStateException.class, runtime::generation);
+
+        manager.close();
+        sources.close();
+        registry.close();
+    }
+
+    @Test
+    void unregisterDoesNotRemoveAnotherProgramsRuntime() {
+        ShaderProgramRegistry registry = new ShaderProgramRegistry();
+        ShaderProgramRuntimeManager<FakePipeline> manager = new ShaderProgramRuntimeManager<>(registry);
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        ShaderResourceId firstId = new ShaderResourceId("demo", "post/first");
+        ShaderResourceId secondId = new ShaderResourceId("demo", "post/second");
+        manager.register(firstId, runtime(sources));
+        manager.register(secondId, runtime(sources));
+
+        assertTrue(manager.unregister(firstId));
+        assertEquals(java.util.List.of(secondId), manager.programIds());
+        assertEquals(java.util.List.of(secondId), registry.programIds());
+
+        manager.close();
+        sources.close();
+        registry.close();
+    }
+
+    @Test
     void rejectsDuplicateRuntimeAndRegistrationAfterClose() {
         ShaderProgramRegistry registry = new ShaderProgramRegistry();
         ShaderProgramRuntimeManager<FakePipeline> manager = new ShaderProgramRuntimeManager<>(registry);
