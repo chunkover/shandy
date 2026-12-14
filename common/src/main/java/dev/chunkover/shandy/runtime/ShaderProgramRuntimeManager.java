@@ -42,6 +42,41 @@ public final class ShaderProgramRuntimeManager<T extends AutoCloseable> implemen
         runtimes.put(id, new ManagedRuntime<>(runtime, registration));
     }
 
+    /**
+     * Unregisters and retires one managed runtime. Outstanding pipeline leases
+     * remain valid until released; the runtime cache defers native disposal
+     * according to its configured graphics-thread dispatcher.
+     *
+     * @return true when a runtime was found and retired, false when absent
+     */
+    public boolean unregister(ShaderResourceId id) {
+        Objects.requireNonNull(id, "id");
+        ManagedRuntime<T> retiring;
+        synchronized (this) {
+            ensureOpen();
+            retiring = runtimes.remove(id);
+        }
+        if (retiring == null) {
+            return false;
+        }
+
+        Throwable failure = null;
+        try {
+            retiring.registration().close();
+        } catch (RuntimeException | Error closeFailure) {
+            failure = closeFailure;
+        }
+        try {
+            retiring.runtime().close();
+        } catch (RuntimeException | Error closeFailure) {
+            if (failure == null) failure = closeFailure;
+            else if (failure != closeFailure) failure.addSuppressed(closeFailure);
+        }
+        if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+        if (failure instanceof Error errorFailure) throw errorFailure;
+        return true;
+    }
+
     /** Returns the identifiers currently owned by this manager. */
     public synchronized java.util.List<ShaderResourceId> programIds() {
         ensureOpen();
