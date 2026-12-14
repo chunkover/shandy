@@ -6,7 +6,7 @@ The Fabric and NeoForge modules now contain a matching `MinecraftFullscreenPass`
 
 - The pipeline must be compiled against the first subpass of `MinecraftFullscreenPass.layout()`.
 - The fragment shader must declare a sampled texture uniform named `InSampler`.
-- The vertex shader must generate a full-screen triangle from `gl_VertexID` (Minecraft's shader frontend performs its supported Vulkan builtin translation).
+- The vertex shader must generate a full-screen triangle from `gl_VertexIndex` (Minecraft's shader frontend performs its supported Vulkan builtin translation).
 - The input and output views must be distinct. Sampling from the same view attached as the color output would create an unsupported read/write feedback loop.
 - The output must be a compatible color attachment, and the input must be sampleable.
 - The caller supplies positive output dimensions matching the attachment.
