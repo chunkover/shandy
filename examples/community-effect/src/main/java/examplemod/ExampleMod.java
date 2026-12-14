@@ -30,7 +30,7 @@ public final class ExampleMod implements ClientModInitializer {
                 return;
             }
             session = Shandy.postProcessing()
-                    .add(new RenderEffect("examplemod:contrast", Map.of("amount", 0.35)))
+                    .add(new RenderEffect("examplemod:contrast", Map.of("amount", 1.0)))
                     .enable();
         });
 
