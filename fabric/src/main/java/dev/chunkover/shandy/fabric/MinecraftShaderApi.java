@@ -36,12 +36,12 @@ final class MinecraftShaderApi {
                 .withFragmentShader(fragmentShader)
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                 .withColorTargetState(ColorTargetState.DEFAULT);
+        BindGroupLayout.Builder bindGroup = BindGroupLayout.builder()
+                .withUniform("InSampler", UniformType.COMBINED_IMAGE_SAMPLER);
         if (parameterized) {
-            builder.withBindGroupLayout(BindGroupLayout.builder()
-                    .withUniform("InSampler", UniformType.COMBINED_IMAGE_SAMPLER)
-                    .withUniform("EffectParameters", UniformType.UNIFORM_BUFFER)
-                    .build());
+            bindGroup.withUniform("EffectParameters", UniformType.UNIFORM_BUFFER);
         }
+        builder.withBindGroupLayout(bindGroup.build());
         return builder.build();
     }
 
