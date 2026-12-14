@@ -94,7 +94,8 @@ Goal: prove that Shandy is usable by another mod, not just internally.
 Acceptance criteria:
 - [x] Both example consumer mods compile against the public Shandy API and pass JAR-layout verification.
 - [x] Verify the Fabric example consumer mod's single-pass custom effect in an actual Minecraft 26.4 client (2026-12-14).
-- [ ] Verify the Fabric two-pass example chain and the NeoForge example in actual clients.
+- [x] Verify the Fabric two-pass example chain in an actual Minecraft 26.4 client (user-reported successful run, 2026-12-14; screenshot not retained).
+- [ ] Verify the NeoForge example in an actual client.
 - Reload and resize behavior are demonstrated.
 - API docs distinguish supported behavior from future plans.
 
