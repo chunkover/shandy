@@ -1,13 +1,18 @@
 package dev.chunkover.shandy.runtime;
 
+import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.api.EffectParameterBlock;
+import dev.chunkover.shandy.api.EffectDefinition;
 import dev.chunkover.shandy.api.FullscreenEffectChainPlan;
+import dev.chunkover.shandy.api.PostProcessing;
+import dev.chunkover.shandy.api.RenderEffect;
 import dev.chunkover.shandy.api.RenderPassProfile;
 import dev.chunkover.shandy.api.ShaderResourceId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -18,11 +23,12 @@ import java.util.function.Consumer;
  * a partially-ready chain is skipped rather than partially rendered.</p>
  */
 public final class FullscreenEffectChainController<S, P, A extends AutoCloseable>
-        implements AutoCloseable {
+        implements AutoCloseable, PostProcessing.ParameterUpdatable {
     private final Backend<S, P, A> backend;
     private final FullscreenEffectChainPlan plan;
     private final AutoCloseable registration;
-    private boolean closed;
+    private final AtomicReference<List<EffectParameterBlock>> parameterBlocks;
+    private volatile boolean closed;
 
     private FullscreenEffectChainController(
             Backend<S, P, A> backend,
@@ -30,9 +36,12 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     ) {
         this.backend = Objects.requireNonNull(backend, "backend");
         this.plan = Objects.requireNonNull(plan, "plan");
+        this.parameterBlocks = new AtomicReference<>(
+                plan.passes().stream().map(pass -> pass.effect().parameters()).toList());
 
         for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
-            backend.registerProgram(pass.effect().program(), RenderPassProfile.FULLSCREEN_COLOR, !pass.effect().parameters().isEmpty());
+            backend.registerProgram(pass.effect().program(), RenderPassProfile.FULLSCREEN_COLOR,
+                    !pass.effect().parameters().isEmpty());
         }
         backend.registerProgram(plan.compositeProgram(), RenderPassProfile.COLOR_ONLY, false);
 
@@ -60,17 +69,49 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         return plan;
     }
 
+    /**
+     * Validates and atomically publishes new parameter blocks. Program identity,
+     * pass count, and order are immutable for the lifetime of this controller.
+     */
+    @Override
+    public void updateParameters(List<RenderEffect> effects) {
+        Objects.requireNonNull(effects, "effects");
+        if (closed) {
+            throw new IllegalStateException("Fullscreen effect chain is closed");
+        }
+        if (effects.size() != plan.passes().size()) {
+            throw new IllegalArgumentException("Expected " + plan.passes().size()
+                    + " effects but received " + effects.size());
+        }
+
+        List<EffectParameterBlock> candidate = new ArrayList<>(effects.size());
+        for (int index = 0; index < effects.size(); index++) {
+            RenderEffect effect = Objects.requireNonNull(effects.get(index), "effect");
+            FullscreenEffectChainPlan.Pass installed = plan.passes().get(index);
+            if (!installed.effect().effect().id().equals(effect.id())) {
+                throw new IllegalArgumentException("Effect at index " + index + " must remain "
+                        + installed.effect().effect().id() + "; received " + effect.id());
+            }
+            EffectDefinition definition = Shandy.findEffect(effect.id()).orElseThrow(() ->
+                    new IllegalArgumentException("Effect is no longer registered: " + effect.id()));
+            candidate.add(definition.pack(effect));
+        }
+        parameterBlocks.set(List.copyOf(candidate));
+    }
+
     private void renderFrame(S snapshot) {
         if (closed) {
             return;
         }
 
+        // One immutable snapshot guarantees that all passes in this frame use
+        // one coherent parameter generation even if another thread updates it.
+        List<EffectParameterBlock> frameParameters = parameterBlocks.get();
         List<Lease<P>> leases = new ArrayList<>(plan.passes().size());
         Lease<P> composite = null;
         A sampler = null;
         Throwable primary = null;
         try {
-            // Acquire all generations before drawing: never leave a partial chain.
             for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
                 Optional<? extends Lease<P>> acquired =
                         backend.tryAcquirePipeline(pass.effect().program());
@@ -90,7 +131,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
 
             for (int index = 0; index < plan.passes().size(); index++) {
                 FullscreenEffectChainPlan.Pass pass = plan.passes().get(index);
-                backend.renderPass(snapshot, pass, leases.get(index), sampler, pass.effect().parameters());
+                backend.renderPass(snapshot, pass, leases.get(index), sampler, frameParameters.get(index));
             }
             backend.composite(snapshot, plan.finalBuffer(), composite, sampler);
         } catch (RuntimeException | Error failure) {
@@ -130,26 +171,20 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                 } else if (cleanup instanceof RuntimeException runtime) {
                     throw runtime;
                 } else {
-                    throw new IllegalStateException(
-                            "Failed to release fullscreen chain resources", cleanup
-                    );
+                    throw new IllegalStateException("Failed to release fullscreen chain resources", cleanup);
                 }
             }
         }
     }
 
     private static Throwable append(Throwable accumulated, Throwable next) {
-        if (accumulated == null) {
-            return next;
-        }
+        if (accumulated == null) return next;
         accumulated.addSuppressed(next);
         return accumulated;
     }
 
     private static void closeAfterFailure(AutoCloseable registration, Throwable original) {
-        if (registration == null) {
-            return;
-        }
+        if (registration == null) return;
         try {
             registration.close();
         } catch (Exception | Error cleanupFailure) {
@@ -157,15 +192,9 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         }
     }
 
-    /**
-     * Unregisters the callback. A failed unregister remains retryable: the
-     * controller is marked closed only after the backend confirms success.
-     */
     @Override
     public void close() {
-        if (closed) {
-            return;
-        }
+        if (closed) return;
         try {
             registration.close();
             closed = true;
@@ -178,33 +207,16 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
 
     public interface Backend<S, P, A extends AutoCloseable> {
         void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized);
-
         Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
-
         A createSampler();
-
-        void renderPass(
-                S snapshot,
-                FullscreenEffectChainPlan.Pass pass,
-                Lease<P> pipeline,
-                A sampler,
-                EffectParameterBlock parameters
-        );
-
-        void composite(
-                S snapshot,
-                FullscreenEffectChainPlan.Buffer finalBuffer,
-                Lease<P> pipeline,
-                A sampler
-        );
-
+        void renderPass(S snapshot, FullscreenEffectChainPlan.Pass pass, Lease<P> pipeline,
+                        A sampler, EffectParameterBlock parameters);
+        void composite(S snapshot, FullscreenEffectChainPlan.Buffer finalBuffer, Lease<P> pipeline, A sampler);
         AutoCloseable registerFrameListener(Consumer<S> listener);
     }
 
     public interface Lease<P> extends AutoCloseable {
         P value();
-
-        @Override
-        void close();
+        @Override void close();
     }
 }
