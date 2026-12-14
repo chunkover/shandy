@@ -19,6 +19,8 @@ The example registers a namespaced, parameterized community effect and installs 
 
 The custom contrast shader uses the ordinary contrast transform; the temporary high-contrast posterization shader was used only for the initial visual smoke test and has been removed.
 
-The Fabric single-pass fullscreen path has been visually verified in Minecraft 26.4 on an RTX 4050 Laptop GPU. The two-pass chain configured here is the next runtime verification target; this README does not claim that chain output has already been verified. Resource reload and resize behavior also remain to be tested.
+The Fabric single-pass fullscreen path has been visually verified in Minecraft 26.4 on an RTX 4050 Laptop GPU. The Fabric two-pass chain was subsequently reported working in an actual Minecraft 26.4 client on 2026-12-14 (the user did not retain a screenshot). This is recorded as a user-reported runtime check, distinct from the independently captured single-pass visual verification. Resource reload and resize behavior remain to be tested.
+
+The returned PostProcessing.Session supports updateParameters(List<RenderEffect>) for ordered multi-pass chains. Updates preserve effect count, IDs, and order and publish atomically for a subsequent frame without recompiling shader pipelines. This capability is currently implemented for chain sessions, not single-effect sessions.
 
 The Gradle build verifies Java integration and the produced JAR layout, including the client entrypoint, GLSL resources, Fabric metadata, and the absence of bundled Shandy classes. The equivalent NeoForge example is in `examples/community-effect-neoforge/`.
