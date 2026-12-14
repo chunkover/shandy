@@ -96,6 +96,37 @@ class ShaderProgramRuntimeManagerTest {
     }
 
     @Test
+    void unregisterDefersPipelineDisposalUntilOutstandingLeaseIsReleased() {
+        ShaderProgramRegistry registry = new ShaderProgramRegistry();
+        ShaderProgramRuntimeManager<FakePipeline> manager = new ShaderProgramRuntimeManager<>(registry);
+        ShaderSourceRepository sources = new ShaderSourceRepository();
+        ShaderResourceId id = new ShaderResourceId("demo", "post/leased");
+        FakePipeline compiled = new FakePipeline();
+
+        sources.publish(ShaderSourceMap.builder()
+                .shader(id, dev.chunkover.shandy.api.ShaderStage.VERTEX, "#version 150\\nvoid main() {}")
+                .shader(id, dev.chunkover.shandy.api.ShaderStage.FRAGMENT,
+                        "#version 150\\nout vec4 color; void main() { color = vec4(1.0); }")
+                .build());
+        manager.register(id, new ShaderPipelineRuntime<>(
+                sources, Runnable::run, Runnable::run,
+                ignored -> CompletableFuture.completedFuture(Optional.of(compiled))));
+        assertEquals(1, manager.reloadAll().join().publishedCount());
+
+        PipelineCache.Lease<FakePipeline> lease = manager.tryAcquire(id).orElseThrow();
+        assertSame(compiled, lease.value());
+        assertTrue(manager.unregister(id));
+        assertEquals(0, compiled.closeCount);
+        assertTrue(registry.programIds().isEmpty());
+
+        lease.close();
+        assertEquals(1, compiled.closeCount);
+        manager.close();
+        sources.close();
+        registry.close();
+    }
+
+    @Test
     void unregisterDoesNotRemoveAnotherProgramsRuntime() {
         ShaderProgramRegistry registry = new ShaderProgramRegistry();
         ShaderProgramRuntimeManager<FakePipeline> manager = new ShaderProgramRuntimeManager<>(registry);
@@ -149,8 +180,8 @@ class ShaderProgramRuntimeManagerTest {
     }
 
     private static final class FakePipeline implements AutoCloseable {
+        private int closeCount;
         @Override
-        public void close() {
-        }
+        public void close() { closeCount++; }
     }
 }
