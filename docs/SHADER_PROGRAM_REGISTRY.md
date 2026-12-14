@@ -78,3 +78,19 @@ a pipeline object that an already-recorded frame still leases.
 This primitive is the ownership foundation for future effect-chain replacement.
 It is not yet exposed as a public consumer operation, and loader effect
 controllers do not yet acquire/release per-program registration leases.
+
+
+## Shared registration ownership
+
+`ShaderProgramRegistrationPool` provides reference-counted ownership for
+sessions that need the same backend program. The first acquisition creates the
+underlying registration; compatible later acquisitions share it. Releasing a
+lease retires the registration after the final owner leaves. A program ID
+cannot be shared with conflicting render-pass or parameterization metadata.
+
+The pool is common infrastructure only at this stage. The fullscreen
+controllers and Fabric/NeoForge adapters still use the older registration
+contract, so this pool is not yet the active owner of their registrations.
+Service shutdown closes all registrations held by the pool. Dynamic effect
+chain replacement must not be exposed until controllers acquire these leases
+and publish replacement generations atomically.
