@@ -382,3 +382,27 @@ Both loader modules now have a transactional `MinecraftFullscreenTargetPair`
 owner. It allocates both RGBA8 targets before publishing a replacement; if
 allocation of the second target fails, the first new target is retired and the
 previous pair remains active. The pair is wired into dedicated chain callbacks on both loaders. The callbacks expose borrowed scene/A/B views, validate callback identity and resource compatibility, execute each planned pass, and composite the final buffer. Single-effect callbacks remain separate and cannot be registered while a chain callback is active.
+
+
+## 25. Live effect-chain parameter updates (implemented)
+
+PostProcessing.Session.updateParameters(List<RenderEffect>) updates the parameter
+values of an installed multi-pass chain without rebuilding or re-registering
+its shader pipelines. The replacement list must preserve the installed effect
+count, IDs, and order. Each descriptor is resolved through the active effect
+registry and packed through its registered parameter schema before publication;
+invalid input leaves the previous parameter generation untouched.
+
+FullscreenEffectChainController stores an immutable list of packed parameter
+blocks in an AtomicReference. A frame captures that list once before acquiring
+pipelines, so every pass in that frame observes one coherent parameter
+generation. An update racing with a frame takes effect on a subsequent frame;
+it does not mutate a block already being uploaded by the current frame.
+
+This initial live-update capability applies to ordered multi-pass chain
+sessions. The single-effect controller does not yet implement
+PostProcessing.ParameterUpdatable, so calling updateParameters on a
+single-effect session reports an unsupported capability. The API changes
+numeric parameters only: it cannot add/remove/reorder effects or change shader
+program identity. Invalid values, unknown parameters, changed IDs, and changed
+chain lengths are rejected before the new values become visible.
