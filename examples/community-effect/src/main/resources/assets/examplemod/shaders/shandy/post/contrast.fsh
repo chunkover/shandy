@@ -11,6 +11,11 @@ layout(set = 0, binding = 1, std140) uniform EffectParameters {
 void main() {
     vec4 color = texture(InSampler, texCoord);
     float amount = clamp(effectParameter0.x, 0.0, 1.0);
-    vec3 contrasted = (color.rgb - vec3(0.5)) * (1.0 + amount) + vec3(0.5);
-    fragColor = vec4(clamp(contrasted, 0.0, 1.0), color.a);
+
+    // Diagnostic mode: at amount 1.0, reduce every channel to pure black or
+    // white. This intentionally exaggerated posterization makes it obvious
+    // whether the fullscreen pass reaches the final image.
+    vec3 posterized = step(vec3(0.5), color.rgb);
+    vec3 result = mix(color.rgb, posterized, amount);
+    fragColor = vec4(result, color.a);
 }
