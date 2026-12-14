@@ -10,6 +10,7 @@ import dev.chunkover.shandy.api.RenderPipeline;
 import dev.chunkover.shandy.api.RenderPipelines;
 import dev.chunkover.shandy.api.RenderSource;
 import dev.chunkover.shandy.api.RenderTarget;
+import dev.chunkover.shandy.api.RenderEffect;
 import dev.chunkover.shandy.api.ShaderResourceId;
 import org.junit.jupiter.api.Test;
 
@@ -104,10 +105,52 @@ class FullscreenEffectControllerTest {
         assertEquals(1, backend.listenerRemovals);
     }
 
+    @Test
+    void updatesSingleEffectParametersWithoutReRegisteringPrograms() {
+        FakeBackend backend = new FakeBackend();
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, vignettePlan());
+
+        controller.updateParameters(List.of(Effects.vignette(0.9)));
+        backend.emit("updated");
+
+        assertEquals(0.9f, backend.lastParameter, 0.0001f);
+        assertEquals(2, backend.events.stream().filter(event -> event.startsWith("register:")).count());
+        controller.close();
+    }
+
+    @Test
+    void rejectsInvalidSingleEffectUpdateWithoutReplacingCurrentParameters() {
+        FakeBackend backend = new FakeBackend();
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, vignettePlan());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> controller.updateParameters(List.of(Effects.grayscale())));
+        assertThrows(IllegalArgumentException.class,
+                () -> controller.updateParameters(List.of(
+                        new RenderEffect("shandy:vignette", java.util.Map.of("strength", 1.5)))));
+
+        backend.emit("unchanged");
+        assertEquals(0.2f, backend.lastParameter, 0.0001f);
+        controller.close();
+    }
+
     private static FullscreenEffectPlan grayscalePlan() {
         RenderPipeline pipeline = RenderPipelines.create()
                 .source(RenderSource.WORLD)
                 .effect(Effects.grayscale())
+                .output(RenderTarget.SCREEN)
+                .build();
+        return FullscreenEffectPlans.resolve(
+                EffectPlans.resolve(pipeline).plan().orElseThrow()
+        ).orElseThrow();
+    }
+
+    private static FullscreenEffectPlan vignettePlan() {
+        RenderPipeline pipeline = RenderPipelines.create()
+                .source(RenderSource.WORLD)
+                .effect(Effects.vignette(0.2))
                 .output(RenderTarget.SCREEN)
                 .build();
         return FullscreenEffectPlans.resolve(
@@ -126,6 +169,7 @@ class FullscreenEffectControllerTest {
         private int listenerRemovals;
         private int listenerRemovalAttempts;
         private boolean failListenerRemovalOnce;
+        private float lastParameter = Float.NaN;
 
         @Override
         public void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
@@ -153,6 +197,7 @@ class FullscreenEffectControllerTest {
         @Override
         public void renderEffect(String snapshot, FullscreenEffectController.Lease<String> pipeline, FakeSampler sampler, EffectParameterBlock parameters) {
             events.add("effect:" + snapshot);
+            if (parameters.parameterCount() > 0) lastParameter = parameters.data().getFloat(0);
         }
 
         @Override
