@@ -91,6 +91,16 @@ cannot be shared with conflicting render-pass or parameterization metadata.
 The pool is common infrastructure only at this stage. The fullscreen
 controllers and Fabric/NeoForge adapters still use the older registration
 contract, so this pool is not yet the active owner of their registrations.
-Service shutdown closes all registrations held by the pool. Dynamic effect
-chain replacement must not be exposed until controllers acquire these leases
-and publish replacement generations atomically.
+
+`acquire` serializes the first-registration transition under the pool
+monitor, including the registrar callback. Registrar implementations must
+therefore remain bounded and must not wait for another thread that needs the
+same pool. Final-release callbacks and pool-shutdown callbacks run after the
+monitor is released. Pool shutdown is a force-retirement boundary: it closes
+every underlying registration immediately, even if lease handles have not
+yet been closed; later lease closes are harmless and do not close the
+registration again.
+
+Dynamic effect-chain replacement must not be exposed until controllers
+acquire these leases, release them during teardown, and publish replacement
+generations atomically.
