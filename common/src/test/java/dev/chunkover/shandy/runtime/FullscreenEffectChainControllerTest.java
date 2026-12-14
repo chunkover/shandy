@@ -27,8 +27,7 @@ class FullscreenEffectChainControllerTest {
  }
  @Test void retriesListenerUnregistrationAfterFailure(){
   Fake b=new Fake();b.listenerCloseFailures=1;var c=FullscreenEffectChainController.install(b,plan(1));
-  assertThrows(IllegalStateException.class,c::close);
-  b.listener.accept("after failed close");
+  assertThrows(IllegalStateException.class,c::close);b.listener.accept("after failed close");
   assertTrue(b.events.stream().anyMatch(x->x.startsWith("pass:")));
   c.close();c.close();assertEquals(2,b.listenerCloseAttempts);
   int passCount=(int)b.events.stream().filter(x->x.startsWith("pass:")).count();
@@ -39,13 +38,35 @@ class FullscreenEffectChainControllerTest {
   assertThrows(NullPointerException.class,()->FullscreenEffectChainController.install(b,plan(1)));
   assertEquals(0,b.listenerCloses);
  }
+ @Test void publishesLiveParameterUpdatesWithoutChangingPassPrograms(){
+  Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());
+  c.updateParameters(List.of(Effects.grayscale(),Effects.vignette(0.9)));
+  b.listener.accept("updated");
+  assertEquals(0.9f,b.vignetteStrength,0.0001f);
+  assertEquals(1,b.events.stream().filter(x->x.startsWith("register:")).count());
+  c.close();
+ }
+ @Test void rejectsParameterUpdatesThatChangeEffectOrderOrIdentity(){
+  Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());
+  assertThrows(IllegalArgumentException.class,
+    ()->c.updateParameters(List.of(Effects.vignette(0.2),Effects.grayscale())));
+  assertThrows(IllegalArgumentException.class,
+    ()->c.updateParameters(List.of(Effects.grayscale())));
+  c.close();
+ }
+ @Test void rejectsParameterUpdatesAfterClose(){
+  Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());c.close();
+  assertThrows(IllegalStateException.class,
+    ()->c.updateParameters(List.of(Effects.grayscale(),Effects.vignette(0.5))));
+ }
  static FullscreenEffectChainPlan plan(int n){var b=RenderPipelines.create().source(RenderSource.WORLD);for(int i=0;i<n;i++)b.effect(Effects.grayscale());return FullscreenEffectPlans.resolveChain(EffectPlans.resolve(b.output(RenderTarget.SCREEN).build()).plan().orElseThrow()).orElseThrow();}
+ static FullscreenEffectChainPlan parameterizedPlan(){var b=RenderPipelines.create().source(RenderSource.WORLD).effect(Effects.grayscale()).effect(Effects.vignette(0.2));return FullscreenEffectPlans.resolveChain(EffectPlans.resolve(b.output(RenderTarget.SCREEN).build()).plan().orElseThrow()).orElseThrow();}
  static class Fake implements FullscreenEffectChainController.Backend<String,String,Sampler>{
-  List<String> events=new ArrayList<>();Consumer<String> listener;int listenerCloses,listenerCloseAttempts,acquires,unavailableAt=-1,listenerCloseFailures;boolean fail,nullRegistration;
+  List<String> events=new ArrayList<>();Consumer<String> listener;int listenerCloses,listenerCloseAttempts,acquires,unavailableAt=-1,listenerCloseFailures;boolean fail,nullRegistration;float vignetteStrength=Float.NaN;
   public void registerProgram(ShaderResourceId id,RenderPassProfile p,boolean parameterized){events.add("register:"+id.namespace()+":"+id.path());}
   public Optional<? extends FullscreenEffectChainController.Lease<String>> tryAcquirePipeline(ShaderResourceId id){events.add("acquire:"+id.namespace()+":"+id.path());if(++acquires==unavailableAt)return Optional.empty();return Optional.of(new L(id.namespace()+":"+id.path(),events));}
   public Sampler createSampler(){events.add("sampler");return new Sampler(events);}
-  public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a,EffectParameterBlock parameters){events.add("pass:"+p.input()+":"+p.output());if(fail)throw new IllegalStateException("pass failure");}
+  public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a,EffectParameterBlock parameters){events.add("pass:"+p.input()+":"+p.output());if(parameters.parameterCount()>0)vignetteStrength=parameters.data().getFloat(0);if(fail)throw new IllegalStateException("pass failure");}
   public void composite(String s,FullscreenEffectChainPlan.Buffer f,FullscreenEffectChainController.Lease<String> l,Sampler a){events.add("composite:"+f);}
   public AutoCloseable registerFrameListener(Consumer<String> c){listener=c;if(nullRegistration)return null;return ()->{listenerCloseAttempts++;if(listenerCloseFailures-->0)throw new IllegalStateException("unregister failed");listenerCloses++;};}
  }
