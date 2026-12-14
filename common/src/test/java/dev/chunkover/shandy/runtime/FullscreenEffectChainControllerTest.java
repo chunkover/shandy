@@ -54,6 +54,14 @@ class FullscreenEffectChainControllerTest {
     ()->c.updateParameters(List.of(Effects.grayscale())));
   c.close();
  }
+ @Test void invalidParameterUpdateLeavesPreviousGenerationUntouched(){
+  Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());
+  assertThrows(IllegalArgumentException.class,
+    ()->c.updateParameters(List.of(Effects.grayscale(),new RenderEffect("shandy:vignette",Map.of("strength",1.5)))));
+  b.listener.accept("still previous");
+  assertEquals(0.2f,b.vignetteStrength,0.0001f);
+  c.close();
+ }
  @Test void rejectsParameterUpdatesAfterClose(){
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());c.close();
   assertThrows(IllegalStateException.class,
