@@ -2,6 +2,7 @@ package examplemod;
 
 import dev.chunkover.shandy.Shandy;
 import dev.chunkover.shandy.api.EffectRegistry;
+import dev.chunkover.shandy.api.Effects;
 import dev.chunkover.shandy.api.PostProcessing;
 import dev.chunkover.shandy.api.RenderEffect;
 import net.neoforged.api.distmarker.Dist;
@@ -17,10 +18,8 @@ import java.util.Map;
 /**
  * Runnable NeoForge consumer-mod entrypoint for the Shandy community effect SPI.
  *
- * <p>GPU-backed post-processing is installed from the first after-level render
- * event, after Minecraft has created its rendering device and entered the
- * render loop. FML client setup is intentionally limited to CPU-side registry
- * work.</p>
+ * <p>The example deliberately combines a parameterized community effect and
+ * a built-in effect to exercise ordered multi-pass post-processing.</p>
  */
 @Mod("shandy_community_effect_example")
 public final class ExampleMod {
@@ -44,7 +43,8 @@ public final class ExampleMod {
             return;
         }
         session = Shandy.postProcessing()
-                .add(new RenderEffect("examplemod:contrast", Map.of("amount", 1.0)))
+                .add(new RenderEffect("examplemod:contrast", Map.of("amount", 0.35)))
+                .add(Effects.vignette(0.85))
                 .enable();
     }
 
