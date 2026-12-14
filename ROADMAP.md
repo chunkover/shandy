@@ -73,7 +73,8 @@ Acceptance criteria:
 - [x] Add a transactional common owner for two distinct, equally-sized fullscreen intermediate targets, including failure-safe replacement and cleanup tests.
 - [x] Wire transactional target pairs into Fabric and NeoForge chain callbacks and route each chain pass to its declared input/output views.
 - [x] Add the owned intermediate target, fullscreen execution, and final composition path.
-- [ ] Verify visible output in an actual Minecraft client on both loaders.
+- [x] Verify visible single-pass output in an actual Minecraft 26.4 Fabric client (2026-12-14; exaggerated posterization diagnostic visibly changed the world image).
+- [ ] Verify visible output and ordered-chain execution in an actual Minecraft client on NeoForge.
 
 Both adapters publish shader source snapshots, compile registered programs, expose leases, and execute fullscreen triangle passes. The common post-processing facade is connected to single-effect and ping-pong chain backends. Bundled grayscale, invert, sepia, and parameterized vignette effects are available. Vignette parameters are uploaded through encoder-scoped transient uniform memory using the device's required offset alignment. The main remaining Phase 1 acceptance gap is an actual client smoke test on both loaders; render-stage parity and broader resource-reload/resize validation remain open.
 
@@ -92,7 +93,8 @@ Goal: prove that Shandy is usable by another mod, not just internally.
 
 Acceptance criteria:
 - [x] Both example consumer mods compile against the public Shandy API and pass JAR-layout verification.
-- [ ] Verify both example consumer mods in actual Minecraft clients on their respective loaders.
+- [x] Verify the Fabric example consumer mod's single-pass custom effect in an actual Minecraft 26.4 client (2026-12-14).
+- [ ] Verify the Fabric two-pass example chain and the NeoForge example in actual clients.
 - Reload and resize behavior are demonstrated.
 - API docs distinguish supported behavior from future plans.
 
