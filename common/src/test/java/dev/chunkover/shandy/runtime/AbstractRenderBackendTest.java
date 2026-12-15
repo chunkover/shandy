@@ -149,8 +149,10 @@ class AbstractRenderBackendTest {
 
         assertEquals(1, allocations.physicalAllocationCount());
         assertEquals(1, backend.registeredResourceCount());
-        assertNotNull(allocations.acquire(
-                new VersionedRenderGraph.ResourceVersion("test:target", 1)).value());
+        try (var lease = allocations.acquire(
+                new VersionedRenderGraph.ResourceVersion("test:target", 1))) {
+            assertNotNull(lease.value());
+        }
         allocations.close();
         assertEquals(0, backend.registeredResourceCount());
         assertEquals(1, destroyed.get());
