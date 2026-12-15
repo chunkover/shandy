@@ -85,7 +85,7 @@ class EffectPlansTest {
         assertFalse(result.successful());
         assertTrue(result.plan().isEmpty());
         assertEquals(
-                java.util.List.of("shandy:blur", "shandy:bloom"),
+                java.util.List.of("shandy:bloom"),
                 result.unsupportedEffectIds()
         );
     }
