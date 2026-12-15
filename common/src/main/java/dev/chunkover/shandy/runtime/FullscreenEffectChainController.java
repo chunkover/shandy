@@ -159,6 +159,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         if (generation == null) return;
 
         long startedAt = System.nanoTime();
+        statistics.frameStarted();
         int executedPasses = 0;
         boolean compositeExecuted = false;
         FullscreenChainStatistics.Outcome outcome = FullscreenChainStatistics.Outcome.COMPLETED;
