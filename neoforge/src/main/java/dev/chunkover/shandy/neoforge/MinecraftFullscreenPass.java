@@ -29,6 +29,46 @@ import java.util.OptionalDouble;
  * borrowed for this call; ownership remains with the caller.</p>
  */
 final class MinecraftFullscreenPass {
+    private static final ThreadLocal<Batch> ACTIVE_BATCH = new ThreadLocal<>();
+
+    static Batch beginBatch(GpuDevice device) {
+        Objects.requireNonNull(device, "device");
+        if (ACTIVE_BATCH.get() != null) {
+            throw new IllegalStateException("A fullscreen command batch is already active on this thread");
+        }
+        Batch batch = new Batch(device, device.createCommandEncoder());
+        ACTIVE_BATCH.set(batch);
+        return batch;
+    }
+
+    static final class Batch implements AutoCloseable {
+        private final GpuDevice device;
+        private final CommandEncoder encoder;
+        private boolean submitted;
+        private boolean closed;
+
+        private Batch(GpuDevice device, CommandEncoder encoder) {
+            this.device = device;
+            this.encoder = encoder;
+        }
+
+        void submit() {
+            if (closed) throw new IllegalStateException("Fullscreen command batch is closed");
+            if (submitted) throw new IllegalStateException("Fullscreen command batch was already submitted");
+            encoder.submit();
+            submitted = true;
+        }
+
+        @Override
+        public void close() {
+            if (closed) return;
+            if (ACTIVE_BATCH.get() != this) {
+                throw new IllegalStateException("Fullscreen command batch scope is not active");
+            }
+            closed = true;
+            ACTIVE_BATCH.remove();
+        }
+    }
     private static final RenderPassLayout LAYOUT =
             RenderPassLayout.simple("Shandy Fullscreen Color", GpuFormat.RGBA8_UNORM, 1);
 
@@ -121,7 +161,12 @@ final class MinecraftFullscreenPass {
             throw new IllegalArgumentException("Fullscreen pass dimensions must be positive");
         }
 
-        CommandEncoder encoder = device.createCommandEncoder();
+        Batch batch = ACTIVE_BATCH.get();
+        boolean ownsEncoder = batch == null;
+        if (batch != null && batch.device != device) {
+            throw new IllegalStateException("Fullscreen command batch belongs to a different GPU device");
+        }
+        CommandEncoder encoder = ownsEncoder ? device.createCommandEncoder() : batch.encoder;
         GpuBufferSlice parameterSlice = null;
         if (parameters != null && !parameters.isEmpty()) {
             parameterSlice = encoder.transientMemory().uploadGpu(
@@ -143,6 +188,6 @@ final class MinecraftFullscreenPass {
             pass.setViewport(0, 0, width, height);
             pass.draw(3, 1, 0, 0);
         }
-        encoder.submit();
+        if (ownsEncoder) encoder.submit();
     }
 }
