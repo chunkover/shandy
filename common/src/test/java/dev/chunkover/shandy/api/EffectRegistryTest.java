@@ -13,9 +13,10 @@ class EffectRegistryTest {
     void defaultRegistryContainsBuiltInExecutableEffects() {
         EffectRegistry registry = EffectRegistry.createDefault();
 
-        assertEquals(4, registry.size());
+        assertEquals(6, registry.size());
         assertTrue(registry.find("shandy:grayscale").isPresent());
         assertTrue(registry.find("shandy:vignette").isPresent());
+        assertTrue(registry.find("shandy:blur").isPresent());
     }
 
     @Test
