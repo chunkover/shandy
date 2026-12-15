@@ -128,7 +128,27 @@ public final class FullscreenChainStatistics {
         }
 
         public long averageExecutionNanos() {
-            return framesStarted == 0 ? 0L : totalExecutionNanos / framesStarted;
+            return average(totalExecutionNanos);
+        }
+
+        public long averagePipelineAcquisitionNanos() {
+            return average(pipelineAcquisitionNanos);
+        }
+
+        public long averageCommandRecordingNanos() {
+            return average(commandRecordingNanos);
+        }
+
+        public long averageCommandSubmissionNanos() {
+            return average(commandSubmissionNanos);
+        }
+
+        public long averageResourceCleanupNanos() {
+            return average(resourceCleanupNanos);
+        }
+
+        private long average(long totalNanos) {
+            return framesStarted == 0 ? 0L : totalNanos / framesStarted;
         }
     }
 }
