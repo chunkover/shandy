@@ -113,3 +113,28 @@ This planner is not yet connected to Fabric or NeoForge GPU allocation. It
 does not implement texture creation, alias barriers, attachment transitions,
 subresource tracking, or runtime resize/reload invalidation. Those remain
 backend integration work rather than behavior implied by this CPU plan.
+
+## Backend resource materialization
+
+`TransientResourceAllocator.allocate(plan, registry, factory)` bridges the
+CPU alias plan to the existing lease-aware `ResourceRegistry`. It validates
+that the plan covers each transient live interval exactly once, that alias
+members have matching physical compatibility, and that their live intervals
+do not overlap. Each alias group is materialized once through a backend
+`ResourceFactory`; all logical SSA versions in that group resolve to the
+same opaque `ResourceHandle`.
+
+The returned `AllocationSet` acquires scoped `ResourceLease` instances by
+logical resource version. Closing the set unregisters its owned handles in
+reverse creation order. Existing leases remain valid until they close, after
+which the registry dispatches the factory destroyer according to its
+configured destruction executor. If creation of a later group fails, already
+registered groups are unregistered and destroyed transactionally; a resource
+created immediately before a registration failure is destroyed directly.
+
+The allocator is loader-neutral and deliberately does not implement native
+texture creation. Fabric and NeoForge still need concrete factories, correct
+render-thread dispatch, GPU usage/format mapping, and graph execution wiring.
+The allocator's current contract is therefore a tested resource-lifecycle
+bridge, not a claim that render-graph resources are already allocated by the
+Minecraft runtime.
