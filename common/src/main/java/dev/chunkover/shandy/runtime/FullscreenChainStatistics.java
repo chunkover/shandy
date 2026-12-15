@@ -23,6 +23,10 @@ public final class FullscreenChainStatistics {
     private final LongAdder commandSubmissionNanos = new LongAdder();
     private final LongAdder resourceCleanupNanos = new LongAdder();
     private final AtomicLong maxExecutionNanos = new AtomicLong();
+    private final AtomicLong maxPipelineAcquisitionNanos = new AtomicLong();
+    private final AtomicLong maxCommandRecordingNanos = new AtomicLong();
+    private final AtomicLong maxCommandSubmissionNanos = new AtomicLong();
+    private final AtomicLong maxResourceCleanupNanos = new AtomicLong();
 
     void frameStarted() {
         framesStarted.increment();
@@ -43,8 +47,16 @@ public final class FullscreenChainStatistics {
         pipelineAcquisitionNanos.add(Math.max(0L, acquisitionNanos));
         commandRecordingNanos.add(Math.max(0L, recordingNanos));
         commandSubmissionNanos.add(Math.max(0L, submissionNanos));
-        resourceCleanupNanos.add(Math.max(0L, cleanupNanos));
+        long acquisition = Math.max(0L, acquisitionNanos);
+        long recording = Math.max(0L, recordingNanos);
+        long submission = Math.max(0L, submissionNanos);
+        long cleanup = Math.max(0L, cleanupNanos);
+        resourceCleanupNanos.add(cleanup);
         maxExecutionNanos.accumulateAndGet(elapsed, Math::max);
+        maxPipelineAcquisitionNanos.accumulateAndGet(acquisition, Math::max);
+        maxCommandRecordingNanos.accumulateAndGet(recording, Math::max);
+        maxCommandSubmissionNanos.accumulateAndGet(submission, Math::max);
+        maxResourceCleanupNanos.accumulateAndGet(cleanup, Math::max);
     }
 
     /** Returns an immutable, point-in-time snapshot of the accumulated counters. */
@@ -61,7 +73,11 @@ public final class FullscreenChainStatistics {
                 pipelineAcquisitionNanos.sum(),
                 commandRecordingNanos.sum(),
                 commandSubmissionNanos.sum(),
-                resourceCleanupNanos.sum());
+                resourceCleanupNanos.sum(),
+                maxPipelineAcquisitionNanos.get(),
+                maxCommandRecordingNanos.get(),
+                maxCommandSubmissionNanos.get(),
+                maxResourceCleanupNanos.get());
     }
 
     enum Outcome {
@@ -83,7 +99,24 @@ public final class FullscreenChainStatistics {
             long pipelineAcquisitionNanos,
             long commandRecordingNanos,
             long commandSubmissionNanos,
-            long resourceCleanupNanos) {
+            long resourceCleanupNanos,
+            long maxPipelineAcquisitionNanos,
+            long maxCommandRecordingNanos,
+            long maxCommandSubmissionNanos,
+            long maxResourceCleanupNanos) {
+        /** Preserves the phase-total snapshot constructor for existing integrations. */
+        public Snapshot(long framesStarted, long framesCompleted,
+                long framesSkippedPipelineUnavailable, long framesFailed,
+                long passesExecuted, long compositesExecuted,
+                long totalExecutionNanos, long maxExecutionNanos,
+                long pipelineAcquisitionNanos, long commandRecordingNanos,
+                long commandSubmissionNanos, long resourceCleanupNanos) {
+            this(framesStarted, framesCompleted, framesSkippedPipelineUnavailable, framesFailed,
+                    passesExecuted, compositesExecuted, totalExecutionNanos, maxExecutionNanos,
+                    pipelineAcquisitionNanos, commandRecordingNanos, commandSubmissionNanos,
+                    resourceCleanupNanos, 0L, 0L, 0L, 0L);
+        }
+
         /** Preserves the original snapshot constructor for existing integrations. */
         public Snapshot(long framesStarted, long framesCompleted,
                 long framesSkippedPipelineUnavailable, long framesFailed,
