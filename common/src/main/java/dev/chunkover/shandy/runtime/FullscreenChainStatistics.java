@@ -18,13 +18,19 @@ public final class FullscreenChainStatistics {
     private final LongAdder passesExecuted = new LongAdder();
     private final LongAdder compositesExecuted = new LongAdder();
     private final LongAdder totalExecutionNanos = new LongAdder();
+    private final LongAdder pipelineAcquisitionNanos = new LongAdder();
+    private final LongAdder commandRecordingNanos = new LongAdder();
+    private final LongAdder commandSubmissionNanos = new LongAdder();
+    private final LongAdder resourceCleanupNanos = new LongAdder();
     private final AtomicLong maxExecutionNanos = new AtomicLong();
 
     void frameStarted() {
         framesStarted.increment();
     }
 
-    void record(long elapsedNanos, Outcome outcome, int executedPasses, boolean compositeExecuted) {
+    void record(long elapsedNanos, long acquisitionNanos, long recordingNanos,
+            long submissionNanos, long cleanupNanos, Outcome outcome,
+            int executedPasses, boolean compositeExecuted) {
         switch (outcome) {
             case COMPLETED -> framesCompleted.increment();
             case PIPELINE_UNAVAILABLE -> framesSkippedPipelineUnavailable.increment();
@@ -34,6 +40,10 @@ public final class FullscreenChainStatistics {
         if (compositeExecuted) compositesExecuted.increment();
         long elapsed = Math.max(0L, elapsedNanos);
         totalExecutionNanos.add(elapsed);
+        pipelineAcquisitionNanos.add(Math.max(0L, acquisitionNanos));
+        commandRecordingNanos.add(Math.max(0L, recordingNanos));
+        commandSubmissionNanos.add(Math.max(0L, submissionNanos));
+        resourceCleanupNanos.add(Math.max(0L, cleanupNanos));
         maxExecutionNanos.accumulateAndGet(elapsed, Math::max);
     }
 
@@ -47,7 +57,11 @@ public final class FullscreenChainStatistics {
                 passesExecuted.sum(),
                 compositesExecuted.sum(),
                 totalExecutionNanos.sum(),
-                maxExecutionNanos.get());
+                maxExecutionNanos.get(),
+                pipelineAcquisitionNanos.sum(),
+                commandRecordingNanos.sum(),
+                commandSubmissionNanos.sum(),
+                resourceCleanupNanos.sum());
     }
 
     enum Outcome {
@@ -65,7 +79,11 @@ public final class FullscreenChainStatistics {
             long passesExecuted,
             long compositesExecuted,
             long totalExecutionNanos,
-            long maxExecutionNanos) {
+            long maxExecutionNanos,
+            long pipelineAcquisitionNanos,
+            long commandRecordingNanos,
+            long commandSubmissionNanos,
+            long resourceCleanupNanos) {
         public long averageExecutionNanos() {
             return framesStarted == 0 ? 0L : totalExecutionNanos / framesStarted;
         }
