@@ -1,0 +1,97 @@
+package dev.chunkover.shandy.api;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * SSA-style render graph with explicit resource versions and typed pass slots.
+ * Version zero denotes an externally seeded/imported value; graph-produced
+ * values use positive versions.
+ */
+public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, List<Pass> passes) {
+    public VersionedRenderGraph {
+        resources = List.copyOf(Objects.requireNonNull(resources, "resources"));
+        passes = List.copyOf(Objects.requireNonNull(passes, "passes"));
+        if (resources.stream().anyMatch(Objects::isNull) || passes.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Graph entries must not be null");
+        }
+    }
+
+    public record ResourceVersion(String resourceId, int version) {
+        public ResourceVersion {
+            Objects.requireNonNull(resourceId, "resourceId");
+            if (version < 0) throw new IllegalArgumentException("Resource version cannot be negative");
+        }
+        @Override public String toString() { return resourceId + "@" + version; }
+    }
+
+    /** Expected properties; zero dimensions mean that the slot accepts any resolved size. */
+    public record SlotType(Set<RenderResourceDescriptor.Format> formats,
+                           int width, int height, int samples) {
+        public SlotType {
+            formats = Set.copyOf(Objects.requireNonNull(formats, "formats"));
+            if (formats.isEmpty()) throw new IllegalArgumentException("A slot must accept at least one format");
+            if (width < 0 || height < 0 || (width == 0) != (height == 0)) {
+                throw new IllegalArgumentException("Slot dimensions must both be positive or both be wildcard (0)");
+            }
+            if (samples < 0) throw new IllegalArgumentException("Slot samples cannot be negative");
+        }
+
+        public static SlotType anyColor() {
+            return new SlotType(Set.of(RenderResourceDescriptor.Format.RGBA8,
+                    RenderResourceDescriptor.Format.RGBA16F), 0, 0, 0);
+        }
+    }
+
+    public record InputSlot(String name, ResourceVersion resource, SlotType type) {
+        public InputSlot {
+            requireSlotName(name);
+            Objects.requireNonNull(resource, "resource");
+            Objects.requireNonNull(type, "type");
+        }
+    }
+
+    public record OutputSlot(String name, ResourceVersion resource, SlotType type) {
+        public OutputSlot {
+            requireSlotName(name);
+            Objects.requireNonNull(resource, "resource");
+            Objects.requireNonNull(type, "type");
+            if (resource.version() == 0) {
+                throw new IllegalArgumentException("Graph outputs must create a positive resource version");
+            }
+        }
+    }
+
+    public record Pass(String id, List<InputSlot> inputs, List<OutputSlot> outputs) {
+        public Pass {
+            Objects.requireNonNull(id, "id");
+            inputs = List.copyOf(Objects.requireNonNull(inputs, "inputs"));
+            outputs = List.copyOf(Objects.requireNonNull(outputs, "outputs"));
+            if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+                throw new IllegalArgumentException("Pass id must be namespaced: " + id);
+            }
+            if (inputs.isEmpty() && outputs.isEmpty()) {
+                throw new IllegalArgumentException("A pass must have at least one input or output");
+            }
+            if (inputs.stream().anyMatch(Objects::isNull) || outputs.stream().anyMatch(Objects::isNull)) {
+                throw new IllegalArgumentException("Pass slots must not be null");
+            }
+            ensureUnique(inputs.stream().map(InputSlot::name).toList(), "input slot");
+            ensureUnique(outputs.stream().map(OutputSlot::name).toList(), "output slot");
+            ensureUnique(inputs.stream().map(s -> s.resource().toString()).toList(), "input resource version");
+            ensureUnique(outputs.stream().map(s -> s.resource().toString()).toList(), "output resource version");
+        }
+    }
+
+    private static void requireSlotName(String name) {
+        Objects.requireNonNull(name, "name");
+        if (!name.matches("[a-z][a-z0-9_]*")) throw new IllegalArgumentException("Invalid slot name: " + name);
+    }
+
+    private static void ensureUnique(List<String> values, String kind) {
+        if (values.stream().distinct().count() != values.size()) {
+            throw new IllegalArgumentException("Duplicate " + kind);
+        }
+    }
+}
