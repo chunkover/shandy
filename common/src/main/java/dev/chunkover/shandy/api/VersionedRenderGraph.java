@@ -81,6 +81,11 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
             ensureUnique(outputs.stream().map(OutputSlot::name).toList(), "output slot");
             ensureUnique(inputs.stream().map(s -> s.resource().toString()).toList(), "input resource version");
             ensureUnique(outputs.stream().map(s -> s.resource().toString()).toList(), "output resource version");
+            Set<String> inputVersions = inputs.stream()
+                    .map(slot -> slot.resource().toString()).collect(java.util.stream.Collectors.toSet());
+            if (outputs.stream().anyMatch(slot -> inputVersions.contains(slot.resource().toString()))) {
+                throw new IllegalArgumentException("A pass cannot read and write the same resource version");
+            }
         }
     }
 
