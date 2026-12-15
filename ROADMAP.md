@@ -76,14 +76,14 @@ Acceptance criteria:
 - [x] Verify visible single-pass output in an actual Minecraft 26.4 Fabric client (2026-12-14; exaggerated posterization diagnostic visibly changed the world image).
 - [ ] Verify visible output and ordered-chain execution in an actual Minecraft client on NeoForge.
 
-Both adapters publish shader source snapshots, compile registered programs, expose leases, and execute fullscreen triangle passes. The common post-processing facade is connected to single-effect and ping-pong chain backends. Bundled grayscale, invert, sepia, and parameterized vignette effects are available. Vignette parameters are uploaded through encoder-scoped transient uniform memory using the device's required offset alignment. The main remaining Phase 1 acceptance gap is an actual client smoke test on both loaders; render-stage parity and broader resource-reload/resize validation remain open.
+Both adapters publish shader source snapshots, compile registered programs, expose leases, and execute fullscreen triangle passes. The common post-processing facade is connected to single-effect and ping-pong chain backends. Bundled grayscale, invert, sepia, parameterized saturation, and parameterized vignette effects are available. Vignette parameters are uploaded through encoder-scoped transient uniform memory using the device's required offset alignment. The main remaining Phase 1 acceptance gap is an actual client smoke test on both loaders; render-stage parity and broader resource-reload/resize validation remain open.
 
 ## Phase 2 — First consumer experience
 
 Goal: prove that Shandy is usable by another mod, not just internally.
 
 - [x] Add Fabric and NeoForge example consumer mods with JAR-layout verification; actual client execution remains pending.
-- [x] Implement built-in grayscale, invert, sepia, and vignette fullscreen effects through the common facade and both loader backends (source/build verified; in-game smoke test pending).
+- [x] Implement built-in grayscale, invert, sepia, saturation, and vignette fullscreen effects through the common facade and both loader backends (source/build verified; saturation's in-game output still needs visual verification).
 - [x] Connect effect parameter schemas and immutable parameter blocks to single-effect and chain execution; upload parameterized blocks through RenderPearl transient uniform memory.
 - [x] Add high-level Java API for the currently supported world-to-screen post-processing stage.
 - [x] Document current effect availability, the supported world-to-screen domain, and the vignette parameter ABI.
