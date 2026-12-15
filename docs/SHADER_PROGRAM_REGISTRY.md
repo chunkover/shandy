@@ -230,3 +230,14 @@ bottlenecks. They are not GPU execution timings: `submit()` records the CPU
 cost of submitting work, not the time until the GPU finishes it. The categories
 are independently measured and should not be summed as a strict partition of
 the total callback duration because instrumentation and scope boundaries differ.
+
+
+### Per-frame phase maxima
+
+The statistics snapshot also exposes the maximum observed CPU duration for each measured phase:
+- `maxPipelineAcquisitionNanos`
+- `maxCommandRecordingNanos`
+- `maxCommandSubmissionNanos`
+- `maxResourceCleanupNanos`
+
+These maxima are useful alongside cumulative totals: a large total may simply reflect many frames, while a large maximum points to an individual callback with an unusually expensive phase. They are lifetime maxima for the session statistics object and are not reset when the effect chain is replaced. Like all other durations here, they measure CPU-side elapsed time only.
