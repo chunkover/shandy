@@ -27,7 +27,8 @@ import java.util.function.Consumer;
  * their registrations until their final in-flight frame releases them.</p>
  */
 public final class FullscreenEffectChainController<S, P, A extends AutoCloseable>
-        implements AutoCloseable, PostProcessing.ParameterUpdatable, PostProcessing.EffectChainUpdatable {
+        implements AutoCloseable, PostProcessing.ParameterUpdatable, PostProcessing.EffectChainUpdatable,
+                PostProcessing.EffectChainParameterUpdatable {
     private final Backend<S, P, A> backend;
     private final AutoCloseable listenerRegistration;
     private final AtomicReference<Generation> current = new AtomicReference<>();
@@ -99,6 +100,32 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         // Frames that retained previous keep its leases alive. The owner
         // reference is released only after the replacement is published.
         previous.release();
+    }
+
+    /** Validates and atomically publishes parameters from a logically expanded replacement plan. */
+    @Override
+    public synchronized void updateEffectParameters(FullscreenEffectChainPlan replacement) {
+        Objects.requireNonNull(replacement, "replacement");
+        if (closed) throw new IllegalStateException("Fullscreen effect chain is closed");
+        FullscreenEffectChainPlan installed = current.get().plan;
+        if (replacement.source() != installed.source()
+                || replacement.target() != installed.target()
+                || !replacement.compositeProgram().equals(installed.compositeProgram())
+                || replacement.passes().size() != installed.passes().size()) {
+            throw new IllegalArgumentException("Parameter update must preserve the installed chain structure");
+        }
+        List<EffectParameterBlock> candidate = new ArrayList<>(replacement.passes().size());
+        for (int index = 0; index < replacement.passes().size(); index++) {
+            FullscreenEffectChainPlan.Pass previous = installed.passes().get(index);
+            FullscreenEffectChainPlan.Pass next = replacement.passes().get(index);
+            if (!previous.effect().effect().id().equals(next.effect().effect().id())
+                    || !previous.effect().program().equals(next.effect().program())
+                    || previous.input() != next.input() || previous.output() != next.output()) {
+                throw new IllegalArgumentException("Parameter update must preserve pass IDs, programs, and dependencies");
+            }
+            candidate.add(next.effect().parameters());
+        }
+        current.get().parameters.set(List.copyOf(candidate));
     }
 
     /** Validates and atomically publishes parameter values for the current generation. */
