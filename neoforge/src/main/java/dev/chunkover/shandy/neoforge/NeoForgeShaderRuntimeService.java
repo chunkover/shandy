@@ -9,6 +9,7 @@ import dev.chunkover.shandy.runtime.PipelineCache;
 import dev.chunkover.shandy.runtime.ShaderPipelineRuntime;
 import dev.chunkover.shandy.runtime.ShaderProgramRegistry;
 import dev.chunkover.shandy.runtime.ShaderProgramRuntimeManager;
+import dev.chunkover.shandy.runtime.ShaderProgramRegistrationPool;
 import dev.chunkover.shandy.runtime.ShaderSourceRepository;
 import net.minecraft.resources.Identifier;
 
@@ -33,6 +34,7 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
     private final ShaderProgramRegistry registry = new ShaderProgramRegistry();
     private final ShaderProgramRuntimeManager<CompiledRenderPipeline> manager =
             new ShaderProgramRuntimeManager<>(registry);
+    private final ShaderProgramRegistrationPool registrationPool = new ShaderProgramRegistrationPool();
     private final java.util.function.Consumer<ShaderSourceRepository.Snapshot> reloadListener =
             ignored -> reloadAll();
     private final Map<ShaderResourceId, RenderPassProfile> registeredProfiles = new HashMap<>();
@@ -83,6 +85,33 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         NeoForgeShaderRuntimeService service = requireInstance();
         service.renderThread().assertRenderThread();
         return service.manager.tryAcquire(id);
+    }
+
+    /**
+     * Acquires a lease on a shader registration shared by all fullscreen sessions
+     * using this loader service. The final lease release unregisters the runtime.
+     *
+     * <p>Acquisition and release must occur on Minecraft's render thread because
+     * retiring a runtime may dispose graphics resources.</p>
+     */
+    public static AutoCloseable acquireProgram(
+            ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
+        NeoForgeShaderRuntimeService service = requireInstance();
+        service.renderThread().assertRenderThread();
+        service.ensureOpen();
+        return service.registrationPool.acquire(id, profile, parameterized, (program, passProfile, hasParameters) -> {
+            service.register(program, passProfile, hasParameters);
+            return () -> service.unregister(program);
+        });
+    }
+
+    private void unregister(ShaderResourceId id) {
+        ensureOpen();
+        renderThread().assertRenderThread();
+        manager.unregister(id);
+        registeredProfiles.remove(id);
+        registeredParameterized.remove(id);
+        Shandy.LOGGER.log(System.Logger.Level.INFO, "Unregistered NeoForge shader program {0}", id);
     }
 
     /** Returns the currently registered program identifiers. */
@@ -221,6 +250,7 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         }
         closed = true;
         NeoForgeShaderResources.unregisterReloadListener(reloadListener);
+        registrationPool.close();
         manager.close();
         registeredProfiles.clear();
         registeredParameterized.clear();
