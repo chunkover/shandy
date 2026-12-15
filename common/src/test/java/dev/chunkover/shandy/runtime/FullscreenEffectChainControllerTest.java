@@ -44,6 +44,8 @@ class FullscreenEffectChainControllerTest {
   Fake b=new Fake();b.nullRegistration=true;
   assertThrows(NullPointerException.class,()->FullscreenEffectChainController.install(b,plan(1)));
   assertEquals(0,b.listenerCloses);
+  assertEquals(2,b.programRegistrationAcquisitions);
+  assertEquals(2,b.programRegistrationReleases);
  }
  @Test void publishesLiveParameterUpdatesWithoutChangingPassPrograms(){
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());
