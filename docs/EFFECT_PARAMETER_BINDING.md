@@ -6,8 +6,8 @@ This document records the parameter ABI and the current Minecraft 26.4
 RenderPearl implementation. The CPU-to-GPU path is now wired for Vignette in
 both loader adapters; actual in-game visual verification is still pending.
 
-Grayscale, invert, and sepia remain parameterless. Blur and bloom remain
-unsupported descriptors.
+Grayscale, invert, and sepia remain parameterless. Saturation and vignette use
+one scalar parameter each. Blur and bloom remain unsupported descriptors.
 
 ## Verified RenderPearl interface
 
@@ -64,10 +64,11 @@ no standalone GPU buffer is retained by Shandy.
 
 ## First parameterized effect
 
-Vignette is the preferred first implementation because it is a single pass
-with one bounded scalar parameter (`strength` in [0, 1]). It exercises the
-complete parameter path without requiring the multi-pass graph expansion that
-Gaussian blur and bloom need.
+Vignette was the first parameterized implementation. Saturation now also
+uses the same single-pass parameter path with `saturation` in [0, 2]: 0 is
+grayscale, 1 preserves the input saturation, and 2 doubles the distance from
+Rec. 709 luminance. Both are single-pass effects and do not require the
+multi-pass graph expansion that Gaussian blur and bloom need.
 
 The bundled vignette shader preserves input alpha and defines a centered
 normalized-UV radial falloff. Its GLSL block contains one `vec4` slot, with
@@ -82,8 +83,7 @@ the platform adapters.
 - Bloom requires extraction, downsampling, blur, and composition stages.
 - Push constants remain an option only after the pipeline builder and shader
   frontend path are verified end-to-end for the target Minecraft version.
-- Vignette is registered as supported after both loader adapters compile;
-  its visual output and shader reflection still require client smoke tests.
+- Vignette and saturation are registered as supported after both loader adapters compile; their visual output and shader reflection still require client smoke tests.
 
 ## Verification references
 
