@@ -75,9 +75,10 @@ owners release them, and retired native pipelines are disposed through the
 configured graphics-thread dispatcher. The manager does not forcibly invalidate
 a pipeline object that an already-recorded frame still leases.
 
-This primitive is the ownership foundation for future effect-chain replacement.
-It is not yet exposed as a public consumer operation, and loader effect
-controllers do not yet acquire/release per-program registration leases.
+This primitive is also used by fullscreen session registration leases. The
+registration pool retires the runtime only after the final session releases
+its ownership; outstanding per-frame pipeline leases remain governed by the
+pipeline runtime/cache lifetime rules above.
 
 
 ## Shared registration ownership
@@ -88,9 +89,13 @@ underlying registration; compatible later acquisitions share it. Releasing a
 lease retires the registration after the final owner leaves. A program ID
 cannot be shared with conflicting render-pass or parameterization metadata.
 
-The pool is common infrastructure only at this stage. The fullscreen
-controllers and Fabric/NeoForge adapters still use the older registration
-contract, so this pool is not yet the active owner of their registrations.
+The pool is the active registration owner for fullscreen sessions on both
+Fabric and NeoForge. The loader shader runtime service exposes `acquireProgram(id, profile,
+parameterized)`, and the fullscreen backend adapters delegate to it. The
+single-effect controller owns one lease for its effect program and one for
+its composite program. The chain controller owns one lease per unique program
+ID, including the composite program; repeated passes using the same program
+do not create duplicate registrations.
 
 `acquire` reserves an in-flight entry under the pool monitor, then
 runs the registrar callback outside the monitor. Concurrent acquisitions of
@@ -104,6 +109,15 @@ closed immediately, including registrations with outstanding lease handles.
 If shutdown races with an in-flight registrar, its eventual registration is
 closed as soon as it completes. Later lease closes are harmless.
 
-Dynamic effect-chain replacement must not be exposed until controllers
-acquire these leases, release them during teardown, and publish replacement
-generations atomically.
+Controllers acquire all required program leases before publishing their frame
+listener. If acquisition or listener registration fails, already-acquired
+leases are rolled back in reverse order. On normal teardown, the frame
+listener is removed first and program leases are then released in reverse
+order. If listener removal fails, teardown remains retryable and leases stay
+alive while the listener may still execute.
+
+The pool's registrar and final-release callbacks ultimately register or
+unregister GPU-backed runtimes. Consequently, acquisition and final release
+must occur on the Minecraft render thread in the current Fabric/NeoForge
+adapters. Dynamic effect-chain replacement remains a separate future feature:
+it will need atomic generation publication and overlap-safe lease ownership.
