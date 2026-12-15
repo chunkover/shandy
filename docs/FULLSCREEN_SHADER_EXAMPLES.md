@@ -9,6 +9,7 @@ same resource-pack override and reload rules as consumer shaders.
 - `shandy:examples/post/copy`: identity copy fragment stage.
 - `shandy:examples/post/grayscale`: Rec. 709 luminance grayscale fragment stage.
 - `shandy:examples/post/saturation`: parameterized Rec. 709 saturation adjustment.
+- `shandy:examples/post/blur`: separable 9-tap Gaussian-weighted blur; the chain planner schedules horizontal then vertical passes.
 
 The stages are loaded from:
 
