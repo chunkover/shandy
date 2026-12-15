@@ -34,6 +34,7 @@ public final class ShaderProgramRegistrationPool implements AutoCloseable {
             entry = entries.get(id);
             if (entry == null) {
                 entry = new Entry(profile, parameterized);
+                entry.references = 1;
                 entries.put(id, entry);
                 creator = true;
             } else {
@@ -55,7 +56,6 @@ public final class ShaderProgramRegistrationPool implements AutoCloseable {
                     accepted = !closed && entries.get(id) == entry;
                     if (accepted) {
                         entry.registration = registration;
-                        entry.references = 1;
                     }
                 }
                 if (!accepted) {
