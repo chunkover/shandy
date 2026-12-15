@@ -147,3 +147,35 @@ backend-owned resources. Allocation is rejected before backend initialization
 and after shutdown has begun. Closing an allocation set retires its handles;
 backend invalidation can also retire them, while outstanding leases continue
 to defer physical destruction safely.
+
+## Fabric and NeoForge native texture factories
+
+Both loader backends now provide a native RenderPearl texture factory for
+transient graph allocations. Their internal `allocateGraphResources(plan)`
+entry points use the backend's own registry and create one texture/view pair
+per physical alias group. The allocator's logical resource versions in that
+group share the same lease-managed allocation.
+
+The initial native mapping is deliberately narrow:
+
+| Graph format | RenderPearl format |
+| --- | --- |
+| `RGBA8` | `RGBA8_UNORM` |
+| `RGBA16F` | `RGBA16_FLOAT` |
+| `DEPTH32F` | `D32_FLOAT` |
+
+`SAMPLED` maps to texture-binding usage. Color and depth attachment usages
+map to RenderPearl render-attachment usage, with descriptor validation keeping
+color and depth formats in their respective attachment roles. The factory
+rejects unresolved dimensions, sample counts other than one, and
+`STORAGE` usage instead of silently allocating a resource with weaker
+semantics. Texture-view creation is transactional: if view creation fails,
+the just-created texture is closed. Final destruction closes the view before
+the texture.
+
+This is native resource materialization, not graph execution. No pass
+attachments are bound from graph slots yet; imported Minecraft targets,
+depth attachment execution, barriers/transitions, history resources,
+resize/reload invalidation, and frame/in-flight execution ownership remain
+future work. Fabric and NeoForge compile/runtime verification must be tracked
+separately; a successful build does not establish GPU behavior.
