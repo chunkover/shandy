@@ -46,7 +46,14 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         } catch (RuntimeException | Error failure) {
             current.set(null);
             closeAfterFailure(listener, failure);
-            closeAfterFailure(initial, failure);
+            try {
+                // A listener may have started a frame before registration failed.
+                // Release the owner's reference rather than force-closing resources
+                // that an already-retained frame may still be using.
+                initial.release();
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
             throw failure;
         }
     }
