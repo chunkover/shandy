@@ -101,14 +101,14 @@ Acceptance criteria:
 
 ## Phase 3 — Typed render graph
 
-Goal: evolve the ordered descriptor API into a validated dataflow model. The first declaration/compiler layer is implemented in `docs/RENDER_GRAPH.md`; it is not yet connected to GPU execution.
+Goal: evolve the ordered descriptor API into a validated dataflow model. The initial declaration/compiler layer and additive SSA-style versioned graph are implemented in `docs/RENDER_GRAPH.md`; neither compiler is yet connected to GPU execution.
 
 - [x] Define initial typed resource descriptors, formats, dimensions, usages, and ownership classes (resource versions remain pending).
 - [x] Define immutable pass read/write declarations (typed slots and explicit resource versions remain pending).
 - [x] Validate resource references, basic sampled/attachment usage, single-writer rules, and read-before-produce constraints.
 - [x] Detect dependency cycles and invalid read/write ordering.
 - [x] Produce deterministic topological execution plans.
-- [ ] Validate edge-level format, dimensions, sample count, and usage compatibility through typed pass slots.
+- [x] Validate edge-level format, dimensions, sample count, and usage compatibility through typed pass slots.
 - [ ] Map graph regions to valid Minecraft render stages.
 - [ ] Add structured graph diagnostics and human-readable plan dumps.
 - [x] Add pure unit tests for validation and scheduling.
