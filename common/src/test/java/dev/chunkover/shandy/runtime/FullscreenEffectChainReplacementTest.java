@@ -3,6 +3,8 @@ package dev.chunkover.shandy.runtime;
 import dev.chunkover.shandy.api.*;
 import org.junit.jupiter.api.Test;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -58,6 +60,43 @@ class FullscreenEffectChainReplacementTest {
         assertEquals(4, backend.registrationReleases);
     }
 
+    @Test
+    void failedListenerInstallationRetiresOwnerButWaitsForAlreadyStartedFrame() throws Exception {
+        Backend backend = new Backend();
+        CountDownLatch frameEntered = new CountDownLatch(1);
+        CountDownLatch finishFrame = new CountDownLatch(1);
+        backend.duringFirstPass = () -> {
+            frameEntered.countDown();
+            await(finishFrame);
+        };
+        backend.duringRegistration = () -> {
+            Thread frame = new Thread(() -> backend.listener.accept("constructor-race"));
+            frame.start();
+            await(frameEntered);
+            throw new IllegalStateException("synthetic listener registration failure");
+        };
+
+        assertThrows(IllegalStateException.class,
+                () -> FullscreenEffectChainController.install(backend, plan(1)));
+
+        assertEquals(0, backend.registrationReleases,
+                "the constructor must not force-close registrations retained by an active frame");
+        finishFrame.countDown();
+        assertTrue(backend.frameFinished.await(5, TimeUnit.SECONDS));
+        assertEquals(2, backend.registrationReleases);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("Timed out waiting for test synchronization");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted while waiting for test synchronization", interrupted);
+        }
+    }
+
     private static FullscreenEffectChainPlan plan(int count) {
         var builder = RenderPipelines.create().source(RenderSource.WORLD);
         for (int index = 0; index < count; index++) builder.effect(Effects.grayscale());
@@ -73,6 +112,8 @@ class FullscreenEffectChainReplacementTest {
         private int failRegistrationAt = -1;
         private int renderedPasses;
         private Runnable duringFirstPass;
+        private Runnable duringRegistration;
+        private final CountDownLatch frameFinished = new CountDownLatch(1);
 
         @Override public void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {}
 
@@ -109,6 +150,7 @@ class FullscreenEffectChainReplacementTest {
         @Override
         public AutoCloseable registerFrameListener(Consumer<String> listener) {
             this.listener = listener;
+            if (duringRegistration != null) duringRegistration.run();
             return () -> this.listener = null;
         }
     }
