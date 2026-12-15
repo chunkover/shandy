@@ -1,0 +1,70 @@
+package dev.chunkover.shandy.runtime;
+
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
+
+/**
+ * Low-overhead, loader-neutral counters for fullscreen effect-chain execution.
+ *
+ * <p>Snapshots are approximate while frames are being recorded concurrently.
+ * Durations measure CPU-side callback time only; they do not measure GPU
+ * completion, shader execution time, or presentation latency.</p>
+ */
+public final class FullscreenChainStatistics {
+    private final LongAdder framesStarted = new LongAdder();
+    private final LongAdder framesCompleted = new LongAdder();
+    private final LongAdder framesSkippedPipelineUnavailable = new LongAdder();
+    private final LongAdder framesFailed = new LongAdder();
+    private final LongAdder passesExecuted = new LongAdder();
+    private final LongAdder compositesExecuted = new LongAdder();
+    private final LongAdder totalExecutionNanos = new LongAdder();
+    private final AtomicLong maxExecutionNanos = new AtomicLong();
+
+    void record(long elapsedNanos, Outcome outcome, int executedPasses, boolean compositeExecuted) {
+        framesStarted.increment();
+        switch (outcome) {
+            case COMPLETED -> framesCompleted.increment();
+            case PIPELINE_UNAVAILABLE -> framesSkippedPipelineUnavailable.increment();
+            case FAILED -> framesFailed.increment();
+        }
+        passesExecuted.add(executedPasses);
+        if (compositeExecuted) compositesExecuted.increment();
+        long elapsed = Math.max(0L, elapsedNanos);
+        totalExecutionNanos.add(elapsed);
+        maxExecutionNanos.accumulateAndGet(elapsed, Math::max);
+    }
+
+    /** Returns an immutable, point-in-time snapshot of the accumulated counters. */
+    public Snapshot snapshot() {
+        return new Snapshot(
+                framesStarted.sum(),
+                framesCompleted.sum(),
+                framesSkippedPipelineUnavailable.sum(),
+                framesFailed.sum(),
+                passesExecuted.sum(),
+                compositesExecuted.sum(),
+                totalExecutionNanos.sum(),
+                maxExecutionNanos.get());
+    }
+
+    enum Outcome {
+        COMPLETED,
+        PIPELINE_UNAVAILABLE,
+        FAILED
+    }
+
+    /** All durations are CPU-side callback durations, not GPU timings. */
+    public record Snapshot(
+            long framesStarted,
+            long framesCompleted,
+            long framesSkippedPipelineUnavailable,
+            long framesFailed,
+            long passesExecuted,
+            long compositesExecuted,
+            long totalExecutionNanos,
+            long maxExecutionNanos) {
+        public long averageExecutionNanos() {
+            return framesStarted == 0 ? 0L : totalExecutionNanos / framesStarted;
+        }
+    }
+}
