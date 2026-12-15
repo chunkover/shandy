@@ -21,8 +21,34 @@ class FullscreenEffectChainReplacementTest {
         assertEquals(2, backend.registrationReleases);
         backend.listener.accept("replacement");
         assertEquals(3, backend.renderedPasses);
+        var statistics = controller.statisticsSnapshot();
+        assertEquals(1, statistics.framesStarted());
+        assertEquals(1, statistics.framesCompleted());
+        assertEquals(0, statistics.framesSkippedPipelineUnavailable());
+        assertEquals(0, statistics.framesFailed());
+        assertEquals(3, statistics.passesExecuted());
+        assertEquals(1, statistics.compositesExecuted());
+        assertTrue(statistics.totalExecutionNanos() >= statistics.maxExecutionNanos());
         controller.close();
         assertEquals(4, backend.registrationReleases);
+    }
+
+    @Test
+    void recordsPipelineUnavailableFramesWithoutCountingThemAsFailures() {
+        Backend backend = new Backend();
+        backend.pipelineUnavailable = true;
+        var controller = FullscreenEffectChainController.install(backend, plan(2));
+
+        backend.listener.accept("pipeline-pending");
+
+        var statistics = controller.statisticsSnapshot();
+        assertEquals(1, statistics.framesStarted());
+        assertEquals(0, statistics.framesCompleted());
+        assertEquals(1, statistics.framesSkippedPipelineUnavailable());
+        assertEquals(0, statistics.framesFailed());
+        assertEquals(0, statistics.passesExecuted());
+        assertEquals(0, statistics.compositesExecuted());
+        controller.close();
     }
 
     @Test
@@ -114,6 +140,7 @@ class FullscreenEffectChainReplacementTest {
         private int registrationReleases;
         private int failRegistrationAt = -1;
         private int renderedPasses;
+        private boolean pipelineUnavailable;
         private Runnable duringFirstPass;
         private Runnable duringRegistration;
         private final CountDownLatch frameFinished = new CountDownLatch(1);
@@ -129,7 +156,7 @@ class FullscreenEffectChainReplacementTest {
 
         @Override
         public Optional<? extends FullscreenEffectChainController.Lease<String>> tryAcquirePipeline(ShaderResourceId id) {
-            return Optional.of(new PipelineLease());
+            return pipelineUnavailable ? Optional.empty() : Optional.of(new PipelineLease());
         }
 
         @Override public Sampler createSampler() { return new Sampler(); }
