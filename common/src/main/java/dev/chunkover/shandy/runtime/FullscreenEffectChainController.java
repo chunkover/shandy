@@ -27,6 +27,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     private final Backend<S, P, A> backend;
     private final FullscreenEffectChainPlan plan;
     private final AutoCloseable registration;
+    private final List<AutoCloseable> programRegistrations;
     private final AtomicReference<List<EffectParameterBlock>> parameterBlocks;
     private volatile boolean closed;
 
@@ -39,21 +40,33 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         this.parameterBlocks = new AtomicReference<>(
                 plan.passes().stream().map(pass -> pass.effect().parameters()).toList());
 
-        for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
-            backend.registerProgram(pass.effect().program(), RenderPassProfile.FULLSCREEN_COLOR,
-                    !pass.effect().parameters().isEmpty());
-        }
-        backend.registerProgram(plan.compositeProgram(), RenderPassProfile.COLOR_ONLY, false);
-
+        List<AutoCloseable> acquired = new ArrayList<>();
         AutoCloseable candidate = null;
         try {
+            java.util.LinkedHashMap<ShaderResourceId, RegistrationSpec> unique = new java.util.LinkedHashMap<>();
+            for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
+                unique.putIfAbsent(pass.effect().program(), new RegistrationSpec(
+                        RenderPassProfile.FULLSCREEN_COLOR, !pass.effect().parameters().isEmpty()));
+            }
+            unique.putIfAbsent(plan.compositeProgram(),
+                    new RegistrationSpec(RenderPassProfile.COLOR_ONLY, false));
+            for (var entry : unique.entrySet()) {
+                RegistrationSpec spec = entry.getValue();
+                acquired.add(Objects.requireNonNull(backend.acquireProgram(
+                        entry.getKey(), spec.profile(), spec.parameterized()),
+                        "program registration for " + entry.getKey()));
+            }
             candidate = Objects.requireNonNull(
                     backend.registerFrameListener(this::renderFrame),
                     "backend returned a null frame-listener registration"
             );
+            this.programRegistrations = List.copyOf(acquired);
             registration = candidate;
         } catch (RuntimeException | Error failure) {
             closeAfterFailure(candidate, failure);
+            for (int index = acquired.size() - 1; index >= 0; index--) {
+                closeAfterFailure(acquired.get(index), failure);
+            }
             throw failure;
         }
     }
@@ -195,18 +208,36 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     @Override
     public void close() {
         if (closed) return;
+        closed = true;
+        Throwable failure = null;
         try {
             registration.close();
-            closed = true;
-        } catch (RuntimeException | Error failure) {
-            throw failure;
-        } catch (Exception failure) {
-            throw new IllegalStateException("Failed to unregister fullscreen chain listener", failure);
+        } catch (Exception | Error closeFailure) {
+            failure = closeFailure;
         }
+        for (int index = programRegistrations.size() - 1; index >= 0; index--) {
+            try {
+                programRegistrations.get(index).close();
+            } catch (Exception | Error closeFailure) {
+                if (failure == null) failure = closeFailure;
+                else if (failure != closeFailure) failure.addSuppressed(closeFailure);
+            }
+        }
+        if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+        if (failure instanceof Error errorFailure) throw errorFailure;
+        if (failure != null) throw new IllegalStateException(
+                "Failed to release fullscreen chain registrations", failure);
     }
+
+    private record RegistrationSpec(RenderPassProfile profile, boolean parameterized) {}
 
     public interface Backend<S, P, A extends AutoCloseable> {
         void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized);
+        default AutoCloseable acquireProgram(
+                ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
+            registerProgram(id, profile, parameterized);
+            return () -> {};
+        }
         Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
         A createSampler();
         void renderPass(S snapshot, FullscreenEffectChainPlan.Pass pass, Lease<P> pipeline,
