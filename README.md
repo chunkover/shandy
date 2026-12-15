@@ -37,14 +37,14 @@ Implemented foundations currently include:
 - immutable shader source snapshots, resource-pack ingestion on both loaders, GLSL include preprocessing, and paired vertex/fragment program preparation;
 - per-program pipeline runtime management, asynchronous compilation coordination, reload publication, and cache leases;
 - Fabric and NeoForge fullscreen target adapters, an owned resizable RGBA8 intermediate target, fullscreen-triangle execution, and an explicit composition path back to Minecraft's main color target;
-- bundled copy, grayscale, invert, sepia, saturation, and parameterized vignette shader programs with common descriptor-to-resource bindings;
+- bundled copy, grayscale, invert, sepia, saturation, parameterized vignette, and separable Gaussian blur shader programs with common descriptor-to-resource bindings;
 - a GitHub Actions build for both loader variants.
 
 Important limits:
 
 - The common `Shandy.postProcessing()` facade is now connected to both loader adapters. It can install the bundled grayscale fullscreen effect without exposing shader or GPU APIs to callers.
-- Both loader adapters now execute ordered chains through two owned ping-pong targets. The high-level facade resolves and installs chains when every effect has a bundled shader program. Grayscale, invert, and sepia are currently available in chains; repeated grayscale also exercises the multi-pass path.
-- `Effects.grayscale()`, `Effects.invert()`, `Effects.sepia()`, `Effects.saturation(multiplier)`, and `Effects.vignette(strength)` have bundled shader bindings and can be combined in ordered chains. Saturation and vignette use frame-scoped uniform-buffer blocks. `blur` and `bloom` remain descriptors without executable bundled programs.
+- Both loader adapters now execute ordered chains through two owned ping-pong targets. The high-level facade resolves and installs chains when every effect has a bundled shader program. Grayscale, invert, sepia, saturation, vignette, and Gaussian blur are available in chains; Gaussian blur expands to horizontal and vertical passes.
+- `Effects.grayscale()`, `Effects.invert()`, `Effects.sepia()`, `Effects.saturation(multiplier)`, `Effects.vignette(strength)`, and `Effects.blur(radius)` have bundled shader bindings and can be combined in ordered chains. Blur expands into horizontal and vertical Gaussian-weighted passes with a radius from 0 (exclusive) to 16 pixels. `bloom` remains a descriptor without an executable bundled program.
 - Call `enable()` and close the returned session on Minecraft's render thread. The current implementation owns a frame listener and per-frame GPU resources for the session.
 - Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
 - Render-stage coverage is incomplete. Fabric's current hook and NeoForge's current hook are not semantically identical final-frame stages.
@@ -65,7 +65,7 @@ var grayscale = Shandy.postProcessing()
 grayscale.close();
 ```
 
-`enable()` supports world-to-screen effect chains when every requested effect has a bundled shader program, and must be called on the render thread. Grayscale, invert, sepia, saturation, and vignette are available. For example, `.add(Effects.invert()).add(Effects.vignette(0.4))` creates a two-pass chain. Blur and bloom still fail explicitly.
+`enable()` supports world-to-screen effect chains when every requested effect has a bundled shader program, and must be called on the render thread. Grayscale, invert, sepia, saturation, vignette, and blur are available. For example, `.add(Effects.blur(6.0))` expands to two internal passes. Bloom is not yet executable.
 
 ## Modules
 
