@@ -40,6 +40,9 @@ public final class RenderGraphCompiler {
             }
             for (String id : pass.writes()) {
                 RenderResourceDescriptor resource = resources.get(id);
+                if (resource.ownership() == RenderResourceDescriptor.Ownership.IMPORTED) {
+                    throw new IllegalArgumentException("Imported resource cannot be written: " + id);
+                }
                 RenderResourceDescriptor.Usage required = resource.format() == RenderResourceDescriptor.Format.DEPTH32F
                         ? RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT
                         : RenderResourceDescriptor.Usage.COLOR_ATTACHMENT;
