@@ -97,4 +97,16 @@ class VersionedRenderGraphCompilerTest {
         assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
                 new VersionedRenderGraph(List.of(scene), List.of(pass))));
     }
+    @Test
+    void rejectsReadingAndWritingTheSameResourceVersionInOnePass() {
+        var work = resource("test:work", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        assertThrows(IllegalArgumentException.class, () -> new VersionedRenderGraph.Pass(
+                "test:feedback",
+                List.of(new VersionedRenderGraph.InputSlot("source",
+                        new VersionedRenderGraph.ResourceVersion("test:work", 1), COLOR)),
+                List.of(new VersionedRenderGraph.OutputSlot("target",
+                        new VersionedRenderGraph.ResourceVersion("test:work", 1), COLOR))));
+    }
+
 }
