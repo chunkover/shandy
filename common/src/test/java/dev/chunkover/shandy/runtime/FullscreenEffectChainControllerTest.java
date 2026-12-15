@@ -11,7 +11,7 @@ class FullscreenEffectChainControllerTest {
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,plan(3));b.listener.accept("frame");
   assertEquals(List.of("pass:SCENE:A","pass:BUFFER_A:B","pass:BUFFER_B:A","composite:A"),b.events.stream().filter(x->x.startsWith("pass:")||x.startsWith("composite:")).toList());
   assertEquals(3,b.events.stream().filter(x->x.startsWith("close:shandy:examples/post/grayscale")).count());
-  assertTrue(b.events.indexOf("sampler")>b.events.indexOf("acquire:shandy:examples/post/copy"));
+  assertTrue(b.events.indexOf("sampler")<b.events.indexOf("acquire:shandy:examples/post/copy"), "sampler is prepared with the generation before frame execution");
   c.close();c.close();assertEquals(1,b.listenerCloses);
  }
  @Test void acquiresOneRegistrationPerUniqueProgramAndReleasesOnClose(){
@@ -24,13 +24,13 @@ class FullscreenEffectChainControllerTest {
  @Test void unavailableLaterPipelineSkipsEntireFrameAndReleasesEarlierLeases(){
   Fake b=new Fake();b.unavailableAt=2;var c=FullscreenEffectChainController.install(b,plan(3));b.listener.accept("frame");
   assertFalse(b.events.stream().anyMatch(x->x.startsWith("pass:")||x.startsWith("composite:")));
-  assertEquals(1,b.events.stream().filter(x->x.startsWith("close:")).count());assertFalse(b.events.contains("sampler"));c.close();
+  assertEquals(1,b.events.stream().filter(x->x.startsWith("close:")).count());assertTrue(b.events.contains("sampler"));assertFalse(b.events.contains("close:sampler"));c.close();assertTrue(b.events.contains("close:sampler"));
  }
  @Test void releasesAllFrameResourcesWhenPassFails(){
   Fake b=new Fake();b.fail=true;var c=FullscreenEffectChainController.install(b,plan(2));
   assertThrows(IllegalStateException.class,()->b.listener.accept("frame"));
   assertEquals(2,b.events.stream().filter(x->x.startsWith("close:shandy:examples/post/grayscale")).count());
-  assertTrue(b.events.contains("close:sampler"));assertTrue(b.events.contains("close:shandy:examples/post/copy"));c.close();
+  assertFalse(b.events.contains("close:sampler"));assertTrue(b.events.contains("close:shandy:examples/post/copy"));c.close();assertTrue(b.events.contains("close:sampler"));
  }
  @Test void retriesListenerUnregistrationAfterFailure(){
   Fake b=new Fake();b.listenerCloseFailures=1;var c=FullscreenEffectChainController.install(b,plan(1));
@@ -46,6 +46,7 @@ class FullscreenEffectChainControllerTest {
   assertEquals(0,b.listenerCloses);
   assertEquals(2,b.programRegistrationAcquisitions);
   assertEquals(2,b.programRegistrationReleases);
+  assertTrue(b.events.contains("close:sampler"));
  }
  @Test void publishesLiveParameterUpdatesWithoutChangingPassPrograms(){
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());
