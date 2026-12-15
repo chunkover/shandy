@@ -19,6 +19,9 @@ class FullscreenEffectChainReplacementTest {
         assertEquals(3, controller.plan().passes().size());
         assertEquals(4, backend.registrationAcquisitions);
         assertEquals(2, backend.registrationReleases);
+        assertEquals(2, backend.samplerCreations);
+        assertEquals(1, backend.samplerReleases,
+                "the replaced generation releases its sampler after publication");
         backend.listener.accept("replacement");
         assertEquals(3, backend.renderedPasses);
         var statistics = controller.statisticsSnapshot();
@@ -31,6 +34,7 @@ class FullscreenEffectChainReplacementTest {
         assertTrue(statistics.totalExecutionNanos() >= statistics.maxExecutionNanos());
         controller.close();
         assertEquals(4, backend.registrationReleases);
+        assertEquals(2, backend.samplerReleases);
     }
 
     @Test
@@ -49,6 +53,7 @@ class FullscreenEffectChainReplacementTest {
         assertEquals(0, statistics.passesExecuted());
         assertEquals(0, statistics.compositesExecuted());
         controller.close();
+        assertEquals(1, backend.samplerReleases);
     }
 
     @Test
@@ -110,9 +115,12 @@ class FullscreenEffectChainReplacementTest {
 
         assertEquals(0, backend.registrationReleases,
                 "the constructor must not force-close registrations retained by an active frame");
+        assertEquals(0, backend.samplerReleases,
+                "the generation sampler must remain alive while the frame is active");
         finishFrame.countDown();
         assertTrue(backend.frameFinished.await(5, TimeUnit.SECONDS));
         assertEquals(2, backend.registrationReleases);
+        assertEquals(1, backend.samplerReleases);
     }
 
     private static void await(CountDownLatch latch) {
@@ -140,6 +148,8 @@ class FullscreenEffectChainReplacementTest {
         private int registrationReleases;
         private int failRegistrationAt = -1;
         private int renderedPasses;
+        private int samplerCreations;
+        private int samplerReleases;
         private boolean pipelineUnavailable;
         private Runnable duringFirstPass;
         private Runnable duringRegistration;
@@ -159,7 +169,10 @@ class FullscreenEffectChainReplacementTest {
             return pipelineUnavailable ? Optional.empty() : Optional.of(new PipelineLease());
         }
 
-        @Override public Sampler createSampler() { return new Sampler(); }
+        @Override public Sampler createSampler() {
+            samplerCreations++;
+            return new Sampler(() -> samplerReleases++);
+        }
 
         @Override
         public void renderPass(String snapshot, FullscreenEffectChainPlan.Pass pass,
@@ -191,6 +204,8 @@ class FullscreenEffectChainReplacementTest {
     }
 
     private static final class Sampler implements AutoCloseable {
-        @Override public void close() {}
+        private final Runnable onClose;
+        private Sampler(Runnable onClose) { this.onClose = onClose; }
+        @Override public void close() { onClose.run(); }
     }
 }
