@@ -11,6 +11,7 @@ class FullscreenEffectChainControllerTest {
   var snapshot=new FullscreenChainStatistics.Snapshot(1,1,0,0,2,1,100,80);
   assertEquals(0,snapshot.pipelineAcquisitionNanos());
   assertEquals(100,snapshot.totalExecutionNanos());
+  assertEquals(0,snapshot.maxPipelineAcquisitionNanos());
  }
  @Test void acquiresEverythingBeforeOrderedPassesAndComposite(){
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,plan(3));b.listener.accept("frame");
@@ -31,6 +32,10 @@ class FullscreenEffectChainControllerTest {
   assertTrue(timing.commandRecordingNanos()>=0);
   assertTrue(timing.commandSubmissionNanos()>=0);
   assertTrue(timing.resourceCleanupNanos()>=0);
+  assertTrue(timing.maxPipelineAcquisitionNanos()>=0);
+  assertTrue(timing.maxCommandRecordingNanos()>=0);
+  assertTrue(timing.maxCommandSubmissionNanos()>=0);
+  assertTrue(timing.maxResourceCleanupNanos()>=0);
   c.close();
  }
  @Test void acquiresOneRegistrationPerUniqueProgramAndReleasesOnClose(){
