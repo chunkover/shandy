@@ -50,6 +50,18 @@ class FullscreenEffectControllerTest {
     }
 
     @Test
+    void rollsBackProgramRegistrationsWhenListenerInstallationFails() {
+        FakeBackend backend = new FakeBackend();
+        backend.failListenerRegistration = true;
+
+        assertThrows(IllegalStateException.class,
+                () -> FullscreenEffectController.install(backend, grayscalePlan()));
+
+        assertEquals(2, backend.programRegistrationAcquisitions);
+        assertEquals(2, backend.programRegistrationReleases);
+    }
+
+    @Test
     void skipsFrameAndReleasesAvailableLeaseWhenPipelineIsNotReady() {
         FakeBackend backend = new FakeBackend();
         backend.compositeReady = false;
@@ -185,6 +197,7 @@ class FullscreenEffectControllerTest {
         private int programRegistrationReleases;
         private int listenerRemovalAttempts;
         private boolean failListenerRemovalOnce;
+        private boolean failListenerRegistration;
         private float lastParameter = Float.NaN;
 
         @Override
@@ -230,6 +243,9 @@ class FullscreenEffectControllerTest {
 
         @Override
         public AutoCloseable registerFrameListener(Consumer<String> listener) {
+            if (failListenerRegistration) {
+                throw new IllegalStateException("synthetic listener registration failure");
+            }
             this.listener = listener;
             return () -> {
                 listenerRemovalAttempts++;
