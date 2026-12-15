@@ -92,14 +92,17 @@ The pool is common infrastructure only at this stage. The fullscreen
 controllers and Fabric/NeoForge adapters still use the older registration
 contract, so this pool is not yet the active owner of their registrations.
 
-`acquire` serializes the first-registration transition under the pool
-monitor, including the registrar callback. Registrar implementations must
-therefore remain bounded and must not wait for another thread that needs the
-same pool. Final-release callbacks and pool-shutdown callbacks run after the
-monitor is released. Pool shutdown is a force-retirement boundary: it closes
-every underlying registration immediately, even if lease handles have not
-yet been closed; later lease closes are harmless and do not close the
-registration again.
+`acquire` reserves an in-flight entry under the pool monitor, then
+runs the registrar callback outside the monitor. Concurrent acquisitions of
+the same compatible program join that entry's completion future, so only one
+registrar call is made. A failed registration is removed and all waiting
+acquisitions observe the same failure; a later acquisition may retry.
+
+Final-release callbacks and pool-shutdown callbacks run outside the monitor.
+Pool shutdown is a force-retirement boundary: completed registrations are
+closed immediately, including registrations with outstanding lease handles.
+If shutdown races with an in-flight registrar, its eventual registration is
+closed as soon as it completes. Later lease closes are harmless.
 
 Dynamic effect-chain replacement must not be exposed until controllers
 acquire these leases, release them during teardown, and publish replacement
