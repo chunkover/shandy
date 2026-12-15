@@ -84,6 +84,16 @@ public final class FullscreenChainStatistics {
             long commandRecordingNanos,
             long commandSubmissionNanos,
             long resourceCleanupNanos) {
+        /** Preserves the original snapshot constructor for existing integrations. */
+        public Snapshot(long framesStarted, long framesCompleted,
+                long framesSkippedPipelineUnavailable, long framesFailed,
+                long passesExecuted, long compositesExecuted,
+                long totalExecutionNanos, long maxExecutionNanos) {
+            this(framesStarted, framesCompleted, framesSkippedPipelineUnavailable, framesFailed,
+                    passesExecuted, compositesExecuted, totalExecutionNanos, maxExecutionNanos,
+                    0L, 0L, 0L, 0L);
+        }
+
         public long averageExecutionNanos() {
             return framesStarted == 0 ? 0L : totalExecutionNanos / framesStarted;
         }
