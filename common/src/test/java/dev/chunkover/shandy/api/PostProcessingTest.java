@@ -28,8 +28,8 @@ class PostProcessingTest {
     @Test void rejectsChainsContainingEffectsWithoutBundledPrograms() {
         UnsupportedOperationException failure = assertThrows(UnsupportedOperationException.class,
                 () -> PostProcessing.create().add(Effects.grayscale())
-                        .add(Effects.blur(2.0)).enable());
-        assertTrue(failure.getMessage().contains("shandy:blur"));
+                        .add(Effects.bloom(0.5)).enable());
+        assertTrue(failure.getMessage().contains("shandy:bloom"));
     }
 
     @Test void reportsMissingLoaderChainBackendAfterResolvingThePlan() {
@@ -39,10 +39,10 @@ class PostProcessingTest {
         assertTrue(failure.getMessage().contains("No Shandy loader chain backend"));
     }
 
-    @Test void rejectsEffectsWithoutBundledShaderPrograms() {
-        UnsupportedOperationException failure = assertThrows(UnsupportedOperationException.class,
+    @Test void routesSingleMultiPassBlurThroughTheChainBackend() {
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> PostProcessing.create().add(Effects.blur(2.0)).enable());
-        assertTrue(failure.getMessage().contains("shandy:blur"));
+        assertTrue(failure.getMessage().contains("No Shandy loader chain backend"));
     }
 
     @Test void resolvesVignetteBeforeReportingMissingSingleEffectBackend() {
