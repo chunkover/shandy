@@ -106,6 +106,11 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
         }
     }
 
+    /**
+     * Removes the frame listener and releases this session's shader-program
+     * registration leases. Loader backends that own GPU resources require this
+     * method to be called on Minecraft's render thread.
+     */
     @Override
     public void close() {
         if (closed) return;
