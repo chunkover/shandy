@@ -2,6 +2,12 @@ package dev.chunkover.shandy.runtime;
 
 import org.junit.jupiter.api.Test;
 
+import dev.chunkover.shandy.api.RenderResourceDescriptor;
+import dev.chunkover.shandy.api.TransientResourcePlanner;
+import dev.chunkover.shandy.api.VersionedRenderGraph;
+import dev.chunkover.shandy.api.VersionedRenderGraphCompiler;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -106,6 +112,49 @@ class AbstractRenderBackendTest {
         assertNotNull(lease.value());
         lease.close();
         assertEquals(1, destroyed.get());
+    }
+
+    @Test
+    void materializesTransientGraphResourcesThroughBackendRegistry() {
+        FakeBackend backend = new FakeBackend(true);
+        AtomicInteger destroyed = new AtomicInteger();
+        backend.initialize();
+
+        var scene = new RenderResourceDescriptor("test:scene",
+                RenderResourceDescriptor.Format.RGBA8, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.IMPORTED);
+        var target = new RenderResourceDescriptor("test:target",
+                RenderResourceDescriptor.Format.RGBA8, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.SAMPLED,
+                        RenderResourceDescriptor.Usage.COLOR_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var color = VersionedRenderGraph.SlotType.anyColor();
+        var graph = new VersionedRenderGraph(List.of(scene, target), List.of(
+                new VersionedRenderGraph.Pass("test:copy",
+                        List.of(new VersionedRenderGraph.InputSlot("source",
+                                new VersionedRenderGraph.ResourceVersion("test:scene", 0), color)),
+                        List.of(new VersionedRenderGraph.OutputSlot("target",
+                                new VersionedRenderGraph.ResourceVersion("test:target", 1), color)))));
+        var plan = TransientResourcePlanner.plan(VersionedRenderGraphCompiler.compile(graph));
+        var allocations = backend.allocateTransientResources(plan,
+                new TransientResourceAllocator.ResourceFactory<>() {
+                    @Override public Object create(RenderResourceDescriptor descriptor) {
+                        return new Object();
+                    }
+                    @Override public void destroy(Object resource) {
+                        destroyed.incrementAndGet();
+                    }
+                });
+
+        assertEquals(1, allocations.physicalAllocationCount());
+        assertEquals(1, backend.registeredResourceCount());
+        assertNotNull(allocations.acquire(
+                new VersionedRenderGraph.ResourceVersion("test:target", 1)).value());
+        allocations.close();
+        assertEquals(0, backend.registeredResourceCount());
+        assertEquals(1, destroyed.get());
+        backend.close();
     }
 
     @Test
