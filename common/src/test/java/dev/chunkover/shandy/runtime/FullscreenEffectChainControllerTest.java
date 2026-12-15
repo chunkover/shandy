@@ -14,6 +14,14 @@ class FullscreenEffectChainControllerTest {
   assertTrue(b.events.indexOf("sampler")<b.events.indexOf("acquire:shandy:examples/post/copy"), "sampler is prepared with the generation before frame execution");
   c.close();c.close();assertEquals(1,b.listenerCloses);
  }
+ @Test void submitsAllPassesAndCompositeOnceThroughOneFrameBatch(){
+  Fake b=new Fake();var c=FullscreenEffectChainController.install(b,plan(3));b.listener.accept("frame");
+  assertEquals(1,b.events.stream().filter("frame-begin"::equals).count());
+  assertEquals(1,b.events.stream().filter("frame-submit"::equals).count());
+  assertEquals(1,b.events.stream().filter("frame-close"::equals).count());
+  assertTrue(b.events.indexOf("frame-submit")>b.events.indexOf("composite:A"));
+  c.close();
+ }
  @Test void acquiresOneRegistrationPerUniqueProgramAndReleasesOnClose(){
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,plan(3));
   assertEquals(2,b.programRegistrationAcquisitions);
@@ -30,7 +38,8 @@ class FullscreenEffectChainControllerTest {
   Fake b=new Fake();b.fail=true;var c=FullscreenEffectChainController.install(b,plan(2));
   assertThrows(IllegalStateException.class,()->b.listener.accept("frame"));
   assertEquals(2,b.events.stream().filter(x->x.startsWith("close:shandy:examples/post/grayscale")).count());
-  assertFalse(b.events.contains("close:sampler"));assertTrue(b.events.contains("close:shandy:examples/post/copy"));c.close();assertTrue(b.events.contains("close:sampler"));
+  assertFalse(b.events.contains("close:sampler"));assertTrue(b.events.contains("close:shandy:examples/post/copy"));
+  assertTrue(b.events.contains("frame-close"));assertFalse(b.events.contains("frame-submit"));c.close();assertTrue(b.events.contains("close:sampler"));
  }
  @Test void retriesListenerUnregistrationAfterFailure(){
   Fake b=new Fake();b.listenerCloseFailures=1;var c=FullscreenEffectChainController.install(b,plan(1));
@@ -87,6 +96,13 @@ class FullscreenEffectChainControllerTest {
    return ()->programRegistrationReleases++;
   }
   public Optional<? extends FullscreenEffectChainController.Lease<String>> tryAcquirePipeline(ShaderResourceId id){events.add("acquire:"+id.namespace()+":"+id.path());if(++acquires==unavailableAt)return Optional.empty();return Optional.of(new L(id.namespace()+":"+id.path(),events));}
+  public FullscreenEffectChainController.FrameSubmission beginFrame(){
+   events.add("frame-begin");
+   return new FullscreenEffectChainController.FrameSubmission(){
+    public void submit(){events.add("frame-submit");}
+    public void close(){events.add("frame-close");}
+   };
+  }
   public Sampler createSampler(){events.add("sampler");return new Sampler(events);}
   public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a,EffectParameterBlock parameters){events.add("pass:"+p.input()+":"+p.output());if(parameters.parameterCount()>0)vignetteStrength=parameters.data().getFloat(0);if(fail)throw new IllegalStateException("pass failure");}
   public void composite(String s,FullscreenEffectChainPlan.Buffer f,FullscreenEffectChainController.Lease<String> l,Sampler a){events.add("composite:"+f);}
