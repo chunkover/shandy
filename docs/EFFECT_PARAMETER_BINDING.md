@@ -6,8 +6,8 @@ This document records the parameter ABI and the current Minecraft 26.4
 RenderPearl implementation. The CPU-to-GPU path is now wired for Vignette in
 both loader adapters; actual in-game visual verification is still pending.
 
-Grayscale, invert, and sepia remain parameterless. Saturation and vignette use
-one scalar parameter each. Blur and bloom remain unsupported descriptors.
+Grayscale, invert, and sepia remain parameterless. Saturation, vignette, and
+blur use scalar parameter blocks. Bloom remains an unsupported descriptor.
 
 ## Verified RenderPearl interface
 
@@ -64,11 +64,18 @@ no standalone GPU buffer is retained by Shandy.
 
 ## First parameterized effect
 
-Vignette was the first parameterized implementation. Saturation now also
-uses the same single-pass parameter path with `saturation` in [0, 2]: 0 is
-grayscale, 1 preserves the input saturation, and 2 doubles the distance from
-Rec. 709 luminance. Both are single-pass effects and do not require the
-multi-pass graph expansion that Gaussian blur and bloom need.
+Vignette and saturation use the single-pass parameter path. Saturation uses
+`saturation` in [0, 2]: 0 is grayscale, 1 preserves input saturation, and 2
+doubles the distance from Rec. 709 luminance.
+
+Gaussian blur uses `radius` in (0, 16] pixels. The chain planner expands one
+public blur descriptor into two internal passes using the same shader program:
+axis 0 performs horizontal convolution and axis 1 performs vertical
+convolution. Each internal pass receives a 32-byte std140 block: `radius` in
+the first vec4 x component and `axis` in the second vec4 x component. The
+separable 9-tap Gaussian-weighted kernel samples symmetrically around the
+center pixel. The two passes alternate the existing ping-pong targets, so no
+new target allocation or special loader adapter is needed.
 
 The bundled vignette shader preserves input alpha and defines a centered
 normalized-UV radial falloff. Its GLSL block contains one `vec4` slot, with
@@ -78,12 +85,10 @@ the platform adapters.
 
 ## Deferred work
 
-- Gaussian blur requires one public effect to expand into horizontal and
-  vertical internal passes, with explicit intermediate-target planning.
 - Bloom requires extraction, downsampling, blur, and composition stages.
 - Push constants remain an option only after the pipeline builder and shader
   frontend path are verified end-to-end for the target Minecraft version.
-- Vignette and saturation are registered as supported after both loader adapters compile; their visual output and shader reflection still require client smoke tests.
+- Vignette, saturation, and Gaussian blur are registered as supported after both loader adapters compile; their visual output and shader reflection still require client smoke tests.
 
 ## Verification references
 
