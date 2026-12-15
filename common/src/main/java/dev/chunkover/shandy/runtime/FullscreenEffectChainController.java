@@ -211,7 +211,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             for (int index = leases.size() - 1; index >= 0; index--) {
                 cleanup = closeCollecting(leases.get(index), cleanup);
             }
-            cleanup = closeCollecting(generation, cleanup);
+            cleanup = releaseCollecting(generation, cleanup);
             if (cleanup != null) {
                 if (primary != null) primary.addSuppressed(cleanup);
                 else outcome = FullscreenChainStatistics.Outcome.FAILED;
@@ -256,6 +256,17 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         try {
             resource.close();
         } catch (Exception | Error failure) {
+            if (accumulated == null) return failure;
+            if (accumulated != failure) accumulated.addSuppressed(failure);
+        }
+        return accumulated;
+    }
+
+    private static Throwable releaseCollecting(FullscreenEffectChainController<?, ?, ?>.Generation generation,
+            Throwable accumulated) {
+        try {
+            generation.release();
+        } catch (RuntimeException | Error failure) {
             if (accumulated == null) return failure;
             if (accumulated != failure) accumulated.addSuppressed(failure);
         }
