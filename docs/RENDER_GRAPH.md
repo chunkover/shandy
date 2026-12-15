@@ -179,3 +179,11 @@ depth attachment execution, barriers/transitions, history resources,
 resize/reload invalidation, and frame/in-flight execution ownership remain
 future work. Fabric and NeoForge compile/runtime verification must be tracked
 separately; a successful build does not establish GPU behavior.
+
+## Compiled pass dispatch and scoped slot bindings
+
+`RenderGraphExecutor.execute(compiledGraph, allocations, externalResolver, passExecutor)` now walks the compiler's deterministic pass order and resolves each declared input and output slot immediately before invoking the pass callback. Transient versions are acquired from the graph's `AllocationSet`; imported, persistent, history, and exported versions are resolved by the caller. Every binding carries its resource version and descriptor alongside its borrowed value.
+
+All leases for a pass remain open throughout its callback and are closed in reverse acquisition order before the next pass begins. A callback must not retain a bound value after it returns. If slot resolution or pass execution fails, the current pass's acquired leases are still closed and the exception propagates; later passes are not run.
+
+This establishes the loader-neutral scheduling and resource-binding boundary. The callback is still responsible for backend-specific command recording. It does not yet create RenderPearl render passes from arbitrary graph slots, import Minecraft's main color/depth targets, define attachment load/store operations, insert barriers/transitions, or coordinate submission completion with GPU in-flight work. The existing Fabric and NeoForge fullscreen effect paths remain separate until those backend operations are implemented and runtime-tested.
