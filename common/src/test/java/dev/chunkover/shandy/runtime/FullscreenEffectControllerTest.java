@@ -106,6 +106,20 @@ class FullscreenEffectControllerTest {
     }
 
     @Test
+    void releasesProgramRegistrationsAfterListenerIsRemoved() {
+        FakeBackend backend = new FakeBackend();
+        FullscreenEffectController<String, String, FakeSampler> controller =
+                FullscreenEffectController.install(backend, grayscalePlan());
+
+        assertEquals(2, backend.programRegistrationAcquisitions);
+        assertEquals(0, backend.programRegistrationReleases);
+        controller.close();
+        assertEquals(2, backend.programRegistrationReleases);
+        controller.close();
+        assertEquals(2, backend.programRegistrationReleases);
+    }
+
+    @Test
     void updatesSingleEffectParametersWithoutReRegisteringPrograms() {
         FakeBackend backend = new FakeBackend();
         FullscreenEffectController<String, String, FakeSampler> controller =
@@ -167,6 +181,8 @@ class FullscreenEffectControllerTest {
         private int closedLeases;
         private int closedSamplers;
         private int listenerRemovals;
+        private int programRegistrationAcquisitions;
+        private int programRegistrationReleases;
         private int listenerRemovalAttempts;
         private boolean failListenerRemovalOnce;
         private float lastParameter = Float.NaN;
@@ -174,6 +190,13 @@ class FullscreenEffectControllerTest {
         @Override
         public void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
             events.add("register:" + id + ":" + profile);
+        }
+
+        @Override
+        public AutoCloseable acquireProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
+            registerProgram(id, profile, parameterized);
+            programRegistrationAcquisitions++;
+            return () -> programRegistrationReleases++;
         }
 
         @Override
