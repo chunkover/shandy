@@ -138,3 +138,12 @@ render-thread dispatch, GPU usage/format mapping, and graph execution wiring.
 The allocator's current contract is therefore a tested resource-lifecycle
 bridge, not a claim that render-graph resources are already allocated by the
 Minecraft runtime.
+
+A ready `RenderBackend` also exposes
+`allocateTransientResources(plan, factory)`. The call is render-thread
+confined and uses the backend's own epoch-scoped registry, so its resources
+participate in the same invalidation and deferred-destruction rules as other
+backend-owned resources. Allocation is rejected before backend initialization
+and after shutdown has begun. Closing an allocation set retires its handles;
+backend invalidation can also retire them, while outstanding leases continue
+to defer physical destruction safely.
