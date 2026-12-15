@@ -9,6 +9,8 @@ import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.Shandy;
+import dev.chunkover.shandy.api.TransientResourcePlanner;
+import dev.chunkover.shandy.runtime.TransientResourceAllocator;
 import dev.chunkover.shandy.runtime.AbstractRenderBackend;
 import dev.chunkover.shandy.runtime.BackendCapabilities;
 import dev.chunkover.shandy.runtime.BackendState;
@@ -59,6 +61,31 @@ final class NeoForgeGpuBackend extends AbstractRenderBackend {
         device = null;
         probeExecuted = false;
         probeFailed = false;
+    }
+
+    /**
+     * Allocates native textures for a validated transient graph plan.
+     * The returned set is lease-aware and must be closed after graph execution.
+     */
+    TransientResourceAllocator.AllocationSet<Object> allocateGraphResources(
+            TransientResourcePlanner.Plan plan
+    ) {
+        renderThreadExecutor().assertRenderThread();
+        RenderSystem.assertOnRenderThread();
+        if (state() != BackendState.READY || device == null) {
+            throw new IllegalStateException("GPU backend must be ready before allocating graph resources");
+        }
+        return allocateTransientResources(plan, new TransientResourceAllocator.ResourceFactory<>() {
+            @Override
+            public Object create(dev.chunkover.shandy.api.RenderResourceDescriptor descriptor) {
+                return MinecraftTransientTexture.create(device, descriptor);
+            }
+
+            @Override
+            public void destroy(Object resource) {
+                ((MinecraftTransientTexture) resource).close();
+            }
+        });
     }
 
     void runProbeOnce() {
