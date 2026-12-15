@@ -70,7 +70,10 @@ class FullscreenEffectChainReplacementTest {
             await(finishFrame);
         };
         backend.duringRegistration = () -> {
-            Thread frame = new Thread(() -> {\n                try { backend.listener.accept("constructor-race"); }\n                finally { backend.frameFinished.countDown(); }\n            });
+            Thread frame = new Thread(() -> {
+                try { backend.listener.accept("constructor-race"); }
+                finally { backend.frameFinished.countDown(); }
+            });
             frame.start();
             await(frameEntered);
             throw new IllegalStateException("synthetic listener registration failure");
