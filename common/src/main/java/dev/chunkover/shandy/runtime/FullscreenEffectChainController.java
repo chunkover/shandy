@@ -207,14 +207,17 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             long recordingStartedAt = System.nanoTime();
             try (FrameSubmission frame = Objects.requireNonNull(
                     backend.beginFrame(), "backend frame submission")) {
-                for (int index = 0; index < generation.plan.passes().size(); index++) {
-                    FullscreenEffectChainPlan.Pass pass = generation.plan.passes().get(index);
-                    backend.renderPass(snapshot, pass, leases.get(index), sampler, frameParameters.get(index));
-                    executedPasses++;
+                try {
+                    for (int index = 0; index < generation.plan.passes().size(); index++) {
+                        FullscreenEffectChainPlan.Pass pass = generation.plan.passes().get(index);
+                        backend.renderPass(snapshot, pass, leases.get(index), sampler, frameParameters.get(index));
+                        executedPasses++;
+                    }
+                    backend.composite(snapshot, generation.plan.finalBuffer(), composite, sampler);
+                    compositeExecuted = true;
+                } finally {
+                    recordingNanos += System.nanoTime() - recordingStartedAt;
                 }
-                backend.composite(snapshot, generation.plan.finalBuffer(), composite, sampler);
-                compositeExecuted = true;
-                recordingNanos += System.nanoTime() - recordingStartedAt;
                 long submissionStartedAt = System.nanoTime();
                 try {
                     frame.submit();
