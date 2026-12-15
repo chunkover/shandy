@@ -262,8 +262,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         return accumulated;
     }
 
-    private static Throwable releaseCollecting(FullscreenEffectChainController<?, ?, ?>.Generation generation,
-            Throwable accumulated) {
+    private Throwable releaseCollecting(Generation generation, Throwable accumulated) {
         try {
             generation.release();
         } catch (RuntimeException | Error failure) {
