@@ -171,10 +171,19 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         Lease<P> composite = null;
         A sampler = generation.sampler;
         Throwable primary = null;
+        long acquisitionNanos = 0L;
+        long recordingNanos = 0L;
+        long submissionNanos = 0L;
+        long cleanupNanos = 0L;
         try {
             for (FullscreenEffectChainPlan.Pass pass : generation.plan.passes()) {
-                Optional<? extends Lease<P>> acquired =
-                        backend.tryAcquirePipeline(pass.effect().program());
+                long acquisitionStartedAt = System.nanoTime();
+                Optional<? extends Lease<P>> acquired;
+                try {
+                    acquired = backend.tryAcquirePipeline(pass.effect().program());
+                } finally {
+                    acquisitionNanos += System.nanoTime() - acquisitionStartedAt;
+                }
                 if (acquired.isEmpty()) {
                     outcome = FullscreenChainStatistics.Outcome.PIPELINE_UNAVAILABLE;
                     return;
@@ -182,14 +191,20 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                 leases.add(acquired.orElseThrow());
             }
 
-            Optional<? extends Lease<P>> compositeAcquired =
-                    backend.tryAcquirePipeline(generation.plan.compositeProgram());
+            long compositeAcquisitionStartedAt = System.nanoTime();
+            Optional<? extends Lease<P>> compositeAcquired;
+            try {
+                compositeAcquired = backend.tryAcquirePipeline(generation.plan.compositeProgram());
+            } finally {
+                acquisitionNanos += System.nanoTime() - compositeAcquisitionStartedAt;
+            }
             if (compositeAcquired.isEmpty()) {
                 outcome = FullscreenChainStatistics.Outcome.PIPELINE_UNAVAILABLE;
                 return;
             }
             composite = compositeAcquired.orElseThrow();
 
+            long recordingStartedAt = System.nanoTime();
             try (FrameSubmission frame = Objects.requireNonNull(
                     backend.beginFrame(), "backend frame submission")) {
                 for (int index = 0; index < generation.plan.passes().size(); index++) {
@@ -199,7 +214,13 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                 }
                 backend.composite(snapshot, generation.plan.finalBuffer(), composite, sampler);
                 compositeExecuted = true;
-                frame.submit();
+                recordingNanos += System.nanoTime() - recordingStartedAt;
+                long submissionStartedAt = System.nanoTime();
+                try {
+                    frame.submit();
+                } finally {
+                    submissionNanos += System.nanoTime() - submissionStartedAt;
+                }
             }
         } catch (RuntimeException | Error failure) {
             outcome = FullscreenChainStatistics.Outcome.FAILED;
@@ -210,6 +231,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             primary = failure;
             throw new IllegalStateException("Fullscreen chain execution failed", failure);
         } finally {
+            long cleanupStartedAt = System.nanoTime();
             Throwable cleanup = null;
             if (composite != null) cleanup = closeCollecting(composite, cleanup);
             for (int index = leases.size() - 1; index >= 0; index--) {
@@ -220,7 +242,9 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                 if (primary != null) primary.addSuppressed(cleanup);
                 else outcome = FullscreenChainStatistics.Outcome.FAILED;
             }
-            statistics.record(System.nanoTime() - startedAt, outcome, executedPasses, compositeExecuted);
+            cleanupNanos = System.nanoTime() - cleanupStartedAt;
+            statistics.record(System.nanoTime() - startedAt, acquisitionNanos, recordingNanos,
+                    submissionNanos, cleanupNanos, outcome, executedPasses, compositeExecuted);
             if (cleanup != null && primary == null) {
                 throw asRuntime("Failed to release fullscreen chain frame resources", cleanup);
             }
