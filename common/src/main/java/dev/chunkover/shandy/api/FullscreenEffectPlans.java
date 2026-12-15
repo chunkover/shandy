@@ -23,10 +23,28 @@ public final class FullscreenEffectPlans {
             return Optional.empty();
         }
 
-        var passes = new java.util.ArrayList<FullscreenEffectChainPlan.Pass>(plan.effects().size());
+        var expandedEffects = new java.util.ArrayList<EffectPlan.ResolvedEffect>();
+        for (EffectPlan.ResolvedEffect effect : plan.effects()) {
+            if (effect.effect().id().equals("shandy:blur")) {
+                double radius = effect.parameters().data().getFloat(0);
+                EffectParameterSchema passSchema = new EffectParameterSchema(java.util.List.of(
+                        new EffectParameterSchema.Field("radius", 0.0, 16.0),
+                        new EffectParameterSchema.Field("axis", 0.0, 1.0)));
+                for (double axis : new double[] {0.0, 1.0}) {
+                    EffectParameterBlock passParameters = passSchema.pack(new RenderEffect(
+                            "shandy:blur", java.util.Map.of("radius", radius, "axis", axis)));
+                    expandedEffects.add(new EffectPlan.ResolvedEffect(
+                            effect.effect(), effect.program(), passParameters));
+                }
+            } else {
+                expandedEffects.add(effect);
+            }
+        }
+
+        var passes = new java.util.ArrayList<FullscreenEffectChainPlan.Pass>(expandedEffects.size());
         FullscreenEffectChainPlan.Input input = FullscreenEffectChainPlan.Input.SCENE;
         FullscreenEffectChainPlan.Buffer output = FullscreenEffectChainPlan.Buffer.A;
-        for (EffectPlan.ResolvedEffect effect : plan.effects()) {
+        for (EffectPlan.ResolvedEffect effect : expandedEffects) {
             passes.add(new FullscreenEffectChainPlan.Pass(effect, input, output));
             input = output == FullscreenEffectChainPlan.Buffer.A
                     ? FullscreenEffectChainPlan.Input.BUFFER_A
@@ -54,7 +72,8 @@ public final class FullscreenEffectPlans {
     public static Optional<FullscreenEffectPlan> resolve(EffectPlan plan) {
         Objects.requireNonNull(plan, "plan");
         if (plan.source() != RenderSource.WORLD || plan.target() != RenderTarget.SCREEN
-                || plan.effects().size() != 1) {
+                || plan.effects().size() != 1
+                || plan.effects().getFirst().effect().id().equals("shandy:blur")) {
             return Optional.empty();
         }
         return Optional.of(new FullscreenEffectPlan(
