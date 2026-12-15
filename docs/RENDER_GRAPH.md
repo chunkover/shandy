@@ -83,3 +83,33 @@ load/store operations, barriers, resolve behavior, relative dimensions,
 subresource ranges, or physical allocation. The legacy non-versioned compiler
 is retained for the original simple graph API; new graph features should
 target the versioned model.
+
+## Transient lifetime analysis and allocation aliasing
+
+`TransientResourcePlanner.plan(compiledGraph)` performs deterministic CPU-side
+lifetime analysis over the compiler's ordered SSA pass list. For each produced
+transient resource version it records the producer pass as the first use and
+the final consuming pass as the last use. A version with no consumers therefore
+has a one-pass lifetime.
+
+The planner uses a deterministic greedy interval allocator. A physical
+allocation slot can be reused only when its previous interval ends strictly
+before the next interval begins. This deliberately treats resources used in
+the same pass as overlapping. Reuse additionally requires an exact match for
+format, resolved or unresolved dimensions, sample count, and the complete
+declared usage set. If any property differs, a distinct slot is assigned.
+
+Only `TRANSIENT` resource versions participate. `IMPORTED`, `PERSISTENT`,
+`HISTORY`, and `EXPORTED` resources remain outside this alias plan and keep
+their independent ownership semantics. The result exposes immutable live
+intervals, resource-version-to-allocation assignments, and allocation groups.
+It contains no native GPU handles and does not allocate or destroy resources.
+
+The versioned graph rejects a pass that reads and writes the exact same
+resource version. Updating a resource must use distinct SSA versions, with
+version N consuming N-1 when N is greater than one.
+
+This planner is not yet connected to Fabric or NeoForge GPU allocation. It
+does not implement texture creation, alias barriers, attachment transitions,
+subresource tracking, or runtime resize/reload invalidation. Those remain
+backend integration work rather than behavior implied by this CPU plan.
