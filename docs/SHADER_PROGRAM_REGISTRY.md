@@ -121,3 +121,28 @@ unregister GPU-backed runtimes. Consequently, acquisition and final release
 must occur on the Minecraft render thread in the current Fabric/NeoForge
 adapters. Dynamic effect-chain replacement remains a separate future feature:
 it will need atomic generation publication and overlap-safe lease ownership.
+
+## Dynamic fullscreen chain generations
+
+FullscreenEffectChainController supports transactional replacement through
+PostProcessing.Session.updateEffects(List<RenderEffect>). A replacement is
+resolved into a complete immutable plan and acquires a fresh set of unique
+program-registration leases before the active generation is changed. A failed
+validation or registration rolls back only the candidate generation and leaves
+the old chain active.
+
+Each generation owns its plan, packed parameter snapshot, and registration
+leases. The controller's atomic current-generation reference is read by each
+frame callback; a frame increments that generation's reference count before
+using it and releases the reference after all frame-scoped pipeline and sampler
+resources are closed. Publishing a replacement or closing the session releases
+the generation's owner reference. Registration leases are closed only when the
+owner and all in-flight frame references have left the generation.
+
+This overlap-safe retirement is important even though the current loader hooks
+are normally serialized on Minecraft's render thread: it makes the ownership
+contract explicit and keeps the controller correct if callback execution and
+session operations overlap. Replacement requires the render thread in the
+current loader adapters because registration acquisition and final release
+may create or retire GPU-backed runtimes. The shared registration pool handles
+program deduplication across both old and new generations during the overlap.

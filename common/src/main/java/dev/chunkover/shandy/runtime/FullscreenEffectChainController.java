@@ -1,97 +1,100 @@
 package dev.chunkover.shandy.runtime;
 
 import dev.chunkover.shandy.Shandy;
-import dev.chunkover.shandy.api.EffectParameterBlock;
 import dev.chunkover.shandy.api.EffectDefinition;
+import dev.chunkover.shandy.api.EffectParameterBlock;
 import dev.chunkover.shandy.api.FullscreenEffectChainPlan;
 import dev.chunkover.shandy.api.PostProcessing;
 import dev.chunkover.shandy.api.RenderEffect;
 import dev.chunkover.shandy.api.RenderPassProfile;
 import dev.chunkover.shandy.api.ShaderResourceId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
- * Loader-neutral, frame-scoped orchestration for an ordered fullscreen chain.
+ * Loader-neutral orchestration for an ordered fullscreen chain.
  *
- * <p>All programs are registered before the listener becomes visible. Every
- * frame acquires every required pipeline before recording the first pass, so
- * a partially-ready chain is skipped rather than partially rendered.</p>
+ * <p>Each immutable generation owns its resolved plan and program-registration
+ * leases. A frame retains exactly one generation for its entire execution.
+ * Replacements are prepared before publication, and retired generations keep
+ * their registrations until their final in-flight frame releases them.</p>
  */
 public final class FullscreenEffectChainController<S, P, A extends AutoCloseable>
-        implements AutoCloseable, PostProcessing.ParameterUpdatable {
+        implements AutoCloseable, PostProcessing.ParameterUpdatable, PostProcessing.EffectChainUpdatable {
     private final Backend<S, P, A> backend;
-    private final FullscreenEffectChainPlan plan;
-    private final AutoCloseable registration;
-    private final List<AutoCloseable> programRegistrations;
-    private final AtomicReference<List<EffectParameterBlock>> parameterBlocks;
+    private final AutoCloseable listenerRegistration;
+    private final AtomicReference<Generation> current = new AtomicReference<>();
     private volatile boolean closed;
 
-    private FullscreenEffectChainController(
-            Backend<S, P, A> backend,
-            FullscreenEffectChainPlan plan
-    ) {
+    private FullscreenEffectChainController(Backend<S, P, A> backend, FullscreenEffectChainPlan plan) {
         this.backend = Objects.requireNonNull(backend, "backend");
-        this.plan = Objects.requireNonNull(plan, "plan");
-        this.parameterBlocks = new AtomicReference<>(
-                plan.passes().stream().map(pass -> pass.effect().parameters()).toList());
-
-        List<AutoCloseable> acquired = new ArrayList<>();
-        AutoCloseable candidate = null;
+        Generation initial = createGeneration(Objects.requireNonNull(plan, "plan"));
+        current.set(initial);
+        AutoCloseable listener = null;
         try {
-            java.util.LinkedHashMap<ShaderResourceId, RegistrationSpec> unique = new java.util.LinkedHashMap<>();
-            for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
-                addRegistration(unique, pass.effect().program(), new RegistrationSpec(
-                        RenderPassProfile.FULLSCREEN_COLOR, !pass.effect().parameters().isEmpty()));
-            }
-            addRegistration(unique, plan.compositeProgram(),
-                    new RegistrationSpec(RenderPassProfile.COLOR_ONLY, false));
-            for (var entry : unique.entrySet()) {
-                RegistrationSpec spec = entry.getValue();
-                acquired.add(Objects.requireNonNull(backend.acquireProgram(
-                        entry.getKey(), spec.profile(), spec.parameterized()),
-                        "program registration for " + entry.getKey()));
-            }
-            candidate = Objects.requireNonNull(
+            listener = Objects.requireNonNull(
                     backend.registerFrameListener(this::renderFrame),
-                    "backend returned a null frame-listener registration"
-            );
-            this.programRegistrations = List.copyOf(acquired);
-            registration = candidate;
+                    "backend returned a null frame-listener registration");
+            listenerRegistration = listener;
         } catch (RuntimeException | Error failure) {
-            closeAfterFailure(candidate, failure);
-            for (int index = acquired.size() - 1; index >= 0; index--) {
-                closeAfterFailure(acquired.get(index), failure);
-            }
+            current.set(null);
+            closeAfterFailure(listener, failure);
+            closeAfterFailure(initial, failure);
             throw failure;
         }
     }
 
     public static <S, P, A extends AutoCloseable> FullscreenEffectChainController<S, P, A> install(
-            Backend<S, P, A> backend,
-            FullscreenEffectChainPlan plan
-    ) {
+            Backend<S, P, A> backend, FullscreenEffectChainPlan plan) {
         return new FullscreenEffectChainController<>(backend, plan);
     }
 
+    /** Returns the currently published immutable execution plan. */
     public FullscreenEffectChainPlan plan() {
-        return plan;
+        Generation generation = current.get();
+        if (generation == null) throw new IllegalStateException("Fullscreen effect chain is closed");
+        return generation.plan;
     }
 
     /**
-     * Validates and atomically publishes new parameter blocks. Program identity,
-     * pass count, and order are immutable for the lifetime of this controller.
+     * Transactionally replaces the complete ordered chain. The source, screen
+     * target, and composite program are fixed for the lifetime of this session.
+     * The new generation is fully registered before it becomes visible.
      */
     @Override
-    public void updateParameters(List<RenderEffect> effects) {
-        Objects.requireNonNull(effects, "effects");
-        if (closed) {
-            throw new IllegalStateException("Fullscreen effect chain is closed");
+    public synchronized void updateEffects(FullscreenEffectChainPlan replacement) {
+        Objects.requireNonNull(replacement, "replacement");
+        if (closed) throw new IllegalStateException("Fullscreen effect chain is closed");
+
+        FullscreenEffectChainPlan installed = current.get().plan;
+        if (replacement.source() != installed.source()
+                || replacement.target() != installed.target()
+                || !replacement.compositeProgram().equals(installed.compositeProgram())) {
+            throw new IllegalArgumentException(
+                    "A live chain replacement must preserve source, target, and composite program");
         }
+
+        Generation candidate = createGeneration(replacement);
+        Generation previous = current.getAndSet(candidate);
+        // Frames that retained previous keep its leases alive. The owner
+        // reference is released only after the replacement is published.
+        previous.release();
+    }
+
+    /** Validates and atomically publishes parameter values for the current generation. */
+    @Override
+    public synchronized void updateParameters(List<RenderEffect> effects) {
+        Objects.requireNonNull(effects, "effects");
+        if (closed) throw new IllegalStateException("Fullscreen effect chain is closed");
+        Generation generation = current.get();
+        FullscreenEffectChainPlan plan = generation.plan;
         if (effects.size() != plan.passes().size()) {
             throw new IllegalArgumentException("Expected " + plan.passes().size()
                     + " effects but received " + effects.size());
@@ -109,44 +112,63 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                     new IllegalArgumentException("Effect is no longer registered: " + effect.id()));
             candidate.add(definition.pack(effect));
         }
-        parameterBlocks.set(List.copyOf(candidate));
+        generation.parameters.set(List.copyOf(candidate));
+    }
+
+    private Generation createGeneration(FullscreenEffectChainPlan plan) {
+        Map<ShaderResourceId, RegistrationSpec> unique = new LinkedHashMap<>();
+        for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
+            addRegistration(unique, pass.effect().program(), new RegistrationSpec(
+                    RenderPassProfile.FULLSCREEN_COLOR, !pass.effect().parameters().isEmpty()));
+        }
+        addRegistration(unique, plan.compositeProgram(),
+                new RegistrationSpec(RenderPassProfile.COLOR_ONLY, false));
+
+        List<AutoCloseable> acquired = new ArrayList<>(unique.size());
+        try {
+            for (Map.Entry<ShaderResourceId, RegistrationSpec> entry : unique.entrySet()) {
+                RegistrationSpec spec = entry.getValue();
+                acquired.add(Objects.requireNonNull(backend.acquireProgram(
+                        entry.getKey(), spec.profile(), spec.parameterized()),
+                        "program registration for " + entry.getKey()));
+            }
+            return new Generation(plan, acquired);
+        } catch (RuntimeException | Error failure) {
+            for (int index = acquired.size() - 1; index >= 0; index--) {
+                closeAfterFailure(acquired.get(index), failure);
+            }
+            throw failure;
+        }
     }
 
     private void renderFrame(S snapshot) {
-        if (closed) {
-            return;
-        }
+        Generation generation = acquireCurrentGeneration();
+        if (generation == null) return;
 
-        // One immutable snapshot guarantees that all passes in this frame use
-        // one coherent parameter generation even if another thread updates it.
-        List<EffectParameterBlock> frameParameters = parameterBlocks.get();
-        List<Lease<P>> leases = new ArrayList<>(plan.passes().size());
+        List<EffectParameterBlock> frameParameters = generation.parameters.get();
+        List<Lease<P>> leases = new ArrayList<>(generation.plan.passes().size());
         Lease<P> composite = null;
         A sampler = null;
         Throwable primary = null;
         try {
-            for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
+            for (FullscreenEffectChainPlan.Pass pass : generation.plan.passes()) {
                 Optional<? extends Lease<P>> acquired =
                         backend.tryAcquirePipeline(pass.effect().program());
-                if (acquired.isEmpty()) {
-                    return;
-                }
+                if (acquired.isEmpty()) return;
                 leases.add(acquired.orElseThrow());
             }
 
             Optional<? extends Lease<P>> compositeAcquired =
-                    backend.tryAcquirePipeline(plan.compositeProgram());
-            if (compositeAcquired.isEmpty()) {
-                return;
-            }
+                    backend.tryAcquirePipeline(generation.plan.compositeProgram());
+            if (compositeAcquired.isEmpty()) return;
             composite = compositeAcquired.orElseThrow();
             sampler = backend.createSampler();
 
-            for (int index = 0; index < plan.passes().size(); index++) {
-                FullscreenEffectChainPlan.Pass pass = plan.passes().get(index);
+            for (int index = 0; index < generation.plan.passes().size(); index++) {
+                FullscreenEffectChainPlan.Pass pass = generation.plan.passes().get(index);
                 backend.renderPass(snapshot, pass, leases.get(index), sampler, frameParameters.get(index));
             }
-            backend.composite(snapshot, plan.finalBuffer(), composite, sampler);
+            backend.composite(snapshot, generation.plan.finalBuffer(), composite, sampler);
         } catch (RuntimeException | Error failure) {
             primary = failure;
             throw failure;
@@ -155,89 +177,75 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             throw new IllegalStateException("Fullscreen chain execution failed", failure);
         } finally {
             Throwable cleanup = null;
-            if (sampler != null) {
-                try {
-                    sampler.close();
-                } catch (Exception | Error failure) {
-                    cleanup = append(cleanup, failure);
-                }
-            }
-            if (composite != null) {
-                try {
-                    composite.close();
-                } catch (Exception | Error failure) {
-                    cleanup = append(cleanup, failure);
-                }
-            }
+            if (sampler != null) cleanup = closeCollecting(sampler, cleanup);
+            if (composite != null) cleanup = closeCollecting(composite, cleanup);
             for (int index = leases.size() - 1; index >= 0; index--) {
-                try {
-                    leases.get(index).close();
-                } catch (Exception | Error failure) {
-                    cleanup = append(cleanup, failure);
-                }
+                cleanup = closeCollecting(leases.get(index), cleanup);
             }
+            cleanup = closeCollecting(generation, cleanup);
             if (cleanup != null) {
-                if (primary != null) {
-                    primary.addSuppressed(cleanup);
-                } else if (cleanup instanceof Error error) {
-                    throw error;
-                } else if (cleanup instanceof RuntimeException runtime) {
-                    throw runtime;
-                } else {
-                    throw new IllegalStateException("Failed to release fullscreen chain resources", cleanup);
-                }
+                if (primary != null) primary.addSuppressed(cleanup);
+                else throw asRuntime("Failed to release fullscreen chain frame resources", cleanup);
             }
         }
     }
 
-    private static Throwable append(Throwable accumulated, Throwable next) {
-        if (accumulated == null) return next;
-        accumulated.addSuppressed(next);
-        return accumulated;
-    }
-
-    private static void closeAfterFailure(AutoCloseable registration, Throwable original) {
-        if (registration == null) return;
-        try {
-            registration.close();
-        } catch (Exception | Error cleanupFailure) {
-            original.addSuppressed(cleanupFailure);
+    private Generation acquireCurrentGeneration() {
+        while (!closed) {
+            Generation generation = current.get();
+            if (generation == null) return null;
+            if (generation.tryRetain()) return generation;
         }
+        return null;
     }
 
     /**
-     * Removes the frame listener and releases this session's shader-program
-     * registration leases. Loader backends that own GPU resources require this
-     * method to be called on Minecraft's render thread.
+     * Removes the frame listener and retires the active generation. Retired
+     * generations are disposed after their final in-flight frame completes.
+     * Loader backends with GPU resources require render-thread invocation.
      */
     @Override
-    public void close() {
+    public synchronized void close() {
         if (closed) return;
         try {
-            registration.close();
+            listenerRegistration.close();
         } catch (RuntimeException | Error failure) {
             throw failure;
         } catch (Exception failure) {
             throw new IllegalStateException("Failed to unregister fullscreen frame listener", failure);
         }
         closed = true;
-        Throwable failure = null;
-        for (int index = programRegistrations.size() - 1; index >= 0; index--) {
-            try {
-                programRegistrations.get(index).close();
-            } catch (Exception | Error closeFailure) {
-                if (failure == null) failure = closeFailure;
-                else if (failure != closeFailure) failure.addSuppressed(closeFailure);
-            }
+        Generation generation = current.getAndSet(null);
+        if (generation != null) generation.release();
+    }
+
+    private static Throwable closeCollecting(AutoCloseable resource, Throwable accumulated) {
+        try {
+            resource.close();
+        } catch (Exception | Error failure) {
+            if (accumulated == null) return failure;
+            if (accumulated != failure) accumulated.addSuppressed(failure);
         }
-        if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
-        if (failure instanceof Error errorFailure) throw errorFailure;
-        if (failure != null) throw new IllegalStateException(
-                "Failed to release fullscreen chain registrations", failure);
+        return accumulated;
+    }
+
+    private static RuntimeException asRuntime(String message, Throwable failure) {
+        if (failure instanceof Error error) throw error;
+        if (failure instanceof RuntimeException runtime) return runtime;
+        return new IllegalStateException(message, failure);
+    }
+
+    private static void closeAfterFailure(AutoCloseable resource, Throwable original) {
+        if (resource == null) return;
+        try {
+            resource.close();
+        } catch (Exception | Error cleanupFailure) {
+            original.addSuppressed(cleanupFailure);
+        }
     }
 
     private static void addRegistration(
-            java.util.Map<ShaderResourceId, RegistrationSpec> registrations,
+            Map<ShaderResourceId, RegistrationSpec> registrations,
             ShaderResourceId id,
             RegistrationSpec candidate
     ) {
@@ -248,6 +256,47 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     }
 
     private record RegistrationSpec(RenderPassProfile profile, boolean parameterized) {}
+
+    private final class Generation implements AutoCloseable {
+        private final FullscreenEffectChainPlan plan;
+        private final List<AutoCloseable> registrations;
+        private final AtomicReference<List<EffectParameterBlock>> parameters;
+        private final AtomicInteger references = new AtomicInteger(1);
+
+        private Generation(FullscreenEffectChainPlan plan, List<AutoCloseable> registrations) {
+            this.plan = plan;
+            this.registrations = List.copyOf(registrations);
+            this.parameters = new AtomicReference<>(
+                    plan.passes().stream().map(pass -> pass.effect().parameters()).toList());
+        }
+
+        private boolean tryRetain() {
+            int observed;
+            do {
+                observed = references.get();
+                if (observed == 0) return false;
+                if (observed == Integer.MAX_VALUE) {
+                    throw new IllegalStateException("Fullscreen chain generation reference count overflow");
+                }
+            } while (!references.compareAndSet(observed, observed + 1));
+            return true;
+        }
+
+        private void release() {
+            int remaining = references.decrementAndGet();
+            if (remaining < 0) throw new IllegalStateException("Fullscreen chain generation released too many times");
+            if (remaining == 0) close();
+        }
+
+        @Override
+        public void close() {
+            Throwable failure = null;
+            for (int index = registrations.size() - 1; index >= 0; index--) {
+                failure = closeCollecting(registrations.get(index), failure);
+            }
+            if (failure != null) throw asRuntime("Failed to release fullscreen chain registrations", failure);
+        }
+    }
 
     public interface Backend<S, P, A extends AutoCloseable> {
         void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized);

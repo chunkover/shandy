@@ -46,11 +46,13 @@ public final class PostProcessing {
 
     /** Optional capability implemented by sessions that support live parameter updates. */
     public interface ParameterUpdatable {
-        /**
-         * Atomically replaces parameter values for the already-installed effects.
-         * Effect IDs and order must remain unchanged; shader pipelines are not rebuilt.
-         */
+        /** Atomically replaces parameter values for the already-installed effects. */
         void updateParameters(List<RenderEffect> effects);
+    }
+
+    /** Capability for replacing the complete ordered chain without replacing its session listener. */
+    public interface EffectChainUpdatable {
+        void updateEffects(FullscreenEffectChainPlan replacement);
     }
 
     public static final class Builder {
@@ -69,16 +71,7 @@ public final class PostProcessing {
                 throw new IllegalStateException("Add at least one effect before enabling post-processing");
             }
 
-            RenderPipelines.Builder builder = RenderPipelines.create().source(RenderSource.WORLD);
-            for (RenderEffect effect : effects) builder.effect(effect);
-            EffectResolution resolution = EffectPlans.resolve(
-                    builder.output(RenderTarget.SCREEN).build());
-            if (resolution.plan().isEmpty()) {
-                throw new UnsupportedOperationException(
-                        "No bundled shader is available for effect(s): " + resolution.unsupportedEffectIds());
-            }
-            EffectPlan plan = resolution.plan().orElseThrow();
-
+            EffectPlan plan = resolveEffects(effects);
             if (effects.size() == 1) {
                 FullscreenEffectPlan fullscreen = FullscreenEffectPlans.resolve(plan).orElseThrow(() ->
                         new UnsupportedOperationException("The requested single-effect pipeline shape is not supported"));
@@ -103,6 +96,17 @@ public final class PostProcessing {
         }
     }
 
+    private static EffectPlan resolveEffects(List<RenderEffect> effects) {
+        RenderPipelines.Builder builder = RenderPipelines.create().source(RenderSource.WORLD);
+        for (RenderEffect effect : effects) builder.effect(Objects.requireNonNull(effect, "effect"));
+        EffectResolution resolution = EffectPlans.resolve(builder.output(RenderTarget.SCREEN).build());
+        if (resolution.plan().isEmpty()) {
+            throw new UnsupportedOperationException(
+                    "No bundled shader is available for effect(s): " + resolution.unsupportedEffectIds());
+        }
+        return resolution.plan().orElseThrow();
+    }
+
     /** Handle for an installed effect chain; close it to stop applying effects. */
     public static final class Session implements AutoCloseable {
         private final AutoCloseable delegate;
@@ -110,14 +114,11 @@ public final class PostProcessing {
         Session(AutoCloseable delegate) { this.delegate = delegate; }
 
         /**
-         * Updates parameters without recompiling shaders. The number, IDs, and
-         * order of effects must match the installed chain. Values are validated
-         * against each registered effect's schema before publication.
+         * Updates parameter values without recompiling shaders. Effect count,
+         * IDs, and order must match the currently installed chain.
          */
         public synchronized void updateParameters(List<RenderEffect> effects) {
-            if (closed) {
-                throw new IllegalStateException("Post-processing session is closed");
-            }
+            if (closed) throw new IllegalStateException("Post-processing session is closed");
             Objects.requireNonNull(effects, "effects");
             if (!(delegate instanceof ParameterUpdatable updatable)) {
                 throw new UnsupportedOperationException(
@@ -127,9 +128,27 @@ public final class PostProcessing {
         }
 
         /**
-         * Closes the installed backend session. A failed close remains retryable:
-         * the session is marked closed only after the delegate confirms success.
+         * Replaces the complete ordered effect chain. New programs are registered
+         * before publication; the previous generation remains active if validation
+         * or registration fails. This operation requires the render thread.
          */
+        public synchronized void updateEffects(List<RenderEffect> effects) {
+            if (closed) throw new IllegalStateException("Post-processing session is closed");
+            Objects.requireNonNull(effects, "effects");
+            if (!(delegate instanceof EffectChainUpdatable updatable)) {
+                throw new UnsupportedOperationException(
+                        "This post-processing backend does not support live effect-chain replacement");
+            }
+            if (effects.isEmpty()) {
+                throw new IllegalArgumentException("A replacement effect chain must not be empty");
+            }
+            FullscreenEffectChainPlan replacement = FullscreenEffectPlans.resolveChain(resolveEffects(effects))
+                    .orElseThrow(() -> new UnsupportedOperationException(
+                            "The requested replacement chain is not supported"));
+            updatable.updateEffects(replacement);
+        }
+
+        /** Closes the backend session; failed teardown remains retryable. */
         @Override public synchronized void close() {
             if (closed) return;
             try {

@@ -405,3 +405,32 @@ session accepts one descriptor per installed pass. The API changes numeric
 parameters only: it cannot add/remove/reorder effects or change shader program
 identity. Invalid values, unknown parameters, changed IDs, and changed chain
 lengths are rejected before the new values become visible.
+
+## 26. Live effect-chain replacement
+
+PostProcessing.Session.updateEffects(List<RenderEffect>) replaces the complete
+ordered chain of an already-installed chain session. The operation is an atomic
+replacement primitive rather than a sequence of visible add/remove operations.
+The replacement must resolve entirely to supported world-to-screen effects and
+must preserve the session's source, screen target, and composite program.
+
+The controller prepares a new immutable generation before publishing it:
+all effect descriptors and parameter schemas are resolved, unique program IDs
+are deduplicated, and every required registration lease is acquired. If
+validation or acquisition fails, newly acquired leases are rolled back and the
+previous generation remains active. A successful publication makes the new
+generation visible to subsequent frames.
+
+Each frame retains one generation for its entire execution. Replacing or
+closing a generation releases its owner reference, but its shader registrations
+remain alive until all frames that already retained it finish. This prevents a
+frame from observing a mixture of old and new pass lists or using a program
+whose registration has already been retired.
+
+Replacement is render-thread-only in the current Fabric and NeoForge adapters,
+because acquiring and releasing registrations can create or retire GPU-backed
+shader runtimes. Parameter-only updates remain thread-safe and do not require
+program registration. A chain session can change its pass count, order, and
+effect identities; switching between the single-effect and chain controller
+types is not supported by this operation. The single-effect session continues
+to use updateParameters for its one installed effect.
