@@ -16,6 +16,7 @@ public final class BuiltinEffectCatalog {
             "shandy:grayscale", new ShaderResourceId("shandy", "examples/post/grayscale"),
             "shandy:invert", new ShaderResourceId("shandy", "examples/post/invert"),
             "shandy:sepia", new ShaderResourceId("shandy", "examples/post/sepia"),
+            "shandy:saturation", new ShaderResourceId("shandy", "examples/post/saturation"),
             "shandy:vignette", new ShaderResourceId("shandy", "examples/post/vignette")
     );
 
@@ -23,6 +24,8 @@ public final class BuiltinEffectCatalog {
             "shandy:grayscale", EffectParameterSchema.empty(),
             "shandy:invert", EffectParameterSchema.empty(),
             "shandy:sepia", EffectParameterSchema.empty(),
+            "shandy:saturation", new EffectParameterSchema(List.of(
+                    new EffectParameterSchema.Field("saturation", 0.0, 2.0))),
             "shandy:vignette", new EffectParameterSchema(List.of(
                     new EffectParameterSchema.Field("strength", 0.0, 1.0)))
     );
