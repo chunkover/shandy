@@ -7,6 +7,11 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FullscreenEffectChainControllerTest {
+ @Test void statisticsSnapshotRetainsLegacyConstructorCompatibility(){
+  var snapshot=new FullscreenChainStatistics.Snapshot(1,1,0,0,2,1,100,80);
+  assertEquals(0,snapshot.pipelineAcquisitionNanos());
+  assertEquals(100,snapshot.totalExecutionNanos());
+ }
  @Test void acquiresEverythingBeforeOrderedPassesAndComposite(){
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,plan(3));b.listener.accept("frame");
   assertEquals(List.of("pass:SCENE:A","pass:BUFFER_A:B","pass:BUFFER_B:A","composite:A"),b.events.stream().filter(x->x.startsWith("pass:")||x.startsWith("composite:")).toList());
