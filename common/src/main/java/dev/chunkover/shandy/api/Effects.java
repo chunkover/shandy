@@ -44,7 +44,7 @@ public final class Effects {
     /**
      * Creates a Gaussian-style blur effect description.
      *
-     * @param radius logical blur radius; must be finite and greater than zero
+     * @param radius blur radius in pixels in the range (0, 16]
      */
     public static RenderEffect blur(double radius) {
         if (!Double.isFinite(radius) || radius <= 0.0 || radius > 16.0) {
@@ -73,12 +73,6 @@ public final class Effects {
             throw new IllegalArgumentException("strength must be between 0 and 1");
         }
         return new RenderEffect("shandy:vignette", Map.of("strength", strength));
-    }
-
-    private static void requirePositiveFinite(String name, double value) {
-        if (!Double.isFinite(value) || value <= 0.0) {
-            throw new IllegalArgumentException(name + " must be finite and greater than zero");
-        }
     }
 
     private static void requireNonNegativeFinite(String name, double value) {
