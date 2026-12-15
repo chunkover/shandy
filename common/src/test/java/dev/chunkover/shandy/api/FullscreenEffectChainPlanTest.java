@@ -56,6 +56,29 @@ class FullscreenEffectChainPlanTest {
     }
 
     @Test
+    void expandsGaussianBlurIntoHorizontalAndVerticalPasses() {
+        RenderPipeline pipeline = RenderPipelines.create()
+                .source(RenderSource.WORLD)
+                .effect(Effects.blur(6.0))
+                .output(RenderTarget.SCREEN)
+                .build();
+
+        EffectPlan resolved = EffectPlans.resolve(pipeline).plan().orElseThrow();
+        FullscreenEffectChainPlan chain = FullscreenEffectPlans.resolveChain(resolved).orElseThrow();
+
+        assertEquals(2, chain.passes().size());
+        assertEquals(FullscreenEffectChainPlan.Input.SCENE, chain.passes().get(0).input());
+        assertEquals(FullscreenEffectChainPlan.Buffer.A, chain.passes().get(0).output());
+        assertEquals(FullscreenEffectChainPlan.Input.BUFFER_A, chain.passes().get(1).input());
+        assertEquals(FullscreenEffectChainPlan.Buffer.B, chain.passes().get(1).output());
+        assertEquals(6.0f, chain.passes().get(0).effect().parameters().data().getFloat(0));
+        assertEquals(0.0f, chain.passes().get(0).effect().parameters().data().getFloat(16));
+        assertEquals(6.0f, chain.passes().get(1).effect().parameters().data().getFloat(0));
+        assertEquals(1.0f, chain.passes().get(1).effect().parameters().data().getFloat(16));
+        assertEquals(FullscreenEffectChainPlan.Buffer.B, chain.finalBuffer());
+    }
+
+    @Test
     void rejectsAPlanWhosePassReadsAndWritesTheSameBuffer() {
         EffectPlan.ResolvedEffect effect = new EffectPlan.ResolvedEffect(
                 Effects.grayscale(),
