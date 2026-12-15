@@ -76,6 +76,25 @@ class FullscreenEffectChainReplacementTest {
     }
 
     @Test
+    void samplerCreationFailureRollsBackCandidateRegistrationsAndKeepsOldGeneration() {
+        Backend backend = new Backend();
+        var controller = FullscreenEffectChainController.install(backend, plan(1));
+        backend.failNextSamplerCreation = true;
+
+        assertThrows(IllegalStateException.class, () -> controller.updateEffects(plan(3)));
+
+        assertEquals(1, controller.plan().passes().size());
+        assertEquals(2, backend.registrationReleases,
+                "all registrations acquired for the failed candidate must be released");
+        assertEquals(0, backend.samplerReleases,
+                "the still-active generation keeps its sampler");
+        backend.listener.accept("old-generation");
+        assertEquals(1, backend.renderedPasses);
+        controller.close();
+        assertEquals(1, backend.samplerReleases);
+    }
+
+    @Test
     void inFlightFrameRetainsOldGenerationUntilItCompletes() {
         Backend backend = new Backend();
         var controller = FullscreenEffectChainController.install(backend, plan(1));
@@ -154,6 +173,7 @@ class FullscreenEffectChainReplacementTest {
         private int samplerCreations;
         private int samplerReleases;
         private boolean pipelineUnavailable;
+        private boolean failNextSamplerCreation;
         private Runnable duringFirstPass;
         private Runnable duringRegistration;
         private final CountDownLatch frameFinished = new CountDownLatch(1);
@@ -174,6 +194,10 @@ class FullscreenEffectChainReplacementTest {
 
         @Override public Sampler createSampler() {
             samplerCreations++;
+            if (failNextSamplerCreation) {
+                failNextSamplerCreation = false;
+                throw new IllegalStateException("synthetic sampler allocation failure");
+            }
             return new Sampler(() -> samplerReleases++);
         }
 
