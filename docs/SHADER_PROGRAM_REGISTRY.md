@@ -186,8 +186,9 @@ Fabric and NeoForge also retain a pair of RGBA8 intermediate targets for the
 active chain and reuse them across frames at an unchanged render resolution.
 Both targets are replaced transactionally when dimensions change and released
 when the final chain listener is removed or client resources shut down. This
-avoids per-frame intermediate texture/view allocation; it does not eliminate
-the per-pass command encoder, render pass, or GPU submission work.
+avoids per-frame intermediate texture/view allocation. The chain now also
+shares one command encoder and one submission across all passes in a frame;
+each pass still has its own render pass and fullscreen draw.
 
 The sampler reuse reduces sampler creation from once per frame to once per
 published chain generation. It is a resource-allocation optimization, not a
