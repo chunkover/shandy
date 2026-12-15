@@ -45,7 +45,7 @@ public final class NeoForgeFullscreenEffectChains {
 
         @Override public FullscreenEffectChainController.FrameSubmission beginFrame() {
             MinecraftFullscreenPass.Batch batch =
-                    MinecraftFullscreenPass.beginBatch(net.minecraft.client.renderer.RenderSystem.getDevice());
+                    MinecraftFullscreenPass.beginBatch();
             return new FullscreenEffectChainController.FrameSubmission() {
                 @Override public void submit() { batch.submit(); }
                 @Override public void close() { batch.close(); }
