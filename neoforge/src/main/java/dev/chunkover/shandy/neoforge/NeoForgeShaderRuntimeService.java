@@ -249,15 +249,33 @@ public final class NeoForgeShaderRuntimeService implements AutoCloseable {
         }
         closed = true;
         NeoForgeShaderResources.unregisterReloadListener(reloadListener);
-        registrationPool.close();
-        manager.close();
+
+        Throwable failure = null;
+        try {
+            registrationPool.close();
+        } catch (RuntimeException | Error closeFailure) {
+            failure = closeFailure;
+        }
+        try {
+            manager.close();
+        } catch (RuntimeException | Error closeFailure) {
+            if (failure == null) failure = closeFailure;
+            else if (failure != closeFailure) failure.addSuppressed(closeFailure);
+        }
         registeredProfiles.clear();
         registeredParameterized.clear();
-        registry.close();
+        try {
+            registry.close();
+        } catch (RuntimeException | Error closeFailure) {
+            if (failure == null) failure = closeFailure;
+            else if (failure != closeFailure) failure.addSuppressed(closeFailure);
+        }
         synchronized (NeoForgeShaderRuntimeService.class) {
             if (instance == this) {
                 instance = null;
             }
         }
+        if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+        if (failure instanceof Error errorFailure) throw errorFailure;
     }
 }
