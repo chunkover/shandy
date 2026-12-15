@@ -106,8 +106,8 @@ class TransientResourcePlannerTest {
         var persistent = resource("test:persistent", RenderResourceDescriptor.Ownership.PERSISTENT, 1280);
         var history = resource("test:history", RenderResourceDescriptor.Ownership.HISTORY, 1280);
         var exported = resource("test:exported", RenderResourceDescriptor.Ownership.EXPORTED, 1280);
-        var transient = resource("test:transient", RenderResourceDescriptor.Ownership.TRANSIENT, 1280);
-        var graph = new VersionedRenderGraph(List.of(scene, persistent, history, exported, transient), List.of(
+        var transientResource = resource("test:transient", RenderResourceDescriptor.Ownership.TRANSIENT, 1280);
+        var graph = new VersionedRenderGraph(List.of(scene, persistent, history, exported, transientResource), List.of(
                 new VersionedRenderGraph.Pass("test:produce", List.of(input("src", "test:scene", 0)),
                         List.of(output("dst", "test:transient", 1))),
                 new VersionedRenderGraph.Pass("test:consume", List.of(input("src", "test:transient", 1)),
