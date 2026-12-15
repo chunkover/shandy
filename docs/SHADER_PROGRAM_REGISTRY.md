@@ -193,3 +193,27 @@ The sampler reuse reduces sampler creation from once per frame to once per
 published chain generation. It is a resource-allocation optimization, not a
 claim that GPU execution time or frame rate has improved; those require
 measurement on the target renderer and hardware.
+
+
+## Fullscreen chain command submission
+
+A chain frame records every effect pass and its final composite into one
+RenderPearl `CommandEncoder`. The encoder is submitted once, after all render
+passes have been recorded successfully. This preserves the declared pass order
+and avoids creating and submitting a separate encoder for every effect and the
+composite.
+
+The loader adapters scope the encoder to one render-thread frame callback.
+Each pass still creates and closes its own RenderPearl `RenderPass`; only the
+command encoder and submission are shared. Parameter uploads use that same
+encoder's transient-memory allocator. If recording any pass or the composite
+fails, the batch is closed without submitting the partially recorded chain.
+Single-effect fullscreen sessions retain their existing standalone submission
+path.
+
+This reduces the chain's command-encoder creation and submit count from
+`effect pass count + 1` to one per completed frame. It does not reduce the
+number of render passes or fullscreen draws. These are CPU-side recording
+optimizations, not claims of measured FPS or GPU-time improvement. GPU-side
+pass dependencies and visual correctness still require runtime validation on
+the target Minecraft renderer.
