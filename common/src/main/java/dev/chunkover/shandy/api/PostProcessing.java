@@ -73,15 +73,16 @@ public final class PostProcessing {
 
             EffectPlan plan = resolveEffects(effects);
             if (effects.size() == 1) {
-                FullscreenEffectPlan fullscreen = FullscreenEffectPlans.resolve(plan).orElseThrow(() ->
-                        new UnsupportedOperationException("The requested single-effect pipeline shape is not supported"));
-                Backend backend = BACKEND.get();
-                if (backend == null) {
-                    throw new IllegalStateException(
-                            "No Shandy loader backend is installed; initialize Shandy on Fabric or NeoForge first");
+                var fullscreen = FullscreenEffectPlans.resolve(plan);
+                if (fullscreen.isPresent()) {
+                    Backend backend = BACKEND.get();
+                    if (backend == null) {
+                        throw new IllegalStateException(
+                                "No Shandy loader backend is installed; initialize Shandy on Fabric or NeoForge first");
+                    }
+                    return new Session(Objects.requireNonNull(
+                            backend.install(fullscreen.orElseThrow()), "backend returned a null session"));
                 }
-                return new Session(Objects.requireNonNull(
-                        backend.install(fullscreen), "backend returned a null session"));
             }
 
             FullscreenEffectChainPlan chain = FullscreenEffectPlans.resolveChain(plan).orElseThrow(() ->
