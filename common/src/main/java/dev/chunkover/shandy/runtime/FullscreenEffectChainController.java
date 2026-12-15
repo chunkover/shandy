@@ -138,6 +138,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                 new RegistrationSpec(RenderPassProfile.COLOR_ONLY, false));
 
         List<AutoCloseable> acquired = new ArrayList<>(unique.size());
+        A sampler = null;
         try {
             for (Map.Entry<ShaderResourceId, RegistrationSpec> entry : unique.entrySet()) {
                 RegistrationSpec spec = entry.getValue();
@@ -145,8 +146,10 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                         entry.getKey(), spec.profile(), spec.parameterized()),
                         "program registration for " + entry.getKey()));
             }
-            return new Generation(plan, acquired);
+            sampler = Objects.requireNonNull(backend.createSampler(), "backend sampler");
+            return new Generation(plan, acquired, sampler);
         } catch (RuntimeException | Error failure) {
+            closeAfterFailure(sampler, failure);
             for (int index = acquired.size() - 1; index >= 0; index--) {
                 closeAfterFailure(acquired.get(index), failure);
             }
@@ -166,7 +169,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         List<EffectParameterBlock> frameParameters = generation.parameters.get();
         List<Lease<P>> leases = new ArrayList<>(generation.plan.passes().size());
         Lease<P> composite = null;
-        A sampler = null;
+        A sampler = generation.sampler;
         Throwable primary = null;
         try {
             for (FullscreenEffectChainPlan.Pass pass : generation.plan.passes()) {
@@ -186,7 +189,6 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
                 return;
             }
             composite = compositeAcquired.orElseThrow();
-            sampler = backend.createSampler();
 
             for (int index = 0; index < generation.plan.passes().size(); index++) {
                 FullscreenEffectChainPlan.Pass pass = generation.plan.passes().get(index);
@@ -205,7 +207,6 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             throw new IllegalStateException("Fullscreen chain execution failed", failure);
         } finally {
             Throwable cleanup = null;
-            if (sampler != null) cleanup = closeCollecting(sampler, cleanup);
             if (composite != null) cleanup = closeCollecting(composite, cleanup);
             for (int index = leases.size() - 1; index >= 0; index--) {
                 cleanup = closeCollecting(leases.get(index), cleanup);
@@ -292,12 +293,14 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     private final class Generation implements AutoCloseable {
         private final FullscreenEffectChainPlan plan;
         private final List<AutoCloseable> registrations;
+        private final A sampler;
         private final AtomicReference<List<EffectParameterBlock>> parameters;
         private final AtomicInteger references = new AtomicInteger(1);
 
-        private Generation(FullscreenEffectChainPlan plan, List<AutoCloseable> registrations) {
+        private Generation(FullscreenEffectChainPlan plan, List<AutoCloseable> registrations, A sampler) {
             this.plan = plan;
             this.registrations = List.copyOf(registrations);
+            this.sampler = Objects.requireNonNull(sampler, "sampler");
             this.parameters = new AtomicReference<>(
                     plan.passes().stream().map(pass -> pass.effect().parameters()).toList());
         }
@@ -322,11 +325,11 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
 
         @Override
         public void close() {
-            Throwable failure = null;
+            Throwable failure = closeCollecting(sampler, null);
             for (int index = registrations.size() - 1; index >= 0; index--) {
                 failure = closeCollecting(registrations.get(index), failure);
             }
-            if (failure != null) throw asRuntime("Failed to release fullscreen chain registrations", failure);
+            if (failure != null) throw asRuntime("Failed to release fullscreen chain generation resources", failure);
         }
     }
 
