@@ -41,8 +41,9 @@ class BuiltinEffectCatalogTest {
                 new RenderEffect("shandy:saturation", java.util.Map.of("saturation", 2.5))).isEmpty());
     }
 
-    @Test void reportsEffectsWithoutBundledProgramsAsUnsupported() {
-        assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.blur(4.0)).isEmpty());
+    @Test void resolvesGaussianBlurAndLeavesBloomUnsupported() {
+        assertEquals(java.util.Optional.of(new ShaderResourceId("shandy", "examples/post/blur")),
+                BuiltinEffectCatalog.shaderProgram(Effects.blur(4.0)));
         assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.bloom(0.5)).isEmpty());
     }
 }
