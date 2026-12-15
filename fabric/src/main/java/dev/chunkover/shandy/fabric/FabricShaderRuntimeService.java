@@ -106,7 +106,6 @@ public final class FabricShaderRuntimeService implements AutoCloseable {
     }
 
     private void unregister(ShaderResourceId id) {
-        ensureOpen();
         renderThread().assertRenderThread();
         manager.unregister(id);
         registeredProfiles.remove(id);
