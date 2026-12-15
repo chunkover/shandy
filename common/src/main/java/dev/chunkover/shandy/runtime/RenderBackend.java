@@ -35,6 +35,15 @@ public interface RenderBackend extends AutoCloseable {
     /** Number of resources currently registered with this backend. */
     int registeredResourceCount();
 
+    /**
+     * Materializes a validated transient graph allocation plan on the render
+     * thread using this backend's epoch-scoped resource registry.
+     */
+    TransientResourceAllocator.AllocationSet<Object> allocateTransientResources(
+            dev.chunkover.shandy.api.TransientResourcePlanner.Plan plan,
+            TransientResourceAllocator.ResourceFactory<Object> factory
+    );
+
 
     /**
      * Stops accepting work and releases resources owned by this backend.
