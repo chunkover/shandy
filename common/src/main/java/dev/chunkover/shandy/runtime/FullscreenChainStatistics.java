@@ -20,8 +20,11 @@ public final class FullscreenChainStatistics {
     private final LongAdder totalExecutionNanos = new LongAdder();
     private final AtomicLong maxExecutionNanos = new AtomicLong();
 
-    void record(long elapsedNanos, Outcome outcome, int executedPasses, boolean compositeExecuted) {
+    void frameStarted() {
         framesStarted.increment();
+    }
+
+    void record(long elapsedNanos, Outcome outcome, int executedPasses, boolean compositeExecuted) {
         switch (outcome) {
             case COMPLETED -> framesCompleted.increment();
             case PIPELINE_UNAVAILABLE -> framesSkippedPipelineUnavailable.increment();
