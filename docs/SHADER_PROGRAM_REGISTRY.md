@@ -241,3 +241,11 @@ The statistics snapshot also exposes the maximum observed CPU duration for each 
 - `maxResourceCleanupNanos`
 
 These maxima are useful alongside cumulative totals: a large total may simply reflect many frames, while a large maximum points to an individual callback with an unusually expensive phase. They are lifetime maxima for the session statistics object and are not reset when the effect chain is replaced. Like all other durations here, they measure CPU-side elapsed time only.
+
+
+The snapshot also provides per-frame averages for each phase via
+`averagePipelineAcquisitionNanos()`, `averageCommandRecordingNanos()`,
+`averageCommandSubmissionNanos()`, and `averageResourceCleanupNanos()`.
+Each average divides the corresponding cumulative phase duration by
+`framesStarted`, matching the existing `averageExecutionNanos()` convention.
+A zero-frame snapshot returns zero for every average.
