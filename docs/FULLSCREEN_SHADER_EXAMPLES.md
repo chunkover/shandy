@@ -7,7 +7,9 @@ same resource-pack override and reload rules as consumer shaders.
 ## Resources
 
 - `shandy:examples/post/copy`: identity copy fragment stage.
-- `shandy:examples/post/grayscale`: Rec. 709 luminance grayscale fragment stage.
+- `shandy:examples/post/grayscale`
+- `shandy:examples/post/saturation`: Rec. 709 luminance grayscale fragment stage.
+- `shandy:examples/post/saturation`: parameterized Rec. 709 saturation adjustment.
 
 The stages are loaded from:
 
