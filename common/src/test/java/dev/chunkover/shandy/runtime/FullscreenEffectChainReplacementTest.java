@@ -23,14 +23,17 @@ class FullscreenEffectChainReplacementTest {
         assertEquals(1, backend.samplerReleases,
                 "the replaced generation releases its sampler after publication");
         backend.listener.accept("replacement");
-        assertEquals(3, backend.renderedPasses);
+        backend.listener.accept("replacement-again");
+        assertEquals(6, backend.renderedPasses);
+        assertEquals(2, backend.samplerCreations,
+                "executing additional frames must not allocate another sampler");
         var statistics = controller.statisticsSnapshot();
-        assertEquals(1, statistics.framesStarted());
-        assertEquals(1, statistics.framesCompleted());
+        assertEquals(2, statistics.framesStarted());
+        assertEquals(2, statistics.framesCompleted());
         assertEquals(0, statistics.framesSkippedPipelineUnavailable());
         assertEquals(0, statistics.framesFailed());
-        assertEquals(3, statistics.passesExecuted());
-        assertEquals(1, statistics.compositesExecuted());
+        assertEquals(6, statistics.passesExecuted());
+        assertEquals(2, statistics.compositesExecuted());
         assertTrue(statistics.totalExecutionNanos() >= statistics.maxExecutionNanos());
         controller.close();
         assertEquals(4, backend.registrationReleases);
