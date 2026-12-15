@@ -47,7 +47,9 @@ public final class Effects {
      * @param radius logical blur radius; must be finite and greater than zero
      */
     public static RenderEffect blur(double radius) {
-        requirePositiveFinite("radius", radius);
+        if (!Double.isFinite(radius) || radius <= 0.0 || radius > 16.0) {
+            throw new IllegalArgumentException("radius must be greater than 0 and at most 16 pixels");
+        }
         return new RenderEffect("shandy:blur", Map.of("radius", radius));
     }
 
