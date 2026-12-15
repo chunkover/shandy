@@ -119,8 +119,8 @@ alive while the listener may still execute.
 The pool's registrar and final-release callbacks ultimately register or
 unregister GPU-backed runtimes. Consequently, acquisition and final release
 must occur on the Minecraft render thread in the current Fabric/NeoForge
-adapters. Dynamic effect-chain replacement remains a separate future feature:
-it will need atomic generation publication and overlap-safe lease ownership.
+adapters. Dynamic effect-chain replacement is implemented through immutable generation
+publication and overlap-safe lease ownership; see the section below.
 
 ## Dynamic fullscreen chain generations
 
@@ -146,3 +146,26 @@ session operations overlap. Replacement requires the render thread in the
 current loader adapters because registration acquisition and final release
 may create or retire GPU-backed runtimes. The shared registration pool handles
 program deduplication across both old and new generations during the overlap.
+
+
+## Fullscreen chain execution diagnostics
+
+`FullscreenEffectChainController.statisticsSnapshot()` returns an immutable
+snapshot with the number of frames started, completed, skipped because a
+pipeline was not yet available, and failed. It also reports successfully
+executed effect passes, successful composites, cumulative CPU-side callback
+duration, and the maximum observed callback duration.
+
+A frame is counted as completed only after its composite callback returns
+successfully. A missing effect or composite pipeline counts as a skipped frame,
+not a failure; any passes already completed before a later pipeline becomes
+unavailable are reflected in `passesExecuted`. Exceptions during execution or
+resource cleanup count as failures. Frames received after the controller has
+closed are not counted because no generation is retained.
+
+Duration measurements use `System.nanoTime()` around the CPU-side frame
+callback and its resource cleanup. They do not measure GPU execution,
+asynchronous command completion, presentation latency, or actual frame time.
+Snapshots are approximate if read concurrently with frame recording. The
+counters are intended for diagnostics and coarse profiling, not as a
+synchronization primitive or a substitute for GPU timestamp queries.
