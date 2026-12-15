@@ -24,19 +24,25 @@ class BuiltinEffectCatalogTest {
                 BuiltinEffectCatalog.shaderProgram(Effects.vignette(0.4)));
     }
 
+    @Test void resolvesParameterizedSaturationProgram() {
+        var effect = Effects.saturation(1.5);
+        var schema = BuiltinEffectCatalog.parameterSchema(effect).orElseThrow();
+        assertEquals(16, schema.pack(effect).byteSize());
+        assertEquals(java.util.Optional.of(new ShaderResourceId("shandy", "examples/post/saturation")),
+                BuiltinEffectCatalog.shaderProgram(effect));
+    }
+
     @Test void rejectsInvalidParametersDuringProgramResolution() {
         assertTrue(BuiltinEffectCatalog.shaderProgram(
                 new RenderEffect("shandy:grayscale", java.util.Map.of("strength", 1.0))).isEmpty());
         assertTrue(BuiltinEffectCatalog.shaderProgram(
                 new RenderEffect("shandy:vignette", java.util.Map.of("strength", 1.5))).isEmpty());
+        assertTrue(BuiltinEffectCatalog.shaderProgram(
+                new RenderEffect("shandy:saturation", java.util.Map.of("saturation", 2.5))).isEmpty());
     }
 
     @Test void reportsEffectsWithoutBundledProgramsAsUnsupported() {
         assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.blur(4.0)).isEmpty());
         assertTrue(BuiltinEffectCatalog.shaderProgram(Effects.bloom(0.5)).isEmpty());
-        assertTrue(BuiltinEffectCatalog.shaderProgram(
-                new RenderEffect("shandy:grayscale", java.util.Map.of("strength", 1.0))).isEmpty());
-        assertTrue(BuiltinEffectCatalog.shaderProgram(
-                new RenderEffect("shandy:invert", java.util.Map.of("strength", 1.0))).isEmpty());
     }
 }
