@@ -55,6 +55,11 @@ public final class PostProcessing {
         void updateEffects(FullscreenEffectChainPlan replacement);
     }
 
+    /** Capability for updating logical effect parameters after internal pass expansion. */
+    public interface EffectChainParameterUpdatable {
+        void updateEffectParameters(FullscreenEffectChainPlan replacement);
+    }
+
     public static final class Builder {
         private final List<RenderEffect> effects = new ArrayList<>();
         private Builder() {}
@@ -121,6 +126,13 @@ public final class PostProcessing {
         public synchronized void updateParameters(List<RenderEffect> effects) {
             if (closed) throw new IllegalStateException("Post-processing session is closed");
             Objects.requireNonNull(effects, "effects");
+            if (delegate instanceof EffectChainParameterUpdatable chainUpdatable) {
+                FullscreenEffectChainPlan replacement = FullscreenEffectPlans.resolveChain(resolveEffects(effects))
+                        .orElseThrow(() -> new UnsupportedOperationException(
+                                "The requested parameter update is not supported"));
+                chainUpdatable.updateEffectParameters(replacement);
+                return;
+            }
             if (!(delegate instanceof ParameterUpdatable updatable)) {
                 throw new UnsupportedOperationException(
                         "This post-processing backend does not support live parameter updates");
