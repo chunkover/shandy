@@ -36,6 +36,10 @@ class FullscreenEffectChainControllerTest {
   assertTrue(timing.maxCommandRecordingNanos()>=0);
   assertTrue(timing.maxCommandSubmissionNanos()>=0);
   assertTrue(timing.maxResourceCleanupNanos()>=0);
+  assertTrue(timing.averagePipelineAcquisitionNanos()>=0);
+  assertTrue(timing.averageCommandRecordingNanos()>=0);
+  assertTrue(timing.averageCommandSubmissionNanos()>=0);
+  assertTrue(timing.averageResourceCleanupNanos()>=0);
   c.close();
  }
  @Test void acquiresOneRegistrationPerUniqueProgramAndReleasesOnClose(){
