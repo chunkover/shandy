@@ -38,6 +38,12 @@ public final class FabricFullscreenEffects {
     private static final class Backend implements FullscreenEffectController.Backend<
             FullscreenTargetSnapshot<GpuTextureView>, CompiledRenderPipeline, GpuSampler> {
         @Override
+        public AutoCloseable acquireProgram(
+                ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
+            return FabricShaderRuntimeService.acquireProgram(id, profile, parameterized);
+        }
+
+        @Override
         public void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized) {
             FabricShaderRuntimeService.registerProgram(id, profile, parameterized);
         }
