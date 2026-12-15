@@ -12,13 +12,7 @@ public final class Effects {
     private Effects() {
     }
 
-    /**
-     * Creates a grayscale color-conversion effect description.
-     *
-     * <p>The intended conversion uses Rec. 709 luminance coefficients and
-     * preserves the input alpha channel. This is a descriptor only; it does
-     * not execute unless a backend supports this effect.</p>
-     */
+    /** Creates a grayscale color-conversion effect description. */
     public static RenderEffect grayscale() {
         return new RenderEffect("shandy:grayscale", Map.of());
     }
@@ -31,6 +25,20 @@ public final class Effects {
     /** Creates a sepia-tone effect description. */
     public static RenderEffect sepia() {
         return new RenderEffect("shandy:sepia", Map.of());
+    }
+
+    /**
+     * Creates a saturation adjustment effect.
+     *
+     * @param saturation saturation multiplier in the inclusive range [0, 2];
+     *                   0 produces grayscale, 1 preserves the input saturation,
+     *                   and 2 doubles the distance from Rec. 709 luminance
+     */
+    public static RenderEffect saturation(double saturation) {
+        if (!Double.isFinite(saturation) || saturation < 0.0 || saturation > 2.0) {
+            throw new IllegalArgumentException("saturation must be between 0 and 2");
+        }
+        return new RenderEffect("shandy:saturation", Map.of("saturation", saturation));
     }
 
     /**
