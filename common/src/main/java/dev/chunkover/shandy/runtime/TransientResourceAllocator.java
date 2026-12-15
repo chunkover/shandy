@@ -95,7 +95,11 @@ public final class TransientResourceAllocator {
         }
 
         Set<VersionedRenderGraph.ResourceVersion> assigned = new HashSet<>();
+        Set<Integer> allocationIds = new HashSet<>();
         for (var allocation : plan.allocations()) {
+            if (!allocationIds.add(allocation.id())) {
+                throw new IllegalArgumentException("Duplicate physical allocation id: " + allocation.id());
+            }
             var members = allocation.resources();
             if (members.isEmpty()) {
                 throw new IllegalArgumentException("Allocation group must not be empty");
@@ -105,13 +109,21 @@ public final class TransientResourceAllocator {
                 throw new IllegalArgumentException("Allocation references a resource without a live interval: "
                         + members.getFirst());
             }
+            var orderedMembers = members.stream()
+                    .map(version -> {
+                        var interval = intervals.get(version);
+                        if (interval == null) {
+                            throw new IllegalArgumentException(
+                                    "Allocation references a resource without a live interval: " + version);
+                        }
+                        return interval;
+                    })
+                    .sorted(java.util.Comparator.comparingInt(TransientResourcePlanner.LiveInterval::firstUse)
+                            .thenComparingInt(TransientResourcePlanner.LiveInterval::lastUse))
+                    .toList();
             int previousLastUse = -1;
-            for (var version : members) {
-                var interval = intervals.get(version);
-                if (interval == null) {
-                    throw new IllegalArgumentException("Allocation references a resource without a live interval: "
-                            + version);
-                }
+            for (var interval : orderedMembers) {
+                var version = interval.resource();
                 if (!assigned.add(version)) {
                     throw new IllegalArgumentException("Resource version is assigned more than once: " + version);
                 }
