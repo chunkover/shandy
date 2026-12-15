@@ -48,3 +48,38 @@ The compiler preserves the declared resource descriptors in the result. The curr
 - History resources are accepted as externally seeded inputs; history ping-pong and invalidation are future work.
 
 The next graph milestones should add typed pass slots and resource versions, then validate format/dimension/sample compatibility. Only after those contracts are stable should the graph compiler be connected to loader GPU allocation and scheduling.
+
+## SSA resource versions and typed pass slots
+
+The next API layer is represented by `VersionedRenderGraph` and
+`VersionedRenderGraphCompiler`. It is additive: the original simple
+`RenderGraph` remains available while consumers migrate.
+
+A `ResourceVersion(resourceId, version)` identifies one immutable logical
+value. Version zero is an externally seeded value and is accepted only for
+`IMPORTED` or `HISTORY` resources. Graph-produced values use positive
+versions. A resource version has exactly one producer.
+
+Each pass declares named `InputSlot` and `OutputSlot` entries. A slot has a
+`SlotType` describing accepted pixel formats and optional exact dimensions
+and sample count (zero means unconstrained). Compilation checks these
+constraints against the referenced resource descriptor, in addition to
+sampled/attachment usage and ownership rules.
+
+A pass that produces version N greater than one must also consume version N-1
+of the same logical resource. This makes updates explicit and gives the
+compiler an unambiguous dependency edge. A pass may read version N and write
+version N+1 without violating the no-read/write-same-version rule.
+
+The versioned compiler:
+1. validates unique resource, pass, and produced-version identities;
+2. validates slot format, dimensions, sample count, and resource usage;
+3. validates version-zero seeding and producer existence;
+4. derives dependencies from exact input versions;
+5. emits a deterministic topological order and rejects cycles.
+
+This is still a CPU-side graph contract. It does not yet describe attachment
+load/store operations, barriers, resolve behavior, relative dimensions,
+subresource ranges, or physical allocation. The legacy non-versioned compiler
+is retained for the original simple graph API; new graph features should
+target the versioned model.
