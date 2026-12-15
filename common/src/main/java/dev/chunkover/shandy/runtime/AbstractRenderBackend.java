@@ -117,6 +117,18 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         return resources.registeredCount();
     }
 
+    @Override
+    public final TransientResourceAllocator.AllocationSet<Object> allocateTransientResources(
+            dev.chunkover.shandy.api.TransientResourcePlanner.Plan plan,
+            TransientResourceAllocator.ResourceFactory<Object> factory
+    ) {
+        renderThreadExecutor.assertRenderThread();
+        if (lifecycle.state() != BackendState.READY) {
+            throw new IllegalStateException("Transient resources can only be allocated by a ready backend");
+        }
+        return TransientResourceAllocator.allocate(plan, resources, factory);
+    }
+
     /**
      * Shuts down platform registrations and invalidates resource handles.
      *
