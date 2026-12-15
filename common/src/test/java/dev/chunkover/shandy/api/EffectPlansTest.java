@@ -45,6 +45,20 @@ class EffectPlansTest {
     }
 
     @Test
+    void resolvesSaturationAndPreservesItsPackedParameter() {
+        RenderPipeline pipeline = RenderPipelines.create().source(RenderSource.WORLD)
+                .effect(Effects.saturation(1.35)).output(RenderTarget.SCREEN).build();
+
+        EffectPlan plan = EffectPlans.resolve(pipeline).plan().orElseThrow();
+        EffectPlan.ResolvedEffect saturation = plan.effects().getFirst();
+
+        assertEquals(new ShaderResourceId("shandy", "examples/post/saturation"), saturation.program());
+        assertEquals(1, saturation.parameters().parameterCount());
+        assertEquals(16, saturation.parameters().byteSize());
+        assertEquals(1.35f, saturation.parameters().data().getFloat(0), 0.00001f);
+    }
+
+    @Test
     void resolvesInvertAndSepiaInDeclaredOrder() {
         RenderPipeline pipeline = RenderPipelines.create().source(RenderSource.WORLD)
                 .effect(Effects.invert()).effect(Effects.sepia()).output(RenderTarget.SCREEN).build();
