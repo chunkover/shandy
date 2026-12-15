@@ -46,7 +46,7 @@ Important limits:
 - Both loader adapters now execute ordered chains through two owned ping-pong targets. The high-level facade resolves and installs chains when every effect has a bundled shader program. Grayscale, invert, sepia, saturation, vignette, and Gaussian blur are available in chains; Gaussian blur expands to horizontal and vertical passes.
 - `Effects.grayscale()`, `Effects.invert()`, `Effects.sepia()`, `Effects.saturation(multiplier)`, `Effects.vignette(strength)`, and `Effects.blur(radius)` have bundled shader bindings and can be combined in ordered chains. Blur expands into horizontal and vertical Gaussian-weighted passes with a radius from 0 (exclusive) to 16 pixels. `bloom` remains a descriptor without an executable bundled program.
 - Call `enable()` and close the returned session on Minecraft's render thread. The current implementation owns a frame listener and per-frame GPU resources for the session.
-- Actual visible output has not yet been smoke-tested in a Minecraft client on either loader.
+- Fabric has a user-confirmed visible fullscreen effect and ordered two-pass chain smoke test. The newly added blur and saturation shaders still need visual verification, and NeoForge runtime output remains unverified.
 - Render-stage coverage is incomplete. Fabric's current hook and NeoForge's current hook are not semantically identical final-frame stages.
 - A typed render-graph compiler/scheduler, high-level effect manager, broad render-domain support, and alternate-renderer compatibility testing remain future work.
 
