@@ -127,7 +127,10 @@ Acceptance criteria:
 - [x] Model imported, transient, persistent, history, and exported resource ownership in graph descriptors and compiler validation.
 - [ ] Implement resource invalidation matrix for reload, resize, world/session changes, and backend recreation.
 - [x] Add pure transient resource lifetime analysis over exact SSA resource versions.
-- [x] Produce deterministic alias groups for compatible transient resources with non-overlapping live intervals (CPU plan only; GPU allocation integration pending).
+- [x] Produce deterministic alias groups for compatible transient resources with non-overlapping live intervals.
+- [x] Materialize transient alias groups through the backend registry with lease-aware lifetime and transactional rollback.
+- [x] Add Fabric and NeoForge RenderPearl texture factories for single-sample RGBA8, RGBA16F, and DEPTH32F transient allocations; storage and multisampling are explicitly rejected.
+- [ ] Connect graph slots to native render-pass attachment binding and command recording; resource materialization alone is not graph execution.
 - [ ] Eliminate dead passes and redundant copies when preconditions are proven.
 - [ ] Add pass fusion only with explicit semantic constraints.
 - [ ] Keep approximate quality changes separate and opt-in.
