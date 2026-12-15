@@ -212,12 +212,12 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             cleanup = closeCollecting(generation, cleanup);
             if (cleanup != null) {
                 if (primary != null) primary.addSuppressed(cleanup);
-                else {
-                    outcome = FullscreenChainStatistics.Outcome.FAILED;
-                    throw asRuntime("Failed to release fullscreen chain frame resources", cleanup);
-                }
+                else outcome = FullscreenChainStatistics.Outcome.FAILED;
             }
             statistics.record(System.nanoTime() - startedAt, outcome, executedPasses, compositeExecuted);
+            if (cleanup != null && primary == null) {
+                throw asRuntime("Failed to release fullscreen chain frame resources", cleanup);
+            }
         }
     }
 
