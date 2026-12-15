@@ -101,6 +101,17 @@ class FullscreenEffectChainControllerTest {
   assertEquals(0.2f,b.vignetteStrength,0.0001f);
   c.close();
  }
+ @Test void updatesLogicalBlurParametersAcrossBothExpandedPasses(){
+  Fake b=new Fake();
+  var original=blurPlan(2.0);
+  var replacement=blurPlan(8.0);
+  var controller=FullscreenEffectChainController.install(b,original);
+  controller.updateEffectParameters(replacement);
+  b.listener.accept("blur-updated");
+  assertEquals(List.of(8.0f,8.0f),b.blurRadii);
+  assertEquals(List.of(0.0f,1.0f),b.blurAxes);
+  controller.close();
+ }
  @Test void rejectsParameterUpdatesAfterClose(){
   Fake b=new Fake();var c=FullscreenEffectChainController.install(b,parameterizedPlan());c.close();
   assertThrows(IllegalStateException.class,
@@ -108,8 +119,9 @@ class FullscreenEffectChainControllerTest {
  }
  static FullscreenEffectChainPlan plan(int n){var b=RenderPipelines.create().source(RenderSource.WORLD);for(int i=0;i<n;i++)b.effect(Effects.grayscale());return FullscreenEffectPlans.resolveChain(EffectPlans.resolve(b.output(RenderTarget.SCREEN).build()).plan().orElseThrow()).orElseThrow();}
  static FullscreenEffectChainPlan parameterizedPlan(){var b=RenderPipelines.create().source(RenderSource.WORLD).effect(Effects.grayscale()).effect(Effects.vignette(0.2));return FullscreenEffectPlans.resolveChain(EffectPlans.resolve(b.output(RenderTarget.SCREEN).build()).plan().orElseThrow()).orElseThrow();}
+ static FullscreenEffectChainPlan blurPlan(double radius){var b=RenderPipelines.create().source(RenderSource.WORLD).effect(Effects.blur(radius));return FullscreenEffectPlans.resolveChain(EffectPlans.resolve(b.output(RenderTarget.SCREEN).build()).plan().orElseThrow()).orElseThrow();}
  static class Fake implements FullscreenEffectChainController.Backend<String,String,Sampler>{
-  List<String> events=new ArrayList<>();Consumer<String> listener;int listenerCloses,listenerCloseAttempts,acquires,unavailableAt=-1,listenerCloseFailures,programRegistrationAcquisitions,programRegistrationReleases;boolean fail,nullRegistration;float vignetteStrength=Float.NaN;
+  List<String> events=new ArrayList<>();List<Float> blurRadii=new ArrayList<>(),blurAxes=new ArrayList<>();Consumer<String> listener;int listenerCloses,listenerCloseAttempts,acquires,unavailableAt=-1,listenerCloseFailures,programRegistrationAcquisitions,programRegistrationReleases;boolean fail,nullRegistration;float vignetteStrength=Float.NaN;
   public void registerProgram(ShaderResourceId id,RenderPassProfile p,boolean parameterized){events.add("register:"+id.namespace()+":"+id.path());}
   public AutoCloseable acquireProgram(ShaderResourceId id,RenderPassProfile p,boolean parameterized){
    registerProgram(id,p,parameterized);programRegistrationAcquisitions++;
@@ -124,7 +136,7 @@ class FullscreenEffectChainControllerTest {
    };
   }
   public Sampler createSampler(){events.add("sampler");return new Sampler(events);}
-  public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a,EffectParameterBlock parameters){events.add("pass:"+p.input()+":"+p.output());if(parameters.parameterCount()>0)vignetteStrength=parameters.data().getFloat(0);if(fail)throw new IllegalStateException("pass failure");}
+  public void renderPass(String s,FullscreenEffectChainPlan.Pass p,FullscreenEffectChainController.Lease<String> l,Sampler a,EffectParameterBlock parameters){events.add("pass:"+p.input()+":"+p.output());if(parameters.parameterCount()==1)vignetteStrength=parameters.data().getFloat(0);if(parameters.parameterCount()==2){blurRadii.add(parameters.data().getFloat(0));blurAxes.add(parameters.data().getFloat(16));}if(fail)throw new IllegalStateException("pass failure");}
   public void composite(String s,FullscreenEffectChainPlan.Buffer f,FullscreenEffectChainController.Lease<String> l,Sampler a){events.add("composite:"+f);}
   public AutoCloseable registerFrameListener(Consumer<String> c){listener=c;if(nullRegistration)return null;return ()->{listenerCloseAttempts++;if(listenerCloseFailures-->0)throw new IllegalStateException("unregister failed");listenerCloses++;};}
  }
