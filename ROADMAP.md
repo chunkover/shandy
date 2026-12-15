@@ -126,8 +126,8 @@ Acceptance criteria:
 - [x] Integrate resource registration/acquisition/invalidation with the common backend lifecycle and render-thread executor.
 - [ ] Model imported, transient, persistent, history, and exported resources in the graph/compiler.
 - [ ] Implement resource invalidation matrix for reload, resize, world/session changes, and backend recreation.
-- [ ] Add transient resource lifetime analysis.
-- [ ] Reuse compatible transient allocations only when live intervals do not overlap.
+- [x] Add pure transient resource lifetime analysis over exact SSA resource versions.
+- [x] Produce deterministic alias groups for compatible transient resources with non-overlapping live intervals (CPU plan only; GPU allocation integration pending).
 - [ ] Eliminate dead passes and redundant copies when preconditions are proven.
 - [ ] Add pass fusion only with explicit semantic constraints.
 - [ ] Keep approximate quality changes separate and opt-in.
