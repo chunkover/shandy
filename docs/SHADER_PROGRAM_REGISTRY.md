@@ -218,3 +218,15 @@ number of render passes or fullscreen draws. These are CPU-side recording
 optimizations, not claims of measured FPS or GPU-time improvement. GPU-side
 pass dependencies and visual correctness still require runtime validation on
 the target Minecraft renderer.
+
+
+## CPU-side chain phase timings
+
+The chain statistics snapshot separates CPU time spent acquiring per-frame
+pipeline leases, recording the ordered render passes and composite, submitting
+the command encoder, and releasing frame resources. These values are cumulative
+nanoseconds across observed frames and are intended to identify CPU-side
+bottlenecks. They are not GPU execution timings: `submit()` records the CPU
+cost of submitting work, not the time until the GPU finishes it. The categories
+are independently measured and should not be summed as a strict partition of
+the total callback duration because instrumentation and scope boundaries differ.
