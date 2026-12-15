@@ -169,3 +169,27 @@ asynchronous command completion, presentation latency, or actual frame time.
 Snapshots are approximate if read concurrently with frame recording. The
 counters are intended for diagnostics and coarse profiling, not as a
 synchronization primitive or a substitute for GPU timestamp queries.
+
+
+## Fullscreen chain resource reuse
+
+Each active chain generation now owns one linear clamp-to-edge sampler in
+addition to its program-registration leases. The sampler is created when the
+generation is prepared, reused by every frame that retains that generation,
+and closed only when the generation's owner and all in-flight frame references
+have been released. A replacement generation gets its own sampler before
+publication; the previous sampler remains valid for any frame still executing
+the previous generation. Failed generation setup closes the candidate sampler
+and rolls back candidate registrations.
+
+Fabric and NeoForge also retain a pair of RGBA8 intermediate targets for the
+active chain and reuse them across frames at an unchanged render resolution.
+Both targets are replaced transactionally when dimensions change and released
+when the final chain listener is removed or client resources shut down. This
+avoids per-frame intermediate texture/view allocation; it does not eliminate
+the per-pass command encoder, render pass, or GPU submission work.
+
+The sampler reuse reduces sampler creation from once per frame to once per
+published chain generation. It is a resource-allocation optimization, not a
+claim that GPU execution time or frame rate has improved; those require
+measurement on the target renderer and hardware.
