@@ -45,10 +45,10 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         try {
             java.util.LinkedHashMap<ShaderResourceId, RegistrationSpec> unique = new java.util.LinkedHashMap<>();
             for (FullscreenEffectChainPlan.Pass pass : plan.passes()) {
-                unique.putIfAbsent(pass.effect().program(), new RegistrationSpec(
+                addRegistration(unique, pass.effect().program(), new RegistrationSpec(
                         RenderPassProfile.FULLSCREEN_COLOR, !pass.effect().parameters().isEmpty()));
             }
-            unique.putIfAbsent(plan.compositeProgram(),
+            addRegistration(unique, plan.compositeProgram(),
                     new RegistrationSpec(RenderPassProfile.COLOR_ONLY, false));
             for (var entry : unique.entrySet()) {
                 RegistrationSpec spec = entry.getValue();
@@ -229,6 +229,17 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         if (failure instanceof Error errorFailure) throw errorFailure;
         if (failure != null) throw new IllegalStateException(
                 "Failed to release fullscreen chain registrations", failure);
+    }
+
+    private static void addRegistration(
+            java.util.Map<ShaderResourceId, RegistrationSpec> registrations,
+            ShaderResourceId id,
+            RegistrationSpec candidate
+    ) {
+        RegistrationSpec previous = registrations.putIfAbsent(id, candidate);
+        if (previous != null && !previous.equals(candidate)) {
+            throw new IllegalArgumentException("Conflicting registration metadata for shader program " + id);
+        }
     }
 
     private record RegistrationSpec(RenderPassProfile profile, boolean parameterized) {}
