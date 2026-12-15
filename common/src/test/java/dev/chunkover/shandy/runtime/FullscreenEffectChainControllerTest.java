@@ -20,6 +20,12 @@ class FullscreenEffectChainControllerTest {
   assertEquals(1,b.events.stream().filter("frame-submit"::equals).count());
   assertEquals(1,b.events.stream().filter("frame-close"::equals).count());
   assertTrue(b.events.indexOf("frame-submit")>b.events.indexOf("composite:A"));
+  var timing=c.statisticsSnapshot();
+  assertEquals(1,timing.framesCompleted());
+  assertTrue(timing.pipelineAcquisitionNanos()>=0);
+  assertTrue(timing.commandRecordingNanos()>=0);
+  assertTrue(timing.commandSubmissionNanos()>=0);
+  assertTrue(timing.resourceCleanupNanos()>=0);
   c.close();
  }
  @Test void acquiresOneRegistrationPerUniqueProgramAndReleasesOnClose(){
