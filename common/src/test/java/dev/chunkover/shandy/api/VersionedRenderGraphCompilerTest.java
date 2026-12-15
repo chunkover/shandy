@@ -1,0 +1,100 @@
+package dev.chunkover.shandy.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class VersionedRenderGraphCompilerTest {
+    private static final VersionedRenderGraph.SlotType COLOR =
+            VersionedRenderGraph.SlotType.anyColor();
+
+    private static RenderResourceDescriptor resource(String id,
+            RenderResourceDescriptor.Format format,
+            RenderResourceDescriptor.Ownership ownership) {
+        Set<RenderResourceDescriptor.Usage> usages = format == RenderResourceDescriptor.Format.DEPTH32F
+                ? Set.of(RenderResourceDescriptor.Usage.SAMPLED,
+                        RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT)
+                : Set.of(RenderResourceDescriptor.Usage.SAMPLED,
+                        RenderResourceDescriptor.Usage.COLOR_ATTACHMENT);
+        return new RenderResourceDescriptor(id, format, 1280, 720, 1, usages, ownership);
+    }
+
+    @Test
+    void compilesVersionedPassesInDependencyOrder() {
+        var scene = resource("test:scene", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.IMPORTED);
+        var work = resource("test:work", RenderResourceDescriptor.Format.RGBA16F,
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var output = resource("test:output", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.EXPORTED);
+
+        var first = new VersionedRenderGraph.Pass("test:first",
+                List.of(new VersionedRenderGraph.InputSlot("source",
+                                new VersionedRenderGraph.ResourceVersion("test:scene", 0), COLOR)),
+                List.of(new VersionedRenderGraph.OutputSlot("target",
+                                new VersionedRenderGraph.ResourceVersion("test:work", 1), COLOR)));
+        var second = new VersionedRenderGraph.Pass("test:second",
+                List.of(new VersionedRenderGraph.InputSlot("source",
+                                new VersionedRenderGraph.ResourceVersion("test:work", 1), COLOR)),
+                List.of(new VersionedRenderGraph.OutputSlot("target",
+                                new VersionedRenderGraph.ResourceVersion("test:output", 1), COLOR)));
+
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(output, work, scene), List.of(second, first)));
+        assertEquals(List.of("test:first", "test:second"),
+                compiled.orderedPasses().stream().map(VersionedRenderGraph.Pass::id).toList());
+    }
+
+    @Test
+    void rejectsIncompatibleSlotFormat() {
+        var depth = resource("test:depth", RenderResourceDescriptor.Format.DEPTH32F,
+                RenderResourceDescriptor.Ownership.IMPORTED);
+        var pass = new VersionedRenderGraph.Pass("test:sample",
+                List.of(new VersionedRenderGraph.InputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:depth", 0), COLOR)),
+                List.of());
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(depth), List.of(pass))));
+    }
+
+    @Test
+    void rejectsWrongDimensionsAndSampleCount() {
+        var scene = resource("test:scene", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.IMPORTED);
+        var strict = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.RGBA8), 640, 360, 4);
+        var pass = new VersionedRenderGraph.Pass("test:sample",
+                List.of(new VersionedRenderGraph.InputSlot("source",
+                        new VersionedRenderGraph.ResourceVersion("test:scene", 0), strict)),
+                List.of());
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(scene), List.of(pass))));
+    }
+
+    @Test
+    void requiresPreviousVersionWhenUpdatingResource() {
+        var history = resource("test:history", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.HISTORY);
+        var pass = new VersionedRenderGraph.Pass("test:update",
+                List.of(),
+                List.of(new VersionedRenderGraph.OutputSlot("next",
+                        new VersionedRenderGraph.ResourceVersion("test:history", 2), COLOR)));
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(history), List.of(pass))));
+    }
+
+    @Test
+    void rejectsImportedResourceWrites() {
+        var scene = resource("test:scene", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.IMPORTED);
+        var pass = new VersionedRenderGraph.Pass("test:overwrite",
+                List.of(),
+                List.of(new VersionedRenderGraph.OutputSlot("target",
+                        new VersionedRenderGraph.ResourceVersion("test:scene", 1), COLOR)));
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(scene), List.of(pass))));
+    }
+}
