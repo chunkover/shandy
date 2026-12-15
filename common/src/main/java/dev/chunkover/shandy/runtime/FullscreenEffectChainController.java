@@ -31,6 +31,7 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     private final Backend<S, P, A> backend;
     private final AutoCloseable listenerRegistration;
     private final AtomicReference<Generation> current = new AtomicReference<>();
+    private final FullscreenChainStatistics statistics = new FullscreenChainStatistics();
     private volatile boolean closed;
 
     private FullscreenEffectChainController(Backend<S, P, A> backend, FullscreenEffectChainPlan plan) {
@@ -61,6 +62,11 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
     public static <S, P, A extends AutoCloseable> FullscreenEffectChainController<S, P, A> install(
             Backend<S, P, A> backend, FullscreenEffectChainPlan plan) {
         return new FullscreenEffectChainController<>(backend, plan);
+    }
+
+    /** Returns an immutable snapshot of CPU-side chain execution counters and timings. */
+    public FullscreenChainStatistics.Snapshot statisticsSnapshot() {
+        return statistics.snapshot();
     }
 
     /** Returns the currently published immutable execution plan. */
@@ -152,6 +158,10 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         Generation generation = acquireCurrentGeneration();
         if (generation == null) return;
 
+        long startedAt = System.nanoTime();
+        int executedPasses = 0;
+        boolean compositeExecuted = false;
+        FullscreenChainStatistics.Outcome outcome = FullscreenChainStatistics.Outcome.COMPLETED;
         List<EffectParameterBlock> frameParameters = generation.parameters.get();
         List<Lease<P>> leases = new ArrayList<>(generation.plan.passes().size());
         Lease<P> composite = null;
@@ -161,25 +171,35 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             for (FullscreenEffectChainPlan.Pass pass : generation.plan.passes()) {
                 Optional<? extends Lease<P>> acquired =
                         backend.tryAcquirePipeline(pass.effect().program());
-                if (acquired.isEmpty()) return;
+                if (acquired.isEmpty()) {
+                    outcome = FullscreenChainStatistics.Outcome.PIPELINE_UNAVAILABLE;
+                    return;
+                }
                 leases.add(acquired.orElseThrow());
             }
 
             Optional<? extends Lease<P>> compositeAcquired =
                     backend.tryAcquirePipeline(generation.plan.compositeProgram());
-            if (compositeAcquired.isEmpty()) return;
+            if (compositeAcquired.isEmpty()) {
+                outcome = FullscreenChainStatistics.Outcome.PIPELINE_UNAVAILABLE;
+                return;
+            }
             composite = compositeAcquired.orElseThrow();
             sampler = backend.createSampler();
 
             for (int index = 0; index < generation.plan.passes().size(); index++) {
                 FullscreenEffectChainPlan.Pass pass = generation.plan.passes().get(index);
                 backend.renderPass(snapshot, pass, leases.get(index), sampler, frameParameters.get(index));
+                executedPasses++;
             }
             backend.composite(snapshot, generation.plan.finalBuffer(), composite, sampler);
+            compositeExecuted = true;
         } catch (RuntimeException | Error failure) {
+            outcome = FullscreenChainStatistics.Outcome.FAILED;
             primary = failure;
             throw failure;
         } catch (Exception failure) {
+            outcome = FullscreenChainStatistics.Outcome.FAILED;
             primary = failure;
             throw new IllegalStateException("Fullscreen chain execution failed", failure);
         } finally {
@@ -192,8 +212,12 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             cleanup = closeCollecting(generation, cleanup);
             if (cleanup != null) {
                 if (primary != null) primary.addSuppressed(cleanup);
-                else throw asRuntime("Failed to release fullscreen chain frame resources", cleanup);
+                else {
+                    outcome = FullscreenChainStatistics.Outcome.FAILED;
+                    throw asRuntime("Failed to release fullscreen chain frame resources", cleanup);
+                }
             }
+            statistics.record(System.nanoTime() - startedAt, outcome, executedPasses, compositeExecuted);
         }
     }
 
