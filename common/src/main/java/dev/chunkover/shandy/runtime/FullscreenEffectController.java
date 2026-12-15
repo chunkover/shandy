@@ -109,13 +109,15 @@ public final class FullscreenEffectController<S, P, A extends AutoCloseable>
     @Override
     public void close() {
         if (closed) return;
-        closed = true;
-        Throwable failure = null;
         try {
             listenerRegistration.close();
-        } catch (Exception | Error closeFailure) {
-            failure = closeFailure;
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to unregister fullscreen frame listener", failure);
         }
+        closed = true;
+        Throwable failure = null;
         for (int index = programRegistrations.size() - 1; index >= 0; index--) {
             try {
                 programRegistrations.get(index).close();
