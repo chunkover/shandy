@@ -102,6 +102,8 @@ class FullscreenEffectChainReplacementTest {
             controller.updateEffects(plan(2));
             assertEquals(0, backend.registrationReleases,
                     "the executing frame must retain both old program registrations");
+            assertEquals(0, backend.samplerReleases,
+                    "the executing frame must retain the old generation sampler");
         };
 
         backend.listener.accept("overlap");
@@ -109,8 +111,11 @@ class FullscreenEffectChainReplacementTest {
         assertEquals(2, controller.plan().passes().size());
         assertEquals(2, backend.registrationReleases,
                 "the old generation is retired after its final frame reference closes");
+        assertEquals(1, backend.samplerReleases,
+                "the old sampler is retired after its final frame reference closes");
         controller.close();
         assertEquals(4, backend.registrationReleases);
+        assertEquals(2, backend.samplerReleases);
     }
 
     @Test
