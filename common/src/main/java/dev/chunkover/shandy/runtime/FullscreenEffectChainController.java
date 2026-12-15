@@ -21,8 +21,8 @@ import java.util.function.Consumer;
 /**
  * Loader-neutral orchestration for an ordered fullscreen chain.
  *
- * <p>Each immutable generation owns its resolved plan and program-registration
- * leases. A frame retains exactly one generation for its entire execution.
+ * <p>Each immutable generation owns its resolved plan, program-registration
+ * leases, and reusable sampler. A frame retains exactly one generation for its entire execution.
  * Replacements are prepared before publication, and retired generations keep
  * their registrations until their final in-flight frame releases them.</p>
  */
@@ -341,6 +341,11 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             return () -> {};
         }
         Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
+        /**
+         * Creates a sampler owned by one immutable chain generation. The
+         * controller reuses it across frames and closes it when that generation
+         * is retired after its final in-flight frame completes.
+         */
         A createSampler();
         void renderPass(S snapshot, FullscreenEffectChainPlan.Pass pass, Lease<P> pipeline,
                         A sampler, EffectParameterBlock parameters);
