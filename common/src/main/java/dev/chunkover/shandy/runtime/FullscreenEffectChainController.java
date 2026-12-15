@@ -190,13 +190,17 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             }
             composite = compositeAcquired.orElseThrow();
 
-            for (int index = 0; index < generation.plan.passes().size(); index++) {
-                FullscreenEffectChainPlan.Pass pass = generation.plan.passes().get(index);
-                backend.renderPass(snapshot, pass, leases.get(index), sampler, frameParameters.get(index));
-                executedPasses++;
+            try (FrameSubmission frame = Objects.requireNonNull(
+                    backend.beginFrame(), "backend frame submission")) {
+                for (int index = 0; index < generation.plan.passes().size(); index++) {
+                    FullscreenEffectChainPlan.Pass pass = generation.plan.passes().get(index);
+                    backend.renderPass(snapshot, pass, leases.get(index), sampler, frameParameters.get(index));
+                    executedPasses++;
+                }
+                backend.composite(snapshot, generation.plan.finalBuffer(), composite, sampler);
+                compositeExecuted = true;
+                frame.submit();
             }
-            backend.composite(snapshot, generation.plan.finalBuffer(), composite, sampler);
-            compositeExecuted = true;
         } catch (RuntimeException | Error failure) {
             outcome = FullscreenChainStatistics.Outcome.FAILED;
             primary = failure;
@@ -343,6 +347,13 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
         }
     }
 
+    /** A single ordered GPU command submission for one complete chain frame. */
+    public interface FrameSubmission extends AutoCloseable {
+        /** Submits all recorded passes in order, after every pass has succeeded. */
+        void submit();
+        @Override void close();
+    }
+
     public interface Backend<S, P, A extends AutoCloseable> {
         void registerProgram(ShaderResourceId id, RenderPassProfile profile, boolean parameterized);
         default AutoCloseable acquireProgram(
@@ -351,6 +362,13 @@ public final class FullscreenEffectChainController<S, P, A extends AutoCloseable
             return () -> {};
         }
         Optional<? extends Lease<P>> tryAcquirePipeline(ShaderResourceId id);
+        /** Begins one command encoder shared by all passes and the composite in this frame. */
+        default FrameSubmission beginFrame() {
+            return new FrameSubmission() {
+                @Override public void submit() {}
+                @Override public void close() {}
+            };
+        }
         /**
          * Creates a sampler owned by one immutable chain generation. The
          * controller reuses it across frames and closes it when that generation
