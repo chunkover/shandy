@@ -106,11 +106,22 @@ public final class UnifiedRenderGraphExecutor {
         }
         var source = context.bufferInput(input.name());
         var destination = context.bufferOutput(output.name());
-        long size = source.descriptor().byteSize();
-        if (size != destination.descriptor().byteSize()) {
-            throw new IllegalArgumentException("Whole-buffer transfer requires equal source and destination sizes");
+        long sourceOffset = 0;
+        long destinationOffset = 0;
+        long length;
+        if (pass.transferRegion().isPresent()) {
+            var region = pass.transferRegion().get();
+            sourceOffset = region.sourceOffset();
+            destinationOffset = region.destinationOffset();
+            length = region.length();
+        } else {
+            length = source.descriptor().byteSize();
+            if (length != destination.descriptor().byteSize()) {
+                throw new IllegalArgumentException(
+                        "Whole-buffer transfer requires equal source and destination sizes");
+            }
         }
-        source.access().copyTo(0, destination.access(), 0, size);
+        source.access().copyTo(sourceOffset, destination.access(), destinationOffset, length);
     }
 
     private static BoundTexture acquireTexture(VersionedRenderGraph.ResourceVersion version,
