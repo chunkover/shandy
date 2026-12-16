@@ -12,15 +12,40 @@ import java.util.Objects;
 /**
  * Executes a compiled versioned graph in its deterministic pass order.
  *
- * <p>The executor owns only the per-pass resource leases. Transient resources
- * are resolved through the graph's {@link TransientResourceAllocator.AllocationSet};
- * imported, persistent, history, and exported resources are supplied by the
- * caller. The pass callback records or performs the backend-specific work.</p>
+ * <p>The executor resolves resources and records backend-specific pass work.
+ * Use {@link #executeScoped} when recorded GPU commands may outlive the
+ * callbacks: its leases remain open until the returned scope is closed.</p>
  */
 public final class RenderGraphExecutor {
     private RenderGraphExecutor() {}
 
+    /**
+     * Executes a graph and releases all resource leases before returning.
+     * Suitable for synchronous callbacks that finish using resources inline.
+     */
     public static <T> ExecutionResult execute(
+            VersionedRenderGraphCompiler.CompiledGraph graph,
+            TransientResourceAllocator.AllocationSet<T> transientAllocations,
+            ResourceResolver<T> externalResources,
+            PassExecutor<T> passExecutor
+    ) {
+        try (ExecutionScope<T> scope = executeScoped(
+                graph, transientAllocations, externalResources, passExecutor)) {
+            return scope.result();
+        }
+    }
+
+    /**
+     * Records every pass while retaining every acquired lease for the lifetime
+     * of the returned scope. A backend must submit or discard its recorded
+     * commands before closing the scope, so textures cannot be destroyed while
+     * the command encoder still references them.
+     *
+     * <p>If resolution or pass recording fails, all leases acquired so far are
+     * closed before the original failure is rethrown. Cleanup failures are
+     * attached as suppressed exceptions.</p>
+     */
+    public static <T> ExecutionScope<T> executeScoped(
             VersionedRenderGraphCompiler.CompiledGraph graph,
             TransientResourceAllocator.AllocationSet<T> transientAllocations,
             ResourceResolver<T> externalResources,
@@ -37,31 +62,30 @@ public final class RenderGraphExecutor {
             }
         }
 
+        List<ResourceLease<T>> retainedLeases = new ArrayList<>();
         int executed = 0;
-        for (var pass : graph.orderedPasses()) {
-            Map<String, BoundResource<T>> inputs = new LinkedHashMap<>();
-            Map<String, BoundResource<T>> outputs = new LinkedHashMap<>();
-            List<ResourceLease<T>> leases = new ArrayList<>();
-            try {
+        try {
+            for (var pass : graph.orderedPasses()) {
+                Map<String, BoundResource<T>> inputs = new LinkedHashMap<>();
+                Map<String, BoundResource<T>> outputs = new LinkedHashMap<>();
                 for (var input : pass.inputs()) {
                     BoundResource<T> bound = acquire(input.resource(), descriptors,
-                            transientAllocations, externalResources, leases);
+                            transientAllocations, externalResources, retainedLeases);
                     inputs.put(input.name(), bound);
                 }
                 for (var output : pass.outputs()) {
                     BoundResource<T> bound = acquire(output.resource(), descriptors,
-                            transientAllocations, externalResources, leases);
+                            transientAllocations, externalResources, retainedLeases);
                     outputs.put(output.name(), bound);
                 }
                 passExecutor.execute(new PassContext<>(pass, inputs, outputs));
                 executed++;
-            } catch (RuntimeException | Error passFailure) {
-                closeLeases(leases, passFailure);
-                throw passFailure;
             }
-            closeLeases(leases, null);
+            return new ExecutionScope<>(new ExecutionResult(executed), retainedLeases);
+        } catch (RuntimeException | Error passFailure) {
+            closeLeases(retainedLeases, passFailure);
+            throw passFailure;
         }
-        return new ExecutionResult(executed);
     }
 
     private static <T> BoundResource<T> acquire(
@@ -99,7 +123,7 @@ public final class RenderGraphExecutor {
                     primaryFailure.addSuppressed(closeFailure);
                 } else {
                     if (cleanupFailure == null) {
-                        cleanupFailure = new IllegalStateException("Failed to close graph pass resource leases");
+                        cleanupFailure = new IllegalStateException("Failed to close graph execution resource leases");
                     }
                     cleanupFailure.addSuppressed(closeFailure);
                 }
@@ -121,7 +145,7 @@ public final class RenderGraphExecutor {
         void execute(PassContext<T> context);
     }
 
-    /** Resources borrowed for the duration of one pass callback. */
+    /** Resources borrowed under an execution scope; valid until that scope closes. */
     public static final class PassContext<T> {
         private final VersionedRenderGraph.Pass pass;
         private final Map<String, BoundResource<T>> inputs;
@@ -152,7 +176,7 @@ public final class RenderGraphExecutor {
         }
     }
 
-    /** A resource value borrowed under a pass-scoped lease. */
+    /** A resource value borrowed under the owning execution scope's leases. */
     public static final class BoundResource<T> {
         private final VersionedRenderGraph.ResourceVersion version;
         private final RenderResourceDescriptor descriptor;
@@ -168,6 +192,30 @@ public final class RenderGraphExecutor {
         public VersionedRenderGraph.ResourceVersion version() { return version; }
         public RenderResourceDescriptor descriptor() { return descriptor; }
         public T value() { return lease.value(); }
+    }
+
+    /** Owns all resource leases used while recording one graph execution. */
+    public static final class ExecutionScope<T> implements AutoCloseable {
+        private final ExecutionResult result;
+        private final List<ResourceLease<T>> leases;
+        private boolean closed;
+
+        private ExecutionScope(ExecutionResult result, List<ResourceLease<T>> leases) {
+            this.result = result;
+            this.leases = List.copyOf(leases);
+        }
+
+        public ExecutionResult result() {
+            if (closed) throw new IllegalStateException("Graph execution scope is closed");
+            return result;
+        }
+
+        @Override
+        public void close() {
+            if (closed) return;
+            closed = true;
+            closeLeases(leases, null);
+        }
     }
 
     public record ExecutionResult(int executedPasses) {
