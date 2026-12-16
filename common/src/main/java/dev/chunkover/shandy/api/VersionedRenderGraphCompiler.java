@@ -74,6 +74,21 @@ public final class VersionedRenderGraphCompiler {
             for (var input : pass.inputs()) consumedVersions.add(input.resource());
         }
         for (var pass : passes.values()) {
+            for (var input : pass.inputs()) {
+                if (input.access() == VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD) {
+                    boolean pairedOutput = pass.outputs().stream().anyMatch(output ->
+                            output.resource().resourceId().equals(input.resource().resourceId())
+                                    && output.resource().version() == input.resource().version() + 1
+                                    && output.attachmentOps().load()
+                                            == VersionedRenderGraph.AttachmentLoadOp.LOAD);
+                    if (!pairedOutput) {
+                        throw new IllegalArgumentException("ATTACHMENT_LOAD input " + input.resource()
+                                + " must pair with a LOAD output for the next version in the same pass");
+                    }
+                }
+            }
+        }
+        for (var pass : passes.values()) {
             for (var output : pass.outputs()) {
                 var ops = output.attachmentOps();
                 if (output.resource().version() > 1) {
