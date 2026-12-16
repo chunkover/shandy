@@ -4,16 +4,19 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
+import dev.chunkover.shandy.runtime.BufferResourceAccess;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
 
 /** Owns a native RenderPearl buffer created from a common buffer descriptor. */
-final class MinecraftGpuBuffer implements AutoCloseable {
+final class MinecraftGpuBuffer implements AutoCloseable, BufferResourceAccess {
+    private final GpuDevice device;
     private final GpuBuffer buffer;
     private boolean closed;
 
-    private MinecraftGpuBuffer(GpuBuffer buffer) {
+    private MinecraftGpuBuffer(GpuDevice device, GpuBuffer buffer) {
+        this.device = device;
         this.buffer = buffer;
     }
 
@@ -38,12 +41,12 @@ final class MinecraftGpuBuffer implements AutoCloseable {
             throw new IllegalArgumentException("Buffer descriptor has no RenderPearl-compatible usage: "
                     + descriptor.id());
         }
-        return new MinecraftGpuBuffer(device.createBuffer(
+        return new MinecraftGpuBuffer(device, device.createBuffer(
                 () -> "Shandy Buffer " + descriptor.id(), usage, descriptor.byteSize()));
     }
 
-    void write(GpuDevice device, long offset, ByteBuffer data) {
-        Objects.requireNonNull(device, "device");
+    @Override
+    public void write(long offset, ByteBuffer data) {
         Objects.requireNonNull(data, "data");
         GpuBuffer target = buffer();
         ByteBuffer source = data.slice();
@@ -58,23 +61,34 @@ final class MinecraftGpuBuffer implements AutoCloseable {
         encoder.submit();
     }
 
-    static void copy(GpuDevice device, MinecraftGpuBuffer sourceOwner, long sourceOffset,
-                     MinecraftGpuBuffer destinationOwner, long destinationOffset, long length) {
-        Objects.requireNonNull(device, "device");
-        GpuBuffer source = Objects.requireNonNull(sourceOwner, "sourceOwner").buffer();
-        GpuBuffer destination = Objects.requireNonNull(destinationOwner, "destinationOwner").buffer();
-        requireRange(sourceOffset, length, source.size());
-        requireRange(destinationOffset, length, destination.size());
-        if ((source.usage() & GpuBuffer.USAGE_COPY_SRC) == 0) {
+    @Override
+    public long size() {
+        return buffer().size();
+    }
+
+    @Override
+    public void copyTo(long sourceOffset, BufferResourceAccess destination,
+                       long destinationOffset, long length) {
+        if (!(destination instanceof MinecraftGpuBuffer target)) {
+            throw new IllegalArgumentException("GPU buffer copy requires a buffer from the same backend");
+        }
+        if (target.device != device) {
+            throw new IllegalArgumentException("GPU buffer copy requires buffers from the same device");
+        }
+        GpuBuffer sourceBuffer = buffer();
+        GpuBuffer destinationBuffer = target.buffer();
+        requireRange(sourceOffset, length, sourceBuffer.size());
+        requireRange(destinationOffset, length, destinationBuffer.size());
+        if ((sourceBuffer.usage() & GpuBuffer.USAGE_COPY_SRC) == 0) {
             throw new UnsupportedOperationException("Source GPU buffer lacks copy-source usage");
         }
-        if ((destination.usage() & GpuBuffer.USAGE_COPY_DST) == 0) {
+        if ((destinationBuffer.usage() & GpuBuffer.USAGE_COPY_DST) == 0) {
             throw new UnsupportedOperationException("Destination GPU buffer lacks copy-destination usage");
         }
         if (length == 0) return;
         CommandEncoder encoder = device.createCommandEncoder();
-        encoder.copyToBuffer(source.slice(sourceOffset, length),
-                destination.slice(destinationOffset, length));
+        encoder.copyToBuffer(sourceBuffer.slice(sourceOffset, length),
+                destinationBuffer.slice(destinationOffset, length));
         encoder.submit();
     }
 
