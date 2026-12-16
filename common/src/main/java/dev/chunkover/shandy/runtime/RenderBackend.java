@@ -1,4 +1,4 @@
-package dev.chunkover.shandy.runtime;
+package dev.chunkover.shandy.runtime;\n\nimport java.nio.ByteBuffer;
 
 /**
  * Loader-specific implementation of Shandy's runtime rendering boundary.
@@ -44,7 +44,7 @@ public interface RenderBackend extends AutoCloseable {
             TransientResourceAllocator.ResourceFactory<Object> factory
     );
 
-    /** Creates a backend-owned buffer after validating STORAGE/BUFFER capabilities. */
+    /** Uploads bytes to a backend-owned buffer; the handle must belong to this backend. */\n    void writeBuffer(ResourceHandle handle, long offset, ByteBuffer data);\n\n    /** Copies a bounded range between two buffers owned by this backend. */\n    void copyBuffer(ResourceHandle source, long sourceOffset, ResourceHandle destination,\n                    long destinationOffset, long length);\n\n    /** Creates a backend-owned buffer after validating STORAGE/BUFFER capabilities. */
     BufferResourceAllocator.Allocation<Object> allocateBufferResource(
             dev.chunkover.shandy.api.BufferResourceDescriptor descriptor,
             BufferResourceAllocator.ResourceFactory<Object> factory
