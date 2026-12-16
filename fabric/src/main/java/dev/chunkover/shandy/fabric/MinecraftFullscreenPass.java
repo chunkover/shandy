@@ -123,6 +123,10 @@ final class MinecraftFullscreenPass {
         var output = context.outputs().values().iterator().next();
         RenderResourceDescriptor inputDescriptor = input.descriptor();
         RenderResourceDescriptor outputDescriptor = output.descriptor();
+        if (!outputSlotSupportsNativeClearStore(context)) {
+            throw new UnsupportedOperationException(
+                    "Native fullscreen graph passes currently support CLEAR + STORE attachment operations only");
+        }
         if (inputDescriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
                 || outputDescriptor.format() == RenderResourceDescriptor.Format.DEPTH32F) {
             throw new UnsupportedOperationException("Native fullscreen graph color passes do not bind depth resources");
@@ -147,6 +151,14 @@ final class MinecraftFullscreenPass {
         }
         record(device, pipeline, inputView, outputView, sampler,
                 outputDescriptor.width(), outputDescriptor.height(), graphLayout);
+    }
+
+
+    private static boolean outputSlotSupportsNativeClearStore(
+            RenderGraphExecutor.PassContext<Object> context) {
+        var output = context.pass().outputs().getFirst();
+        return output.attachmentOps().equals(
+                dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentOps.clearAndStore());
     }
 
     private static GpuTextureView graphView(Object resource) {
