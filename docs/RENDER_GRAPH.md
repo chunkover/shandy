@@ -456,3 +456,21 @@ compute capability, so preparation and validation of compute graphs do not
 imply that they can be allocated or dispatched on those backends. Graphics
 buffer writes, CPU readback, graph-integrated transfer batching, and native
 compute dispatch remain pending.
+
+
+### Scoped buffer graph execution
+
+`BufferGraphExecutor.executeScoped` resolves every declared buffer slot in
+compiled pass order and supplies a `PassContext` with typed input/output
+bindings. Transient versions are acquired from `BufferGraphRuntime.AllocatedGraph`;
+persistent and exported versions are resolved by the caller. All leases are
+retained until the returned execution scope closes, including on successful
+recording, and are released in reverse acquisition order. If resolution or a
+pass callback fails, already acquired leases are released before the original
+failure is rethrown.
+
+The allocated graph exposes `executeScoped` as a convenience entry point.
+The pass callback is still backend-supplied: this executor resolves ownership
+and lifetime, but does not itself issue native copy commands, bind shader
+resources, dispatch compute, or submit a command encoder. The caller must
+submit or discard recorded work before closing the scope.
