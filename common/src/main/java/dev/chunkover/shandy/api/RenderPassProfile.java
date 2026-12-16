@@ -19,5 +19,9 @@ public enum RenderPassProfile {
     /** Shandy off-screen fullscreen pass with one RGBA8_UNORM color attachment. */
     FULLSCREEN_COLOR,
     /** Shandy off-screen fullscreen pass with one RGBA16_FLOAT color attachment. */
-    FULLSCREEN_COLOR_RGBA16F
+    FULLSCREEN_COLOR_RGBA16F,
+    /** Shandy graph pass with RGBA8_UNORM color and D32_FLOAT depth attachments. */
+    FULLSCREEN_COLOR_DEPTH,
+    /** Shandy graph pass with RGBA16_FLOAT color and D32_FLOAT depth attachments. */
+    FULLSCREEN_COLOR_RGBA16F_DEPTH
 }
