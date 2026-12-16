@@ -136,7 +136,9 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         requireReadyBufferBackend();
         Objects.requireNonNull(data, "data");
         try (ResourceLease<Object> lease = resources.acquire(Objects.requireNonNull(handle, "handle"))) {
-            requireBufferAccess(lease.value()).write(offset, data);
+            BufferResourceAccess buffer = requireBufferAccess(lease.value());
+            requireBufferRange(offset, data.remaining(), buffer.size());
+            buffer.write(offset, data);
         }
     }
 
@@ -145,12 +147,19 @@ public abstract class AbstractRenderBackend implements RenderBackend {
                                  long destinationOffset, long length) {
         renderThreadExecutor.assertRenderThread();
         requireReadyBufferBackend();
+        if (Objects.requireNonNull(source, "source").equals(
+                Objects.requireNonNull(destination, "destination"))) {
+            throw new IllegalArgumentException("Buffer copy source and destination must be distinct resources");
+        }
         try (ResourceLease<Object> sourceLease =
                      resources.acquire(Objects.requireNonNull(source, "source"))) {
             try (ResourceLease<Object> destinationLease =
                          resources.acquire(Objects.requireNonNull(destination, "destination"))) {
-                requireBufferAccess(sourceLease.value()).copyTo(
-                        sourceOffset, requireBufferAccess(destinationLease.value()), destinationOffset, length);
+                BufferResourceAccess sourceBuffer = requireBufferAccess(sourceLease.value());
+                BufferResourceAccess destinationBuffer = requireBufferAccess(destinationLease.value());
+                requireBufferRange(sourceOffset, length, sourceBuffer.size());
+                requireBufferRange(destinationOffset, length, destinationBuffer.size());
+                sourceBuffer.copyTo(sourceOffset, destinationBuffer, destinationOffset, length);
             }
         }
     }
@@ -161,6 +170,13 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         }
         if (!capabilities.supports(RenderCapability.BUFFER_RESOURCES)) {
             throw new UnsupportedOperationException("Backend does not support GPU buffer resources");
+        }
+    }
+
+    private static void requireBufferRange(long offset, long length, long capacity) {
+        if (offset < 0 || length < 0 || offset > capacity || length > capacity - offset) {
+            throw new IllegalArgumentException("Buffer range " + offset + "+" + length
+                    + " exceeds capacity " + capacity);
         }
     }
 
