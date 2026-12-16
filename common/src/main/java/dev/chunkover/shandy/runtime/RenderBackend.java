@@ -44,6 +44,12 @@ public interface RenderBackend extends AutoCloseable {
             TransientResourceAllocator.ResourceFactory<Object> factory
     );
 
+    /** Creates a backend-owned buffer after validating STORAGE/BUFFER capabilities. */
+    BufferResourceAllocator.Allocation<Object> allocateBufferResource(
+            dev.chunkover.shandy.api.BufferResourceDescriptor descriptor,
+            BufferResourceAllocator.ResourceFactory<Object> factory
+    );
+
 
     /**
      * Stops accepting work and releases resources owned by this backend.
