@@ -173,12 +173,14 @@ semantics. Texture-view creation is transactional: if view creation fails,
 the just-created texture is closed. Final destruction closes the view before
 the texture.
 
-This is native resource materialization, not graph execution. No pass
-attachments are bound from graph slots yet; imported Minecraft targets,
+This provides native texture materialization for transient graph resources.
+It does not by itself imply that every graph pass shape can be rendered.
+The initial fullscreen graph executor described below consumes these
+allocations for supported color-only passes. Imported Minecraft targets,
 depth attachment execution, barriers/transitions, history resources,
-resize/reload invalidation, and frame/in-flight execution ownership remain
-future work. Fabric and NeoForge compile/runtime verification must be tracked
-separately; a successful build does not establish GPU behavior.
+resize/reload invalidation, and GPU-completion tracking remain future work.
+Fabric and NeoForge compile/runtime verification must be tracked separately;
+a successful build does not establish GPU behavior.
 
 ## Compiled pass dispatch and execution-scoped slot bindings
 
@@ -186,4 +188,6 @@ separately; a successful build does not establish GPU behavior.
 
 For synchronous work, `execute` closes all acquired leases before returning. GPU backends that record commands for later submission must instead use `executeScoped`. Its returned `ExecutionScope` retains every resource lease across all graph passes, so aliases and imported resources remain alive while the command encoder references them. The backend must submit or discard the recorded commands before closing the scope. Closing the scope releases leases in reverse acquisition order. If resolution or pass recording fails, all leases acquired so far are closed and the original failure remains primary; cleanup failures are attached as suppressed exceptions.
 
-This establishes loader-neutral scheduling and resource-binding lifetime semantics. The callback is still responsible for backend-specific command recording. It does not yet create RenderPearl render passes from arbitrary graph slots, import Minecraft's main color/depth targets, define attachment load/store operations, insert barriers/transitions, or automatically track GPU completion/fences. The existing Fabric and NeoForge fullscreen effect paths remain separate until those backend operations are implemented and runtime-tested.
+This establishes loader-neutral scheduling and resource-binding lifetime semantics. Fabric and NeoForge now also provide an internal native fullscreen graph executor. It resolves one input and one output slot, binds a sampled color texture to `InSampler`, binds the output texture as a color attachment, records a fullscreen triangle into the shared RenderPearl command encoder, and submits once after all graph passes have been recorded. The pipeline is supplied per graph pass by the caller and must have been compiled for the output format's `RenderPassLayout`.
+
+The first native path is deliberately limited to exactly one sampled color input and one color output with matching resolved dimensions. Transient graph values are `MinecraftTransientTexture` instances; externally seeded values are supplied as native `GpuTextureView` values. Depth attachments, multiple color attachments, arbitrary shader binding layouts, Minecraft main-target import, attachment load/store controls, barriers/transitions, and automatic GPU-completion/fence tracking are not implemented. Leases remain held through command submission, but this must not be interpreted as a GPU-completion fence. A successful build does not establish actual rendered output; Fabric and NeoForge client verification remains separate.
