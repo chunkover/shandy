@@ -1,0 +1,44 @@
+package dev.chunkover.shandy.fabric;
+
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
+import dev.chunkover.shandy.runtime.UnifiedRenderGraphRuntime;
+
+import java.util.Objects;
+
+/**
+ * Native adapter that records a mixed texture/buffer graph into one
+ * RenderPearl command encoder and submits it once.
+ */
+final class MinecraftUnifiedRenderGraphExecutor {
+    private MinecraftUnifiedRenderGraphExecutor() {}
+
+    static UnifiedRenderGraphExecutor.ExecutionResult execute(
+            GpuDevice device,
+            UnifiedRenderGraphRuntime.AllocatedGraph graph,
+            UnifiedRenderGraphExecutor.TextureResolver textureResolver,
+            UnifiedRenderGraphExecutor.BufferResolver bufferResolver,
+            PassRecorder recorder) {
+        Objects.requireNonNull(device, "device");
+        Objects.requireNonNull(graph, "graph");
+        Objects.requireNonNull(textureResolver, "textureResolver");
+        Objects.requireNonNull(bufferResolver, "bufferResolver");
+        Objects.requireNonNull(recorder, "recorder");
+
+        try (MinecraftFullscreenPass.Batch batch = MinecraftFullscreenPass.beginBatch()) {
+            try (UnifiedRenderGraphExecutor.ExecutionScope scope = graph.executeScoped(
+                    textureResolver, bufferResolver,
+                    context -> recorder.record(device, batch.commandEncoder(device), context))) {
+                batch.submit();
+                return scope.result();
+            }
+        }
+    }
+
+    @FunctionalInterface
+    interface PassRecorder {
+        void record(GpuDevice device, CommandEncoder encoder,
+                    UnifiedRenderGraphExecutor.PassContext context);
+    }
+}
