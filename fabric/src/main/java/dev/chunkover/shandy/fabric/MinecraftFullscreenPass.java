@@ -125,15 +125,22 @@ final class MinecraftFullscreenPass {
         Objects.requireNonNull(context, "context");
         RenderGraphExecutor.BoundResource<Object> input = null;
         RenderGraphExecutor.BoundResource<Object> depthLoadInput = null;
-        for (var candidate : context.inputs().values()) {
-            if (candidate.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F) {
-                if (depthLoadInput != null) {
-                    throw new UnsupportedOperationException("Native graph passes accept at most one depth LOAD input");
+        for (var entry : context.inputs().entrySet()) {
+            var candidate = entry.getValue();
+            var inputSlot = context.pass().inputs().stream()
+                    .filter(slot -> slot.name().equals(entry.getKey()))
+                    .findFirst().orElseThrow();
+            if (inputSlot.access() == dev.chunkover.shandy.api.VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD) {
+                if (candidate.descriptor().format() != RenderResourceDescriptor.Format.DEPTH32F
+                        || depthLoadInput != null) {
+                    throw new UnsupportedOperationException(
+                            "Native fullscreen adapter currently supports one depth ATTACHMENT_LOAD input");
                 }
                 depthLoadInput = candidate;
             } else {
-                if (input != null) {
-                    throw new UnsupportedOperationException("Native graph passes accept exactly one sampled color input");
+                if (candidate.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F || input != null) {
+                    throw new UnsupportedOperationException(
+                            "Native graph passes accept exactly one sampled color input");
                 }
                 input = candidate;
             }
@@ -182,6 +189,7 @@ final class MinecraftFullscreenPass {
                         depthOutput.version().resourceId(), depthOutput.version().version() - 1);
                 boolean declaredPrevious = context.pass().inputs().stream()
                         .anyMatch(slot -> slot.resource().equals(previousVersion)
+                                && slot.access() == dev.chunkover.shandy.api.VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD
                                 && slot.type().formats().contains(RenderResourceDescriptor.Format.DEPTH32F));
                 if (!declaredPrevious || depthLoadInput == null
                         || !depthLoadInput.version().equals(previousVersion)) {
