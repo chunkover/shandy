@@ -508,3 +508,29 @@ does not yet create one native encoder or translate arbitrary pass declarations
 into GPU commands. Native pass recording, shader binding integration, storage
 buffer access, and a single cross-domain command submission remain backend
 work. Fabric and NeoForge still do not advertise compute/storage support.
+
+
+### Native mixed-graph command submission
+
+Fabric and NeoForge now each provide an internal
+`MinecraftUnifiedRenderGraphExecutor`. It opens the same lazy RenderPearl
+batch used by fullscreen passes, invokes the common unified executor in its
+merged dependency order, and supplies the active `CommandEncoder` to the
+loader-side pass recorder. It submits once after every pass has recorded
+successfully; a recording failure exits without submitting the partial batch.
+The unified execution scope remains open through submission and is then
+released.
+
+Native `MinecraftGpuBuffer.write` and `copyTo` now detect this active batch.
+When called from a unified pass recorder they append their transfer commands
+to the same encoder rather than creating and submitting independent encoders.
+Outside an active batch they retain their standalone create/submit behavior.
+This makes texture and buffer command recording share a single submission
+boundary without introducing RenderPearl types into `common`.
+
+The pass recorder is intentionally loader-internal and low-level: it receives
+the native device, encoder, and typed common pass context. It is responsible
+for translating each declared pass into valid RenderPearl commands and for
+ensuring that commands agree with the declared access modes. Automatic
+pipeline/bind-group generation, native storage-buffer bindings, compute
+dispatch, readback, and GPU completion fences are still not implemented.
