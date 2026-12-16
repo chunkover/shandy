@@ -109,6 +109,7 @@ Goal: evolve the ordered descriptor API into a validated dataflow model. The dec
 - [x] Detect dependency cycles and invalid read/write ordering.
 - [x] Produce deterministic topological execution plans.
 - [x] Validate edge-level format, dimensions, sample count, and usage compatibility through typed pass slots.
+- [x] Distinguish sampled graph inputs from attachment-load dependencies with explicit `InputAccess` semantics and usage validation.
 - [x] Model attachment LOAD/CLEAR/DONT_CARE and STORE/DISCARD intent in output slots, with compiler validation for previous-version dependencies and discarded outputs.
 - [ ] Map all declared attachment load/store operations to native RenderPearl render-pass semantics.
 - [ ] Map graph regions to valid Minecraft render stages.
