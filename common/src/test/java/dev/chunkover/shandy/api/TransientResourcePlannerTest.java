@@ -101,6 +101,69 @@ class TransientResourcePlannerTest {
     }
 
     @Test
+    void aliasesTransientDepthVersionsInPlaceForAttachmentLoad() {
+        var scene = resource("test:scene", RenderResourceDescriptor.Ownership.IMPORTED, 1280);
+        var depth = new RenderResourceDescriptor("test:depth",
+                RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var depthType = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.DEPTH32F), 1280, 720, 1);
+        var graph = new VersionedRenderGraph(List.of(scene, depth), List.of(
+                new VersionedRenderGraph.Pass("test:a_seed", List.of(input("src", "test:scene", 0)),
+                        List.of(new VersionedRenderGraph.OutputSlot("depth",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType))),
+                new VersionedRenderGraph.Pass("test:b_load", List.of(
+                        input("src", "test:scene", 0),
+                        new VersionedRenderGraph.InputSlot("previous",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType,
+                                VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
+                        List.of(new VersionedRenderGraph.OutputSlot("depth",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 2), depthType,
+                                new VersionedRenderGraph.AttachmentOps(
+                                        VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                        VersionedRenderGraph.AttachmentStoreOp.STORE))))));
+        var plan = TransientResourcePlanner.plan(VersionedRenderGraphCompiler.compile(graph));
+        var previous = new VersionedRenderGraph.ResourceVersion("test:depth", 1);
+        var next = new VersionedRenderGraph.ResourceVersion("test:depth", 2);
+
+        assertEquals(plan.allocationByResource().get(previous), plan.allocationByResource().get(next));
+        assertEquals(previous, plan.inPlacePredecessors().get(next));
+        assertEquals(1, plan.allocationCount());
+    }
+
+    @Test
+    void rejectsInPlaceTransientLoadWhenPreviousVersionHasLaterReaders() {
+        var scene = resource("test:scene", RenderResourceDescriptor.Ownership.IMPORTED, 1280);
+        var depth = new RenderResourceDescriptor("test:depth",
+                RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.SAMPLED,
+                        RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var depthType = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.DEPTH32F), 1280, 720, 1);
+        var graph = new VersionedRenderGraph(List.of(scene, depth), List.of(
+                new VersionedRenderGraph.Pass("test:a_seed", List.of(input("src", "test:scene", 0)),
+                        List.of(new VersionedRenderGraph.OutputSlot("depth",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType))),
+                new VersionedRenderGraph.Pass("test:b_load", List.of(
+                        input("src", "test:scene", 0),
+                        new VersionedRenderGraph.InputSlot("previous",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType,
+                                VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
+                        List.of(new VersionedRenderGraph.OutputSlot("depth",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 2), depthType,
+                                new VersionedRenderGraph.AttachmentOps(
+                                        VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                        VersionedRenderGraph.AttachmentStoreOp.STORE)))),
+                new VersionedRenderGraph.Pass("test:z_late_read",
+                        List.of(input("previous", "test:depth", 1)), List.of())));
+        var compiled = VersionedRenderGraphCompiler.compile(graph);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> TransientResourcePlanner.plan(compiled));
+    }
+
+    @Test
     void excludesImportedPersistentHistoryAndExportedResources() {
         var scene = resource("test:scene", RenderResourceDescriptor.Ownership.IMPORTED, 1280);
         var persistent = resource("test:persistent", RenderResourceDescriptor.Ownership.PERSISTENT, 1280);
