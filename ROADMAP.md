@@ -187,3 +187,6 @@ Acceptance criteria:
 - A full visual node editor.
 - A huge built-in effect catalogue before the execution model is reliable.
 - Claiming compatibility without actual test results.
+
+- [x] Add a separate typed SSA buffer graph, usage validation, deterministic dependency compiler, transient buffer live-interval/alias planner, and backend capability-gated transient allocation runtime.
+- [ ] Integrate texture and buffer slots into one mixed graph executor and frame submission path.
