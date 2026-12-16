@@ -419,3 +419,40 @@ source and `COPY_DESTINATION` on the destination. Both buffers must belong to
 the same native device. Transfer helpers submit their own command encoder and
 are not yet merged into render-graph frame batching. They do not provide CPU
 readback or synchronization with arbitrary in-flight graphics work.
+
+
+## Typed versioned buffer graphs
+
+Buffer resources now have a separate SSA graph contract rather than being
+encoded as texture dimensions or texture formats:
+
+- `VersionedBufferGraph` declares `BufferResourceDescriptor` values and
+  versioned buffer input/output slots.
+- Read slots declare one of uniform, storage, vertex, index, indirect, or
+  copy-source access. Write slots declare storage or copy-destination access.
+- Graphics passes may consume graphics-visible buffers but cannot produce
+  buffer versions in the current backend contract. Compute passes use storage
+  access; transfer passes use copy-source/copy-destination slots.
+- `VersionedBufferGraphCompiler` validates descriptor usages, version
+  producers, previous-version dependencies, and deterministic pass ordering.
+- `BufferLifetimePlanner` calculates transient buffer live intervals and
+  aliases only non-overlapping resources with identical byte size, alignment,
+  and complete usage sets.
+- `BufferGraphRuntime.prepare` combines compilation and lifetime planning.
+  Its capability requirements are explicit: all buffer graphs require
+  `BUFFER_RESOURCES`; compute/storage graphs additionally require
+  `COMPUTE_PASSES` and/or `STORAGE_RESOURCES`.
+
+`PreparedGraph.allocate(RenderBackend, factory)` materializes each transient
+physical alias slot once through the backend's lease-aware buffer allocator.
+Logical SSA versions map to their physical allocation slot, and callers can
+acquire a version-scoped lease from the allocated graph. Non-transient
+persistent/exported values remain externally owned.
+
+This is a separate typed buffer graph alongside the existing texture graph;
+mixed texture-and-buffer pass declarations and one unified executor are not
+yet implemented. Current Fabric/NeoForge backends do not advertise storage or
+compute capability, so preparation and validation of compute graphs do not
+imply that they can be allocated or dispatched on those backends. Graphics
+buffer writes, CPU readback, graph-integrated transfer batching, and native
+compute dispatch remain pending.
