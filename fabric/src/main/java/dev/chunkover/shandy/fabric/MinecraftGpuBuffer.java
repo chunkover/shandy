@@ -1,7 +1,6 @@
 package dev.chunkover.shandy.fabric;
 
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
 import dev.chunkover.shandy.runtime.BufferResourceAccess;
@@ -56,9 +55,7 @@ final class MinecraftGpuBuffer implements AutoCloseable, BufferResourceAccess {
             throw new UnsupportedOperationException("GPU buffer was not allocated for copy destination usage");
         }
         if (length == 0) return;
-        CommandEncoder encoder = device.createCommandEncoder();
-        encoder.writeToBuffer(target.slice(offset, length), source);
-        encoder.submit();
+        MinecraftFullscreenPass.recordBufferWrite(device, target, offset, source);
     }
 
     @Override
@@ -86,10 +83,8 @@ final class MinecraftGpuBuffer implements AutoCloseable, BufferResourceAccess {
             throw new UnsupportedOperationException("Destination GPU buffer lacks copy-destination usage");
         }
         if (length == 0) return;
-        CommandEncoder encoder = device.createCommandEncoder();
-        encoder.copyToBuffer(sourceBuffer.slice(sourceOffset, length),
-                destinationBuffer.slice(destinationOffset, length));
-        encoder.submit();
+        MinecraftFullscreenPass.recordBufferCopy(device, sourceBuffer, sourceOffset,
+                destinationBuffer, destinationOffset, length);
     }
 
     private static void requireRange(long offset, long length, long capacity) {
