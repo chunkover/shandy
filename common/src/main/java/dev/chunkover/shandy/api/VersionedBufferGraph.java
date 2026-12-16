@@ -106,12 +106,12 @@ public record VersionedBufferGraph(List<BufferResourceDescriptor> resources, Lis
                             s.access() != WriteAccess.COPY_DESTINATION)) {
                 throw new IllegalArgumentException("Transfer passes only support copy-source and copy-destination slots");
             }
-            if (kind == PassKind.TRANSFER) {
-                if (inputs.size() != 1 || outputs.size() != 1) {
-                    throw new IllegalArgumentException("Transfer passes require exactly one source and one destination");
-                }
-            } else if (transferRegion.isPresent()) {
+            if (kind != PassKind.TRANSFER && transferRegion.isPresent()) {
                 throw new IllegalArgumentException("Only TRANSFER passes may declare a transfer region");
+            }
+            if (transferRegion.isPresent() && (inputs.size() != 1 || outputs.size() != 1)) {
+                throw new IllegalArgumentException(
+                        "A ranged transfer requires exactly one source and one destination");
             }
         }
     }
