@@ -357,3 +357,18 @@ creation, reflected binding validation, dispatch/workgroup limits, resource
 binding, synchronization, and execution remain unimplemented; Fabric and
 NeoForge still reject compute graph execution through their capability
 contracts.
+
+
+## Compute pipeline descriptor
+
+`ComputePipelineDescriptor` now provides a common declaration for a compute
+shader ID, immutable `ShaderBindingLayout`, and explicit workgroup dimensions.
+The descriptor rejects graphics-visible bindings; compute resources must
+declare visibility exclusively to `ShaderStage.COMPUTE`. Workgroup dimensions
+must be positive, and their invocation product is checked for 64-bit overflow.
+
+The descriptor is intentionally declarative. It does not reflect or rewrite
+GLSL `local_size` declarations, enforce device-specific workgroup limits,
+compile a native pipeline, create bind groups, or issue dispatches. Those
+checks belong in the future backend pipeline compiler, where actual device
+limits and shader reflection are available.
