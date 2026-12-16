@@ -315,14 +315,17 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             }
             submitted = true;
             closedScope = true;
-            completion.whenComplete((ignored, failure) -> pipeline.close());
+            CompletionStage<Void> settled = completion.whenComplete(
+                    (ignored, failure) -> pipeline.close());
             try {
                 batch.close();
             } catch (RuntimeException | Error closeFailure) {
-                // GPU completion still owns the pipeline lease.
-                throw closeFailure;
+                // GPU completion still owns the pipeline lease; expose the
+                // close failure after that completion stage has settled.
+                return settled.thenCompose(ignored ->
+                        CompletableFuture.failedFuture(closeFailure));
             }
-            return completion;
+            return settled;
         }
 
         private void ensureRecording() {
