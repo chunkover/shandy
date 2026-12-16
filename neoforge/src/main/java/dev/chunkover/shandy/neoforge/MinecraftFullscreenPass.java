@@ -124,6 +124,7 @@ final class MinecraftFullscreenPass {
     ) {
         Objects.requireNonNull(context, "context");
         RenderGraphExecutor.BoundResource<Object> input = null;
+        RenderGraphExecutor.BoundResource<Object> colorLoadInput = null;
         RenderGraphExecutor.BoundResource<Object> depthLoadInput = null;
         for (var entry : context.inputs().entrySet()) {
             var candidate = entry.getValue();
@@ -131,12 +132,17 @@ final class MinecraftFullscreenPass {
                     .filter(slot -> slot.name().equals(entry.getKey()))
                     .findFirst().orElseThrow();
             if (inputSlot.access() == dev.chunkover.shandy.api.VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD) {
-                if (candidate.descriptor().format() != RenderResourceDescriptor.Format.DEPTH32F
-                        || depthLoadInput != null) {
-                    throw new UnsupportedOperationException(
-                            "Native fullscreen adapter currently supports one depth ATTACHMENT_LOAD input");
+                if (candidate.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F) {
+                    if (depthLoadInput != null) {
+                        throw new UnsupportedOperationException("Native graph passes accept one depth LOAD input");
+                    }
+                    depthLoadInput = candidate;
+                } else {
+                    if (colorLoadInput != null) {
+                        throw new UnsupportedOperationException("Native graph passes accept one color LOAD input");
+                    }
+                    colorLoadInput = candidate;
                 }
-                depthLoadInput = candidate;
             } else {
                 if (candidate.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F || input != null) {
                     throw new UnsupportedOperationException(
@@ -203,8 +209,19 @@ final class MinecraftFullscreenPass {
             throw new IllegalArgumentException("A depth input requires a depth attachment output");
         }
         if (colorOps.load() == dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentLoadOp.LOAD) {
-            throw new UnsupportedOperationException(
-                    "Color LOAD is not supported by the fullscreen adapter because sampled input and attachment bindings must be distinct");
+            var previousColorVersion = new dev.chunkover.shandy.api.VersionedRenderGraph.ResourceVersion(
+                    colorOutput.version().resourceId(), colorOutput.version().version() - 1);
+            boolean declaredPrevious = context.pass().inputs().stream()
+                    .anyMatch(slot -> slot.resource().equals(previousColorVersion)
+                            && slot.access() == dev.chunkover.shandy.api.VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD
+                            && slot.type().formats().contains(colorDescriptor.format()));
+            if (!declaredPrevious || colorLoadInput == null
+                    || !colorLoadInput.version().equals(previousColorVersion)) {
+                throw new UnsupportedOperationException(
+                        "Color LOAD requires the previous color version as a dedicated ATTACHMENT_LOAD input");
+            }
+        } else if (colorLoadInput != null) {
+            throw new IllegalArgumentException("A color attachment-load input requires a color output using LOAD");
         }
         if (!colorDescriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)) {
             throw new IllegalArgumentException("Color output requires COLOR_ATTACHMENT usage");
@@ -213,9 +230,14 @@ final class MinecraftFullscreenPass {
         GpuTextureView inputView = graphView(input.value());
         GpuTextureView colorView = graphView(colorOutput.value());
         GpuTextureView depthView = depthOutput == null ? null : graphView(depthOutput.value());
+        GpuTextureView colorPreviousView = colorLoadInput == null ? null : graphView(colorLoadInput.value());
         GpuTextureView depthPreviousView = depthLoadInput == null ? null : graphView(depthLoadInput.value());
         if (inputView == colorView || inputView == depthView || (depthView != null && colorView == depthView)) {
             throw new IllegalArgumentException("Graph pass sampled color and attachment views must be distinct");
+        }
+        if (colorPreviousView != null && colorPreviousView != colorView) {
+            throw new UnsupportedOperationException(
+                    "Color LOAD requires the previous and next SSA versions to resolve to the same native view");
         }
         if (depthPreviousView != null && depthPreviousView != depthView) {
             throw new UnsupportedOperationException(
