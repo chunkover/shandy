@@ -106,6 +106,11 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
         public static AttachmentOps clearAndStore() {
             return new AttachmentOps(AttachmentLoadOp.CLEAR, AttachmentStoreOp.STORE);
         }
+
+        /** Marker for storage writes, which do not use render-attachment load semantics. */
+        public static AttachmentOps storageWrite() {
+            return new AttachmentOps(AttachmentLoadOp.DONT_CARE, AttachmentStoreOp.STORE);
+        }
     }
 
     public record OutputSlot(String name, ResourceVersion resource, SlotType type, AttachmentOps attachmentOps) {
