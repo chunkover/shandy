@@ -129,6 +129,26 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         return TransientResourceAllocator.allocate(plan, resources, factory);
     }
 
+    @Override
+    public final BufferResourceAllocator.Allocation<Object> allocateBufferResource(
+            dev.chunkover.shandy.api.BufferResourceDescriptor descriptor,
+            BufferResourceAllocator.ResourceFactory<Object> factory
+    ) {
+        renderThreadExecutor.assertRenderThread();
+        if (lifecycle.state() != BackendState.READY) {
+            throw new IllegalStateException("Buffers can only be allocated by a ready backend");
+        }
+        if (!capabilities.supports(RenderCapability.BUFFER_RESOURCES)) {
+            throw new UnsupportedOperationException("Backend does not support GPU buffer resources");
+        }
+        if (descriptor.usages().contains(
+                dev.chunkover.shandy.api.BufferResourceDescriptor.Usage.STORAGE)
+                && !capabilities.supports(RenderCapability.STORAGE_RESOURCES)) {
+            throw new UnsupportedOperationException("Backend does not support storage buffers");
+        }
+        return BufferResourceAllocator.allocate(descriptor, resources, factory);
+    }
+
     /**
      * Shuts down platform registrations and invalidates resource handles.
      *
