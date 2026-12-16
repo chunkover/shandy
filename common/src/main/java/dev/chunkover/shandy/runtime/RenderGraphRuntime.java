@@ -4,6 +4,8 @@ import dev.chunkover.shandy.api.TransientResourcePlanner;
 import dev.chunkover.shandy.api.VersionedRenderGraph;
 import dev.chunkover.shandy.api.VersionedRenderGraphCompiler;
 import java.util.Objects;
+import java.util.Set;
+import java.util.EnumSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -25,6 +27,18 @@ public final class RenderGraphRuntime {
         return new PreparedGraph(compiled, plan);
     }
 
+    public static Set<RenderCapability> requiredCapabilities(
+            VersionedRenderGraphCompiler.CompiledGraph graph) {
+        Objects.requireNonNull(graph, "graph");
+        EnumSet<RenderCapability> required = EnumSet.noneOf(RenderCapability.class);
+        if (graph.orderedPasses().stream().anyMatch(
+                pass -> pass.kind() == VersionedRenderGraph.PassKind.COMPUTE)) {
+            required.add(RenderCapability.COMPUTE_PASSES);
+            required.add(RenderCapability.STORAGE_RESOURCES);
+        }
+        return Set.copyOf(required);
+    }
+
     public static final class PreparedGraph {
         private final VersionedRenderGraphCompiler.CompiledGraph compiled;
         private final TransientResourcePlanner.Plan allocationPlan;
@@ -37,6 +51,11 @@ public final class RenderGraphRuntime {
 
         public VersionedRenderGraphCompiler.CompiledGraph compiled() { return compiled; }
         public TransientResourcePlanner.Plan allocationPlan() { return allocationPlan; }
+
+        /** Capabilities required by the declared pass kinds and resource accesses. */
+        public Set<RenderCapability> requiredCapabilities() {
+            return RenderGraphRuntime.requiredCapabilities(compiled);
+        }
 
         /** Materializes this graph's transient resources through a platform factory and registry. */
         public <T> AllocatedGraph<T> allocate(ResourceRegistry<T> registry,
@@ -54,6 +73,13 @@ public final class RenderGraphRuntime {
         public AllocatedGraph<Object> allocate(RenderBackend backend,
                 TransientResourceAllocator.ResourceFactory<Object> factory) {
             Objects.requireNonNull(backend, "backend");
+            Set<RenderCapability> required = requiredCapabilities();
+            if (!backend.capabilities().supportsAll(required)) {
+                EnumSet<RenderCapability> missing = EnumSet.noneOf(RenderCapability.class);
+                missing.addAll(required);
+                missing.removeAll(backend.capabilities().supported());
+                throw new UnsupportedOperationException("Render backend lacks graph capabilities: " + missing);
+            }
             TransientResourceAllocator.AllocationSet<Object> allocations =
                     backend.allocateTransientResources(allocationPlan, factory);
             return new AllocatedGraph<>(compiled, allocations);
