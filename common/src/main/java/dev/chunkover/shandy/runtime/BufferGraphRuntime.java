@@ -20,7 +20,12 @@ public final class BufferGraphRuntime {
     private BufferGraphRuntime() {}
 
     public static PreparedGraph prepare(VersionedBufferGraph graph) {
-        var compiled = VersionedBufferGraphCompiler.compile(Objects.requireNonNull(graph, "graph"));
+        return prepare(VersionedBufferGraphCompiler.compile(Objects.requireNonNull(graph, "graph")));
+    }
+
+    /** Prepares an already validated buffer graph using the supplied pass order. */
+    public static PreparedGraph prepare(VersionedBufferGraphCompiler.CompiledGraph compiled) {
+        Objects.requireNonNull(compiled, "compiled");
         return new PreparedGraph(compiled, BufferLifetimePlanner.plan(compiled));
     }
 
