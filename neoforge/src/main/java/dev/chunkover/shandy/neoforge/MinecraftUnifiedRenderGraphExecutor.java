@@ -30,8 +30,9 @@ final class MinecraftUnifiedRenderGraphExecutor {
             try (UnifiedRenderGraphExecutor.ExecutionScope scope = graph.executeScoped(
                     textureResolver, bufferResolver,
                     context -> recorder.record(device, batch.commandEncoder(device), context))) {
-                batch.submit();
-                return scope.result();
+                UnifiedRenderGraphExecutor.ExecutionResult result = scope.result();
+                if (result.executedPasses() > 0) batch.submit();
+                return result;
             }
         }
     }
