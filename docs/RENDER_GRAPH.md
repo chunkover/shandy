@@ -223,3 +223,24 @@ For synchronous work, `execute` closes all acquired leases before returning. GPU
 This establishes loader-neutral scheduling and resource-binding lifetime semantics. Fabric and NeoForge provide an internal native fullscreen graph executor. It supports one sampled color input, one color output, and an optional depth output with matching resolved dimensions and single-sample attachments. Color and depth are recorded together in one RenderPearl render pass, and graph passes share one command encoder submission. The pipeline is supplied per graph pass by the caller and must be compiled for the corresponding attachment layout. The loader adapters expose `FULLSCREEN_COLOR` (RGBA8), `FULLSCREEN_COLOR_RGBA16F`, `FULLSCREEN_COLOR_DEPTH`, and `FULLSCREEN_COLOR_RGBA16F_DEPTH` profiles.
 
 Transient graph values are `MinecraftTransientTexture` instances; externally seeded values are supplied as native `GpuTextureView` values. Multiple color attachments, arbitrary shader binding layouts, Minecraft main-target import, barriers/transitions, and automatic GPU-completion/fence tracking are not implemented. The native adapter maps color and optional depth attachment load/store operations to RenderPearl attachment descriptors. Color and depth `LOAD` each require the previous SSA version as a dedicated `ATTACHMENT_LOAD` input, separate from the sampled color shader input. Both operations require the previous and next versions to resolve to the same native view. The transient planner co-allocates a previous and next version in-place when the previous version has no later readers; external persistent/history resolvers must likewise return the same view for both versions. Depth `CLEAR` uses 1.0, while color `CLEAR` uses transparent black. Leases remain held through command submission, but this must not be interpreted as a GPU-completion fence. A successful build does not establish actual rendered output; Fabric and NeoForge client verification remains separate.
+
+
+## Binding Minecraft frame targets as graph inputs
+
+`RenderTargetResourceBindings<T>` bridges the callback-scoped `RenderTargetSnapshot<T>`
+to the versioned graph executor without loader-specific types in `common`.
+Use `colorOnly(snapshot, colorId)` for the main color view or
+`colorAndDepth(snapshot, colorId, depthId)` when a validated depth view is
+available. Its resolver resolves only graph version-zero inputs.
+
+The color descriptor must be a matching, single-sample `IMPORTED` RGBA8 or
+RGBA16F resource with `SAMPLED` usage. The depth descriptor must be a matching,
+single-sample `HISTORY` DEPTH32F resource with `DEPTH_ATTACHMENT` usage; depth
+is not implicitly sampleable. Returned leases are borrowed no-op leases and
+never close Minecraft-owned views.
+
+Create bindings inside the render-target callback, pass `bindings.resolver()`
+to `RenderGraphExecutor.executeScoped`, submit or discard recorded work, close
+the execution scope, and then close the bindings before returning. Closing
+bindings prevents future resolution but cannot make a retained raw GPU view
+safe after the callback. This does not provide a GPU-completion fence.
