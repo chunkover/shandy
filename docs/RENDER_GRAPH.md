@@ -576,3 +576,12 @@ must agree: GRAPHICS can be paired with GRAPHICS, and COMPUTE with COMPUTE.
 Transfer operations must use their own pass ID so the recorder has an
 unambiguous operation boundary and can order transfer and render work through
 ordinary graph dependencies.
+
+
+For buffer bindings, `PassContext.bufferInput(name).access()` and
+`bufferOutput(name).access()` expose the common `BufferResourceAccess`
+contract when the native allocation supports upload/copy operations. Fabric
+and NeoForge RenderPearl buffer wrappers implement this interface, so
+`write` and `copyTo` called by a native pass recorder append to the active
+unified command batch. Other backend-specific buffer operations remain the
+responsibility of that loader's native pass recorder.
