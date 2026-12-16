@@ -123,14 +123,23 @@ final class MinecraftFullscreenPass {
             GpuSampler sampler
     ) {
         Objects.requireNonNull(context, "context");
-        if (context.inputs().size() != 1) {
-            throw new UnsupportedOperationException(
-                    "Native graph passes currently require exactly one sampled color input");
+        RenderGraphExecutor.BoundResource<Object> input = null;
+        RenderGraphExecutor.BoundResource<Object> depthLoadInput = null;
+        for (var candidate : context.inputs().values()) {
+            if (candidate.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F) {
+                if (depthLoadInput != null) {
+                    throw new UnsupportedOperationException("Native graph passes accept at most one depth LOAD input");
+                }
+                depthLoadInput = candidate;
+            } else {
+                if (input != null) {
+                    throw new UnsupportedOperationException("Native graph passes accept exactly one sampled color input");
+                }
+                input = candidate;
+            }
         }
-        var input = context.inputs().values().iterator().next();
-        if (input.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F
-                || !input.descriptor().usages().contains(RenderResourceDescriptor.Usage.SAMPLED)) {
-            throw new UnsupportedOperationException("Native graph input must be a sampled color resource");
+        if (input == null || !input.descriptor().usages().contains(RenderResourceDescriptor.Usage.SAMPLED)) {
+            throw new UnsupportedOperationException("Native graph requires one sampled color input");
         }
 
         RenderGraphExecutor.BoundResource<Object> colorOutput = null;
@@ -168,6 +177,26 @@ final class MinecraftFullscreenPass {
             if (!depthOutput.descriptor().usages().contains(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT)) {
                 throw new IllegalArgumentException("Depth output requires DEPTH_ATTACHMENT usage");
             }
+            if (depthOps.load() == dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentLoadOp.LOAD) {
+                var previousVersion = new dev.chunkover.shandy.api.VersionedRenderGraph.ResourceVersion(
+                        depthOutput.version().resourceId(), depthOutput.version().version() - 1);
+                boolean declaredPrevious = context.pass().inputs().stream()
+                        .anyMatch(slot -> slot.resource().equals(previousVersion)
+                                && slot.type().formats().contains(RenderResourceDescriptor.Format.DEPTH32F));
+                if (!declaredPrevious || depthLoadInput == null
+                        || !depthLoadInput.version().equals(previousVersion)) {
+                    throw new UnsupportedOperationException(
+                            "Depth LOAD requires the previous depth version as a dedicated graph input");
+                }
+            } else if (depthLoadInput != null) {
+                throw new IllegalArgumentException("A depth input is only valid when the depth output uses LOAD");
+            }
+        } else if (depthLoadInput != null) {
+            throw new IllegalArgumentException("A depth input requires a depth attachment output");
+        }
+        if (colorOps.load() == dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentLoadOp.LOAD) {
+            throw new UnsupportedOperationException(
+                    "Color LOAD is not supported by the fullscreen adapter because sampled input and attachment bindings must be distinct");
         }
         if (!colorDescriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)) {
             throw new IllegalArgumentException("Color output requires COLOR_ATTACHMENT usage");
@@ -176,14 +205,19 @@ final class MinecraftFullscreenPass {
         GpuTextureView inputView = graphView(input.value());
         GpuTextureView colorView = graphView(colorOutput.value());
         GpuTextureView depthView = depthOutput == null ? null : graphView(depthOutput.value());
+        GpuTextureView depthPreviousView = depthLoadInput == null ? null : graphView(depthLoadInput.value());
         if (inputView == colorView || inputView == depthView || (depthView != null && colorView == depthView)) {
-            throw new IllegalArgumentException("Graph pass input and attachment views must be distinct");
+            throw new IllegalArgumentException("Graph pass sampled color and attachment views must be distinct");
+        }
+        if (depthPreviousView != null && depthPreviousView != depthView) {
+            throw new UnsupportedOperationException(
+                    "Depth LOAD currently requires the previous and next SSA versions to resolve to the same native view");
         }
 
         RenderPassLayout graphLayout = depthOutput == null
                 ? layout(colorDescriptor.format())
                 : layout(colorDescriptor.format(), true);
-        if (colorDescriptor.samples() != 1
+        if (inputDescriptor.samples() != 1 || colorDescriptor.samples() != 1
                 || (depthOutput != null && depthOutput.descriptor().samples() != 1)) {
             throw new UnsupportedOperationException("Native graph passes currently require single-sample attachments");
         }
