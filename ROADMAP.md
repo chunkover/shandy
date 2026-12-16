@@ -145,7 +145,7 @@ Acceptance criteria:
 - [x] Add a typed loader-neutral buffer descriptor, lease-aware allocation/retirement, and backend capability-gated buffer allocation entry point.
 - [x] Add Fabric and NeoForge RenderPearl native buffer allocation for uniform/vertex/index/indirect/copy usages.
 - [x] Expose lease-scoped backend-neutral buffer upload and buffer-to-buffer copy operations, typed graph buffer slots, and unified frame-batch transfers.
-- [x] Execute standalone whole-buffer COPY_SOURCE → COPY_DESTINATION graph passes in the shared native command batch; subrange and multi-buffer transfer passes remain pending.
+- [x] Execute standalone COPY_SOURCE → COPY_DESTINATION graph passes in the shared native command batch, including whole-buffer and explicitly bounded subrange copies with compile-time bounds validation; multi-buffer transfer passes remain pending.
 - [x] Define a common immutable shader binding layout for uniform/storage buffers, sampled/storage textures, samplers, access modes, visibility, and deterministic binding locations.
 - [x] Resolve shader binding layouts against unified graph slots and validate stage visibility, access intent, resource usage, texture format, and minimum buffer size.
 - [x] Compile the RenderPearl-supported uniform-buffer and combined-image-sampler subset into matching Fabric/NeoForge pipeline layouts and bind graph resources by shader uniform name; storage bindings and independent samplers remain unsupported.
