@@ -6,6 +6,7 @@ import dev.chunkover.shandy.api.RenderResourceDescriptor;
 import dev.chunkover.shandy.api.TransientResourcePlanner;
 import dev.chunkover.shandy.api.VersionedRenderGraph;
 import dev.chunkover.shandy.api.VersionedRenderGraphCompiler;
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -218,6 +219,74 @@ class AbstractRenderBackendTest {
         lease.close();
         assertEquals(1, destroyed.get());
         supported.close();
+    }
+
+    @Test
+    void exposesLeaseScopedBufferUploadAndCopyOperations() {
+        FakeBackend backend = new FakeBackend(true, BackendCapabilities.of(RenderCapability.BUFFER_RESOURCES));
+        backend.initialize();
+        var descriptor = new dev.chunkover.shandy.api.BufferResourceDescriptor(
+                "test:source", 64, 16,
+                Set.of(dev.chunkover.shandy.api.BufferResourceDescriptor.Usage.COPY_SOURCE,
+                        dev.chunkover.shandy.api.BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                dev.chunkover.shandy.api.BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var sourceValue = new FakeBufferAccess(64);
+        var destinationValue = new FakeBufferAccess(64);
+        var source = backend.allocateBufferResource(descriptor, ignored -> sourceValue);
+        var destination = backend.allocateBufferResource(
+                new dev.chunkover.shandy.api.BufferResourceDescriptor(
+                        "test:destination", 64, 16, descriptor.usages(),
+                        dev.chunkover.shandy.api.BufferResourceDescriptor.Lifetime.PERSISTENT),
+                ignored -> destinationValue);
+
+        backend.writeBuffer(source.handle(), 4, ByteBuffer.wrap(new byte[] {1, 2, 3}));
+        assertEquals(4, sourceValue.lastWriteOffset);
+        assertEquals(3, sourceValue.lastWriteLength);
+        backend.copyBuffer(source.handle(), 4, destination.handle(), 8, 3);
+        assertEquals(4, sourceValue.lastCopySourceOffset);
+        assertEquals(8, destinationValue.lastCopyDestinationOffset);
+        assertEquals(3, destinationValue.lastCopyLength);
+
+        source.close();
+        assertThrows(IllegalStateException.class,
+                () -> backend.writeBuffer(source.handle(), 0, ByteBuffer.allocate(1)));
+        destination.close();
+        backend.close();
+    }
+
+    @Test
+    void rejectsBufferOperationsOffRenderThread() {
+        FakeBackend backend = new FakeBackend(false, BackendCapabilities.of(RenderCapability.BUFFER_RESOURCES));
+        var handle = new ResourceHandle(java.util.UUID.randomUUID(), "test:buffer",
+                ResourceOwner.SHANDY, ResourceLifetime.PERSISTENT,
+                new ResourceEpochToken(java.util.UUID.randomUUID(), 1));
+        assertThrows(IllegalStateException.class,
+                () -> backend.writeBuffer(handle, 0, ByteBuffer.allocate(1)));
+    }
+
+    private static final class FakeBufferAccess implements BufferResourceAccess {
+        private final long size;
+        private long lastWriteOffset = -1;
+        private int lastWriteLength = -1;
+        private long lastCopySourceOffset = -1;
+        private long lastCopyDestinationOffset = -1;
+        private long lastCopyLength = -1;
+
+        private FakeBufferAccess(long size) { this.size = size; }
+        @Override public long size() { return size; }
+        @Override public void write(long offset, ByteBuffer data) {
+            lastWriteOffset = offset;
+            lastWriteLength = data.remaining();
+        }
+        @Override public void copyTo(long sourceOffset, BufferResourceAccess destination,
+                                     long destinationOffset, long length) {
+            if (!(destination instanceof FakeBufferAccess target)) {
+                throw new IllegalArgumentException("Incompatible fake buffer");
+            }
+            lastCopySourceOffset = sourceOffset;
+            target.lastCopyDestinationOffset = destinationOffset;
+            target.lastCopyLength = length;
+        }
     }
 
     private static final class FakeBackend extends AbstractRenderBackend {
