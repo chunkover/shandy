@@ -592,3 +592,11 @@ texture resources through the common `TextureResourceAccess` contract and
 returns externally supplied native views unchanged. In Fabric/NeoForge
 recorders this value can be cast to `GpuTextureView`; the descriptor continues
 to provide format, dimensions, samples, usage, and ownership metadata.
+
+
+When a backend exposes its native buffer handle, a binding also provides
+`nativeBuffer()` through the optional `NativeBufferResourceAccess` contract.
+Fabric and NeoForge return the underlying RenderPearl `GpuBuffer` as an opaque
+object, which a loader-side recorder can cast when creating native vertex,
+index, uniform, or indirect bindings. Backends that do not expose native
+handles reject this accessor while retaining the portable upload/copy API.
