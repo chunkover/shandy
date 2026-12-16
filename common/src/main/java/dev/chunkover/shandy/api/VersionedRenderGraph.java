@@ -120,9 +120,6 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
             if (resource.version() == 0) {
                 throw new IllegalArgumentException("Graph outputs must create a positive resource version");
             }
-            if (attachmentOps.load() == AttachmentLoadOp.LOAD && resource.version() == 1) {
-                throw new IllegalArgumentException("LOAD requires a previous resource version");
-            }
         }
     }
 
