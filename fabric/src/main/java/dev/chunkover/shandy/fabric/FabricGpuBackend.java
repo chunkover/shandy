@@ -43,7 +43,8 @@ final class FabricGpuBackend extends AbstractRenderBackend {
         super(
                 BackendCapabilities.of(
                         RenderCapability.CUSTOM_RENDER_PASSES,
-                        RenderCapability.OFFSCREEN_RENDER_TARGETS
+                        RenderCapability.OFFSCREEN_RENDER_TARGETS,
+                        RenderCapability.BUFFER_RESOURCES
                 ),
                 new FabricRenderThreadExecutor(Minecraft.getInstance())
         );
