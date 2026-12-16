@@ -285,9 +285,10 @@ final class MinecraftFullscreenPass {
         boolean store = ops.store() == dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentStoreOp.STORE;
         RenderPassDescriptor.Attachment.ClearValue clear = null;
         if (ops.load() == dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentLoadOp.CLEAR) {
-            clear = color
-                    ? new RenderPassDescriptor.Attachment.ClearValue(new Vector4f(0, 0, 0, 0), 1.0f, (byte) 0)
-                    : new RenderPassDescriptor.Attachment.ClearValue(new Vector4f(), 1.0f, (byte) 0);
+            var value = ops.clearValue();
+            clear = new RenderPassDescriptor.Attachment.ClearValue(
+                    color ? new Vector4f(value.red(), value.green(), value.blue(), value.alpha()) : new Vector4f(),
+                    value.depth(), (byte) value.stencil());
         }
         return new RenderPassDescriptor.Attachment(view, load, store, clear);
     }
