@@ -80,15 +80,6 @@ public final class VersionedRenderGraphCompiler {
                                 + " in the same pass");
                     }
                 }
-                if (ops.load() == VersionedRenderGraph.AttachmentLoadOp.LOAD) {
-                    var previous = new VersionedRenderGraph.ResourceVersion(
-                            output.resource().resourceId(), output.resource().version() - 1);
-                    if (pass.inputs().stream().noneMatch(input -> input.resource().equals(previous))) {
-                        throw new IllegalArgumentException("Attachment LOAD for " + output.resource()
-                                + " requires consuming previous version " + previous
-                                + " in the same pass");
-                    }
-                }
                 if (ops.store() == VersionedRenderGraph.AttachmentStoreOp.DISCARD
                         && consumedVersions.contains(output.resource())) {
                     throw new IllegalArgumentException("Discarded attachment output is consumed: "
