@@ -173,6 +173,11 @@ public final class UnifiedRenderGraphExecutor {
         public VersionedRenderGraph.ResourceVersion version() { return version; }
         public RenderResourceDescriptor descriptor() { return descriptor; }
         public Object value() { return lease.value(); }
+        /** Returns the native texture view, unwrapping backend-owned texture resources. */
+        public Object view() {
+            Object resource = lease.value();
+            return resource instanceof TextureResourceAccess access ? access.view() : resource;
+        }
     }
     public static final class BoundBuffer {
         private final VersionedBufferGraph.BufferVersion version;
