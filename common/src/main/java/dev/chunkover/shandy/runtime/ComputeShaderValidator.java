@@ -106,7 +106,7 @@ public final class ComputeShaderValidator {
         };
     }
 
-    /** Removes GLSL comments while preserving quoted strings and line breaks. */
+    /** Removes comments and quoted string contents while preserving line breaks. */
     private static String stripComments(String source) {
         StringBuilder result = new StringBuilder(source.length());
         boolean line = false, block = false, string = false, escaped = false;
