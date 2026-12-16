@@ -27,7 +27,8 @@ class ComputePipelineRuntimeTest {
 
     @Test
     void compilesPublishesAndRetiresPipelinesAfterOutstandingDispatchLease() {
-        var repository = new ShaderSourceRepository(sources("void main() {}"));
+        var repository = new ShaderSourceRepository();
+        repository.publish(sources("void main() {}"));
         var runtime = new ComputePipelineRuntime<TestPipeline>(
                 repository, Runnable::run, Runnable::run,
                 (ignored, source) -> CompletableFuture.completedFuture(Optional.of(new TestPipeline())));
@@ -49,7 +50,8 @@ class ComputePipelineRuntimeTest {
 
     @Test
     void invalidSourceDoesNotInvokeCompilerOrReplaceCurrentPipeline() {
-        var repository = new ShaderSourceRepository(sources("void main() {}"));
+        var repository = new ShaderSourceRepository();
+        repository.publish(sources("void main() {}"));
         var first = new TestPipeline();
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var runtime = new ComputePipelineRuntime<TestPipeline>(
