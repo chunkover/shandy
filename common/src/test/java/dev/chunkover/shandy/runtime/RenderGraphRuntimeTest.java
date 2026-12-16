@@ -80,4 +80,24 @@ class RenderGraphRuntimeTest {
     @Test void rejectsNullGraphBeforeAllocatingResources() {
         assertThrows(NullPointerException.class, () -> RenderGraphRuntime.prepare(null));
     }
+    @Test void derivesComputeBackendRequirementsBeforeAllocation() {
+        var storage = new RenderResourceDescriptor("test:storage", RenderResourceDescriptor.Format.RGBA16F,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var type = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.RGBA16F), 16, 16, 1);
+        var compute = new VersionedRenderGraph.Pass("test:compute", List.of(),
+                List.of(new VersionedRenderGraph.OutputSlot("storage",
+                        new VersionedRenderGraph.ResourceVersion("test:storage", 1), type,
+                        VersionedRenderGraph.AttachmentOps.storageWrite())),
+                VersionedRenderGraph.PassKind.COMPUTE);
+        var prepared = RenderGraphRuntime.prepare(new VersionedRenderGraph(List.of(storage), List.of(compute)));
+        assertEquals(Set.of(RenderCapability.COMPUTE_PASSES, RenderCapability.STORAGE_RESOURCES),
+                prepared.requiredCapabilities());
+    }
+
+    @Test void graphicsGraphsDoNotRequireComputeCapabilities() {
+        assertEquals(Set.of(), RenderGraphRuntime.prepare(graph()).requiredCapabilities());
+    }
+
 }
