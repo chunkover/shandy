@@ -64,6 +64,36 @@ public final class VersionedRenderGraphCompiler {
             }
         }
 
+        Set<VersionedRenderGraph.ResourceVersion> consumedVersions = new HashSet<>();
+        for (var pass : passes.values()) {
+            for (var input : pass.inputs()) consumedVersions.add(input.resource());
+        }
+        for (var pass : passes.values()) {
+            for (var output : pass.outputs()) {
+                var ops = output.attachmentOps();
+                if (ops.load() == VersionedRenderGraph.AttachmentLoadOp.LOAD) {
+                    var previous = new VersionedRenderGraph.ResourceVersion(
+                            output.resource().resourceId(), output.resource().version() - 1);
+                    if (pass.inputs().stream().noneMatch(input -> input.resource().equals(previous))) {
+                        throw new IllegalArgumentException("Attachment LOAD for " + output.resource()
+                                + " requires consuming previous version " + previous
+                                + " in the same pass");
+                    }
+                }
+                if (ops.store() == VersionedRenderGraph.AttachmentStoreOp.DISCARD
+                        && consumedVersions.contains(output.resource())) {
+                    throw new IllegalArgumentException("Discarded attachment output is consumed: "
+                            + output.resource());
+                }
+                var descriptor = resources.get(output.resource().resourceId());
+                if (ops.store() == VersionedRenderGraph.AttachmentStoreOp.DISCARD
+                        && descriptor.ownership() == RenderResourceDescriptor.Ownership.EXPORTED) {
+                    throw new IllegalArgumentException("Exported attachment output cannot be discarded: "
+                            + output.resource());
+                }
+            }
+        }
+
         Map<String, Set<String>> outgoing = new HashMap<>();
         Map<String, Integer> indegree = new HashMap<>();
         passes.keySet().forEach(id -> { outgoing.put(id, new HashSet<>()); indegree.put(id, 0); });
@@ -76,20 +106,6 @@ public final class VersionedRenderGraphCompiler {
                     }
                 } else if (!producer.equals(pass.id()) && outgoing.get(producer).add(pass.id())) {
                     indegree.compute(pass.id(), (key, value) -> value + 1);
-                }
-            }
-            for (var output : pass.outputs()) {
-                var version = output.resource();
-                if (version.version() > 1) {
-                    var previous = new VersionedRenderGraph.ResourceVersion(
-                            version.resourceId(), version.version() - 1);
-                    boolean consumesPrevious = pass.inputs().stream()
-                            .anyMatch(input -> input.resource().equals(previous));
-                    if (!consumesPrevious) {
-                        throw new IllegalArgumentException("Producing " + version
-                                + " requires reading its previous version " + previous
-                                + " in the same pass");
-                    }
                 }
             }
         }
