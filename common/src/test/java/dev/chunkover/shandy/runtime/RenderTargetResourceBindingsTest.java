@@ -62,7 +62,7 @@ class RenderTargetResourceBindingsTest {
         var snapshot = new RenderTargetSnapshot<>(1, 1280, 720, new Object(), Optional.of(new Object()));
         try (var bindings = RenderTargetResourceBindings.colorAndDepth(snapshot, "minecraft:main_color", "minecraft:main_depth")) {
             var importedDepth = new RenderResourceDescriptor("minecraft:main_depth", RenderResourceDescriptor.Format.DEPTH32F,
-                    1280, 720, 1, Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT), RenderResourceDescriptor.Ownership.IMPORTED);
+                    1280, 720, 1, Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT), RenderResourceDescriptor.Ownership.PERSISTENT);
             assertThrows(IllegalArgumentException.class, () -> bindings.resolver().acquire(
                     new VersionedRenderGraph.ResourceVersion("minecraft:main_depth", 0), importedDepth));
         }
