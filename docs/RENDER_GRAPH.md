@@ -298,3 +298,27 @@ Additional capability flags now reserve explicit contracts for multiple color
 attachments and GPU buffer resources. Fabric and NeoForge do not advertise
 compute or storage support at this stage, so the new declarations cannot
 accidentally be routed into the current fullscreen-only native executor.
+
+## Loader-neutral buffer resources
+
+The common runtime now has a standalone typed buffer allocation contract.
+`BufferResourceDescriptor` declares a namespaced ID, byte size, binding
+alignment, usage set (`UNIFORM`, `STORAGE`, `VERTEX`, `INDEX`,
+`INDIRECT`, `COPY_SOURCE`, and `COPY_DESTINATION`), and lifetime
+(`TRANSIENT`, `PERSISTENT`, or `EXPORTED`). Alignment is a positive
+power-of-two binding constraint; it does not force the total allocation size
+to be a multiple of that alignment.
+
+`BufferResourceAllocator` creates a native value through a supplied factory,
+registers it in the lease-aware resource registry, and returns an allocation
+that can be leased and explicitly retired. Destruction is deferred until all
+leases close, and a failed registry registration destroys the just-created
+native value. `RenderBackend.allocateBufferResource` enforces render-thread
+and READY-state checks, requires `BUFFER_RESOURCES`, and additionally
+requires `STORAGE_RESOURCES` for storage buffers.
+
+This is the common allocation/lifetime foundation only. Neither Fabric nor
+NeoForge currently advertises `BUFFER_RESOURCES`; no native GPU buffer
+factory, binding layout, shader binding, upload/copy command, or graph buffer
+slot integration is claimed yet. The standalone allocator must not be treated
+as proof that a native buffer can currently be created on either loader.
