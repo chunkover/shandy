@@ -44,11 +44,18 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
         }
     }
 
-    public record InputSlot(String name, ResourceVersion resource, SlotType type) {
+    public enum InputAccess { SAMPLED, ATTACHMENT_LOAD }
+
+    public record InputSlot(String name, ResourceVersion resource, SlotType type, InputAccess access) {
+        public InputSlot(String name, ResourceVersion resource, SlotType type) {
+            this(name, resource, type, InputAccess.SAMPLED);
+        }
+
         public InputSlot {
             requireSlotName(name);
             Objects.requireNonNull(resource, "resource");
             Objects.requireNonNull(type, "type");
+            Objects.requireNonNull(access, "access");
         }
     }
 
