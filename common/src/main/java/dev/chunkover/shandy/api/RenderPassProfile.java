@@ -17,5 +17,7 @@ public enum RenderPassProfile {
     /** Minecraft's standard depth-only layout. */
     DEPTH_ONLY,
     /** Shandy off-screen fullscreen pass with one RGBA8_UNORM color attachment. */
-    FULLSCREEN_COLOR
+    FULLSCREEN_COLOR,
+    /** Shandy off-screen fullscreen pass with one RGBA16_FLOAT color attachment. */
+    FULLSCREEN_COLOR_RGBA16F
 }
