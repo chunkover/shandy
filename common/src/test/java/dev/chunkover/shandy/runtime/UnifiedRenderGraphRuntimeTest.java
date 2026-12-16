@@ -58,7 +58,7 @@ class UnifiedRenderGraphRuntimeTest {
 
         var registry = new ResourceRegistry<Object>();
         TestTexture textureValue = new TestTexture();
-        BufferResourceAccess bufferValue = new TestBuffer();
+        NativeBufferResourceAccess bufferValue = new TestBuffer();
         AtomicInteger destroyed = new AtomicInteger();
         var textureHandle = registry.register("test:texture", ResourceOwner.SHANDY,
                 ResourceLifetime.PERSISTENT, textureValue, destroyed::incrementAndGet);
