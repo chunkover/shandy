@@ -1,4 +1,4 @@
-package dev.chunkover.shandy.fabric;
+package dev.chunkover.shandy.neoforge;
 
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
