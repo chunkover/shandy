@@ -534,3 +534,29 @@ for translating each declared pass into valid RenderPearl commands and for
 ensuring that commands agree with the declared access modes. Automatic
 pipeline/bind-group generation, native storage-buffer bindings, compute
 dispatch, readback, and GPU completion fences are still not implemented.
+
+
+### Public loader entry points
+
+Consumer mods can use the same common graph model on both loaders:
+
+- Fabric: `FabricRenderGraphs.prepare(graph)`,
+  `FabricRenderGraphs.allocate(prepared)`, then
+  `FabricRenderGraphs.execute(allocated, textureResolver, bufferResolver, recorder)`.
+- NeoForge: the identical method contract is exposed by
+  `NeoForgeRenderGraphs`.
+
+Preparation is loader-independent. Allocation and execution must occur on
+Minecraft's render thread after GPU initialization. The facade creates native
+transient textures and buffers through the loader backend, then executes the
+merged schedule through the shared command batch. The supplied recorder gets
+the native `GpuDevice`, active `CommandEncoder`, and a common
+`UnifiedRenderGraphExecutor.PassContext` containing both texture and buffer
+slots. This is intentionally an advanced low-level hook; callers remain
+responsible for translating pass declarations into valid commands and for
+matching native resource access to the declared slot usage.
+
+The graph allocation and execution scope are separate: keep the allocated
+graph open while it is reused, and close it when the owning client-side feature
+is shut down. Each execute call holds its resource leases through command
+submission.
