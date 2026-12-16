@@ -372,3 +372,22 @@ GLSL `local_size` declarations, enforce device-specific workgroup limits,
 compile a native pipeline, create bind groups, or issue dispatches. Those
 checks belong in the future backend pipeline compiler, where actual device
 limits and shader reflection are available.
+
+
+## Native RenderPearl buffer allocation
+
+Fabric and NeoForge now have matching native buffer owners backed by
+`GpuDevice.createBuffer`. The common buffer descriptor is translated to
+RenderPearl usage flags for uniform, vertex, index, indirect, copy-source, and
+copy-destination buffers. The backend advertises `BUFFER_RESOURCES` and routes
+creation through the common registry-backed allocator, so allocation handles
+retain the same epoch, lease, render-thread destruction, and deferred-retirement
+semantics as other Shandy resources.
+
+The current RenderPearl buffer contract for this Minecraft target does not
+expose a shader-storage usage flag. Requests containing `STORAGE` are rejected
+explicitly; neither loader advertises `STORAGE_RESOURCES`. This means the new
+native buffer adapter does not make compute or storage-buffer graph execution
+available. Buffer binding into a render pipeline and graph buffer-version slots
+are also still pending. The descriptor's alignment remains metadata for future
+binding-offset validation; allocation size is not rounded or silently changed.
