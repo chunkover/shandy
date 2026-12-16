@@ -139,6 +139,7 @@ Acceptance criteria:
 - [x] Bind an optional native depth attachment alongside a graph color attachment, with loader-neutral pipeline profiles for RGBA8/D32 and RGBA16F/D32 layouts.
 - [x] Expose a loader-neutral resolver that binds callback-scoped Minecraft main color/depth snapshots to validated graph version-zero inputs.
 - [x] Add a common end-to-end graph runtime that compiles, plans, allocates transient resources, executes passes, and owns execution/allocation scopes.
+- [x] Route Fabric and NeoForge native graph executors through the common allocated-graph execution scope while retaining the legacy low-level entry point.
 - [x] Map graph color/depth attachment LOAD, CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors, with dedicated previous-version inputs for LOAD.
 - [x] Add loader-neutral configurable color/depth/stencil attachment clear values and map them to RenderPearl clear descriptors.
 - [x] Support in-place transient SSA version storage for attachment LOAD when the previous version has no later readers; reject unsafe overwrites.
