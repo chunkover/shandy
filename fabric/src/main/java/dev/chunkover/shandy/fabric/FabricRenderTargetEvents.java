@@ -404,8 +404,11 @@ public final class FabricRenderTargetEvents {
         backend.runProbeOnce();
 
         if (!MAIN_COLOR_LISTENERS.isEmpty()) {
+            GpuTextureView depthView = target.getDepthTextureView();
             RenderTargetSnapshot<GpuTextureView> snapshot = new RenderTargetSnapshot<>(
-                    frameIndex, width, height, colorView
+                    frameIndex, width, height, colorView,
+                    isUsableDepthView(depthView, width, height)
+                            ? java.util.Optional.of(depthView) : java.util.Optional.empty()
             );
             for (Consumer<RenderTargetSnapshot<GpuTextureView>> listener : MAIN_COLOR_LISTENERS) {
                 try {
@@ -462,6 +465,20 @@ public final class FabricRenderTargetEvents {
             );
         }
         captureFullscreenChain(frameIndex, width, height, colorView);
+    }
+
+    /**
+     * Validates the optional main-target depth view before exposing it to
+     * frame-scoped graph consumers. Depth attachment use does not require
+     * sampled-texture usage.
+     */
+    private static boolean isUsableDepthView(GpuTextureView view, int width, int height) {
+        if (view == null || view.isClosed()) return false;
+        GpuTexture texture = view.texture();
+        return texture != null && !texture.isClosed()
+                && texture.getFormat() == GpuFormat.D32_FLOAT
+                && (texture.usage() & GpuTexture.USAGE_RENDER_ATTACHMENT) != 0
+                && view.getWidth(0) == width && view.getHeight(0) == height;
     }
 
     /**
