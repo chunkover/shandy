@@ -188,6 +188,38 @@ class AbstractRenderBackendTest {
         assertEquals(BackendState.UNINITIALIZED, backend.state());
     }
 
+    @Test
+    void allocatesBuffersOnlyWhenBackendAdvertisesRequiredCapabilities() {
+        FakeBackend unsupported = new FakeBackend(true);
+        unsupported.initialize();
+        var descriptor = new dev.chunkover.shandy.api.BufferResourceDescriptor(
+                "test:buffer", 1000, 256,
+                Set.of(dev.chunkover.shandy.api.BufferResourceDescriptor.Usage.STORAGE),
+                dev.chunkover.shandy.api.BufferResourceDescriptor.Lifetime.TRANSIENT);
+        assertThrows(UnsupportedOperationException.class, () -> unsupported.allocateBufferResource(
+                descriptor, ignored -> new Object()));
+        unsupported.close();
+
+        FakeBackend supported = new FakeBackend(true, BackendCapabilities.of(
+                RenderCapability.BUFFER_RESOURCES, RenderCapability.STORAGE_RESOURCES));
+        AtomicInteger destroyed = new AtomicInteger();
+        supported.initialize();
+        var allocation = supported.allocateBufferResource(descriptor,
+                new BufferResourceAllocator.ResourceFactory<Object>() {
+                    @Override public Object create(dev.chunkover.shandy.api.BufferResourceDescriptor value) {
+                        return new Object();
+                    }
+                    @Override public void destroy(Object value) { destroyed.incrementAndGet(); }
+                });
+        assertEquals(1, supported.registeredResourceCount());
+        var lease = allocation.acquire();
+        allocation.close();
+        assertEquals(0, destroyed.get());
+        lease.close();
+        assertEquals(1, destroyed.get());
+        supported.close();
+    }
+
     private static final class FakeBackend extends AbstractRenderBackend {
         private final AtomicInteger initializeCalls = new AtomicInteger();
         private final AtomicInteger shutdownCalls = new AtomicInteger();
@@ -195,8 +227,12 @@ class AbstractRenderBackendTest {
         private int failShutdownCount;
 
         private FakeBackend(boolean onRenderThread) {
+            this(onRenderThread, BackendCapabilities.of(RenderCapability.CUSTOM_RENDER_PASSES));
+        }
+
+        private FakeBackend(boolean onRenderThread, BackendCapabilities capabilities) {
             super(
-                    BackendCapabilities.of(RenderCapability.CUSTOM_RENDER_PASSES),
+                    capabilities,
                     new RenderThreadExecutor() {
                         @Override
                         public boolean isRenderThread() {
