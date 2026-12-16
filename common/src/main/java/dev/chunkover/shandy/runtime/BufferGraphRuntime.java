@@ -120,6 +120,13 @@ public final class BufferGraphRuntime {
             return allocations.get(slot).acquire();
         }
 
+        public BufferGraphExecutor.ExecutionScope executeScoped(
+                BufferGraphExecutor.ResourceResolver externalResources,
+                BufferGraphExecutor.PassExecutor passExecutor) {
+            ensureOpen();
+            return BufferGraphExecutor.executeScoped(compiled, this, externalResources, passExecutor);
+        }
+
         public int physicalAllocationCount() {
             ensureOpen();
             return allocations.size();
