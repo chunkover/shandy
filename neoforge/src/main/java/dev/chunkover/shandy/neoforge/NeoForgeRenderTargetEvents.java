@@ -366,6 +366,16 @@ public final class NeoForgeRenderTargetEvents {
         }
     }
 
+    static NeoForgeGpuBackend requireGpuBackend() {
+        RenderSystem.assertOnRenderThread();
+        if (backend == null) backend = new NeoForgeGpuBackend();
+        backend.runProbeOnce();
+        if (backend.state() != dev.chunkover.shandy.runtime.BackendState.READY) {
+            throw new IllegalStateException("Shandy GPU backend is not ready");
+        }
+        return backend;
+    }
+
     static void install() {
         NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onAfterLevel);
         NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onClientStopping);
