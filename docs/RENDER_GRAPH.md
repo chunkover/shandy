@@ -643,3 +643,37 @@ resources. A sampled texture therefore uses a caller-supplied combined-image
 sampler. Native compute pipeline compilation/dispatch and storage access remain
 unimplemented; the common descriptors and resolver do not imply backend
 support for those features.
+
+
+A graphics recorder can use the supported subset as follows (the native
+pipeline still needs to be compiled for the render-pass layout being used):
+
+```java
+var bindings = new ShaderBindingLayout(List.of(
+    ShaderBindingLayout.Binding.sampledTexture(
+        "scene_color", 0, 0, Set.of(RenderResourceDescriptor.Format.RGBA8),
+        Set.of(ShaderStage.FRAGMENT)),
+    ShaderBindingLayout.Binding.uniformBuffer(
+        "frame_data", 0, 1, 64,
+        Set.of(ShaderStage.VERTEX, ShaderStage.FRAGMENT))
+));
+
+RenderPipeline.Builder pipelineBuilder = RenderPipeline.builder()
+    .withLocation(pipelineId)
+    .withVertexShader(vertexShaderId)
+    .withFragmentShader(fragmentShaderId)
+    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+    .withColorTargetState(ColorTargetState.DEFAULT);
+
+FabricRenderGraphs.configurePipelineBindings(pipelineBuilder, bindings);
+RenderPipeline pipeline = pipelineBuilder.build();
+
+// Inside the pass recorder, after creating the RenderPass:
+var resolved = ShaderBindingResolver.resolve(bindings, context, Map.of());
+FabricRenderGraphs.bindShaderResources(renderPass, resolved, linearSampler);
+```
+
+The equivalent NeoForge calls are named identically on
+`NeoForgeRenderGraphs`. Graph input slot names must match shader binding
+names (`scene_color` and `frame_data` above). For NeoForge, replace the
+facade class only; the common layout and resolver remain unchanged.
