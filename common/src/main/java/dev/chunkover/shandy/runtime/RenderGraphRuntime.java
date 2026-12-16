@@ -22,11 +22,11 @@ public final class RenderGraphRuntime {
     /** Validates a graph and computes its immutable transient allocation plan. */
     public static PreparedGraph prepare(VersionedRenderGraph graph) {
         Objects.requireNonNull(graph, "graph");
-        return prepare(VersionedRenderGraphCompiler.compile(graph));
+        return prepareCompiled(VersionedRenderGraphCompiler.compile(graph));
     }
 
     /** Prepares an already validated graph using the supplied pass order. */
-    public static PreparedGraph prepare(VersionedRenderGraphCompiler.CompiledGraph compiled) {
+    public static PreparedGraph prepareCompiled(VersionedRenderGraphCompiler.CompiledGraph compiled) {
         Objects.requireNonNull(compiled, "compiled");
         return new PreparedGraph(compiled, TransientResourcePlanner.plan(compiled));
     }
