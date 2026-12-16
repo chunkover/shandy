@@ -29,7 +29,16 @@ final class MinecraftUnifiedRenderGraphExecutor {
         try (MinecraftFullscreenPass.Batch batch = MinecraftFullscreenPass.beginBatch()) {
             try (UnifiedRenderGraphExecutor.ExecutionScope scope = graph.executeScoped(
                     textureResolver, bufferResolver,
-                    context -> recorder.record(device, batch.commandEncoder(device), context))) {
+                    context -> {
+                        if (context.pass().texturePass().isEmpty()
+                                && context.pass().bufferPass().isPresent()
+                                && context.pass().bufferPass().get().kind()
+                                        == dev.chunkover.shandy.api.VersionedBufferGraph.PassKind.TRANSFER) {
+                            UnifiedRenderGraphExecutor.recordBufferTransfer(context);
+                        } else {
+                            recorder.record(device, batch.commandEncoder(device), context);
+                        }
+                    })) {
                 UnifiedRenderGraphExecutor.ExecutionResult result = scope.result();
                 if (result.executedPasses() > 0) batch.submit();
                 return result;
