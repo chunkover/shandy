@@ -15,8 +15,7 @@ import java.util.function.Function;
  * one sampled color input and one color-attachment output per fullscreen pass.
  *
  * <p>All passes are recorded into one RenderPearl command encoder and submitted
- * once. Resource leases remain held through submission. Depth attachments,
- * multiple color outputs, arbitrary binding layouts, and GPU-completion fences
+ * once. Resource leases remain held through submission. Multiple color outputs, arbitrary binding layouts, and GPU-completion fences
  * are not implemented by this adapter yet.</p>
  */
 final class MinecraftRenderGraphExecutor {
