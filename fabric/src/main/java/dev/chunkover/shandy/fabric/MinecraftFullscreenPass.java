@@ -51,6 +51,10 @@ final class MinecraftFullscreenPass {
 
         private Batch() {}
 
+        CommandEncoder commandEncoder(GpuDevice requestedDevice) {
+            return encoderFor(requestedDevice);
+        }
+
         private CommandEncoder encoderFor(GpuDevice requestedDevice) {
             if (closed) throw new IllegalStateException("Fullscreen command batch is closed");
             if (device == null) {
@@ -80,6 +84,24 @@ final class MinecraftFullscreenPass {
             ACTIVE_BATCH.remove();
         }
     }
+    static void recordBufferWrite(GpuDevice device, GpuBuffer target, long offset, java.nio.ByteBuffer data) {
+        Batch batch = ACTIVE_BATCH.get();
+        boolean ownsEncoder = batch == null;
+        CommandEncoder encoder = ownsEncoder ? device.createCommandEncoder() : batch.encoderFor(device);
+        encoder.writeToBuffer(target.slice(offset, data.remaining()), data);
+        if (ownsEncoder) encoder.submit();
+    }
+
+    static void recordBufferCopy(GpuDevice device, GpuBuffer source, long sourceOffset,
+                                 GpuBuffer destination, long destinationOffset, long length) {
+        Batch batch = ACTIVE_BATCH.get();
+        boolean ownsEncoder = batch == null;
+        CommandEncoder encoder = ownsEncoder ? device.createCommandEncoder() : batch.encoderFor(device);
+        encoder.copyToBuffer(source.slice(sourceOffset, length),
+                destination.slice(destinationOffset, length));
+        if (ownsEncoder) encoder.submit();
+    }
+
     private static final RenderPassLayout LAYOUT =
             RenderPassLayout.simple("Shandy Fullscreen Color", GpuFormat.RGBA8_UNORM, 1);
 
