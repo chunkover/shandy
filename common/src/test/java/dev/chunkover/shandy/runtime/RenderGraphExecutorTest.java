@@ -108,4 +108,30 @@ class RenderGraphExecutorTest {
         allocations.close();
         registry.close();
     }
+
+    @Test
+    void preservesPassFailureAndSuppressesLeaseCleanupFailure() {
+        var compiled = VersionedRenderGraphCompiler.compile(graph());
+        var registry = new ResourceRegistry<String>();
+        var allocations = TransientResourceAllocator.allocate(
+                TransientResourcePlanner.plan(compiled), registry,
+                new TransientResourceAllocator.ResourceFactory<>() {
+                    @Override public String create(RenderResourceDescriptor descriptor) {
+                        return "transient";
+                    }
+                    @Override public void destroy(String value) {}
+                });
+        var primary = new IllegalStateException("render pass failed");
+        var cleanup = new IllegalStateException("lease cleanup failed");
+
+        var thrown = assertThrows(IllegalStateException.class, () -> RenderGraphExecutor.execute(
+                compiled, allocations,
+                (version, descriptor) -> new ResourceLease<>("scene", () -> { throw cleanup; }),
+                context -> { throw primary; }));
+
+        assertEquals(primary, thrown);
+        assertEquals(List.of(cleanup), List.of(thrown.getSuppressed()));
+        allocations.close();
+        registry.close();
+    }
 }
