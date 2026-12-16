@@ -569,3 +569,10 @@ This is required because a dependency in one domain can interleave passes in
 the other domain; independently planned alias intervals would otherwise miss
 the extended lifetime and could assign overlapping live resources to one
 physical allocation.
+
+
+When a texture and buffer declaration share one pass ID, their execution kinds
+must agree: GRAPHICS can be paired with GRAPHICS, and COMPUTE with COMPUTE.
+Transfer operations must use their own pass ID so the recorder has an
+unambiguous operation boundary and can order transfer and render work through
+ordinary graph dependencies.
