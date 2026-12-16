@@ -80,6 +80,45 @@ class ShaderBindingResolverTest {
         });
     }
 
+
+    @Test
+    void resolvesReadWriteStorageBufferToDistinctSsaVersions() {
+        var buffer = new BufferResourceDescriptor("test:storage", 256, 16,
+                Set.of(BufferResourceDescriptor.Usage.STORAGE),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var pass = new VersionedBufferGraph.Pass("test:compute",
+                VersionedBufferGraph.PassKind.COMPUTE,
+                List.of(new VersionedBufferGraph.InputSlot("state",
+                        new VersionedBufferGraph.BufferVersion("test:storage", 0),
+                        VersionedBufferGraph.ReadAccess.STORAGE)),
+                List.of(new VersionedBufferGraph.OutputSlot("state",
+                        new VersionedBufferGraph.BufferVersion("test:storage", 1),
+                        VersionedBufferGraph.WriteAccess.STORAGE)));
+        var graph = UnifiedRenderGraphCompiler.compile(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(), List.of()),
+                new VersionedBufferGraph(List.of(buffer), List.of(pass))));
+        var registry = new ResourceRegistry<Object>();
+        BufferResourceAccess storage = new TestBuffer();
+        var handle = registry.register("test:storage", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, storage, () -> {});
+        var scope = UnifiedRenderGraphExecutor.executeScoped(graph, null, null,
+                (version, descriptor) -> { throw new AssertionError("No texture resources expected"); },
+                (version, descriptor) -> registry.acquire(handle),
+                context -> {
+                    var layout = new ShaderBindingLayout(List.of(
+                            ShaderBindingLayout.Binding.storageBuffer("state", 0, 0, 128,
+                                    ShaderBindingLayout.Access.READ_WRITE, Set.of(ShaderStage.COMPUTE))));
+                    var resolved = ShaderBindingResolver.resolve(layout, context, Map.of());
+                    assertSame(context.bufferInput("state"),
+                            resolved.require("state", ShaderBindingResolver.Direction.INPUT).resource());
+                    assertSame(context.bufferOutput("state"),
+                            resolved.require("state", ShaderBindingResolver.Direction.OUTPUT).resource());
+                    assertEquals(2, resolved.bindings().size());
+                });
+        scope.close();
+        registry.close();
+    }
+
     private static void withGraphicsContext(
             java.util.function.Consumer<UnifiedRenderGraphExecutor.PassContext> assertion) {
         var texture = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
