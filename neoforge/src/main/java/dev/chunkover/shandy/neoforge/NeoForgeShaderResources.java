@@ -20,7 +20,8 @@ import java.util.function.Consumer;
  * Loads Shandy shader assets from the active NeoForge client resource packs.
  *
  * <p>Resources are read from {@code assets/<namespace>/shaders/shandy/}.
- * Vertex and fragment stages use {@code .vsh} and {@code .fsh}; shared
+ * Vertex and fragment stages use {@code .vsh} and {@code .fsh}; compute stages use
+ * {@code .csh}. Shared
  * includes live below {@code include/} and use {@code .glsl}. Minecraft's
  * resource manager resolves pack priority before this listener sees entries.</p>
  */
@@ -115,7 +116,7 @@ public final class NeoForgeShaderResources {
         }
 
         private static boolean isShader(String path) {
-            return path.endsWith(".vsh") || path.endsWith(".fsh");
+            return path.endsWith(".vsh") || path.endsWith(".fsh") || path.endsWith(".csh");
         }
 
         private static String relativePath(String path, String root) {
