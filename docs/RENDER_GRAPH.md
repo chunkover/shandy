@@ -600,3 +600,21 @@ Fabric and NeoForge return the underlying RenderPearl `GpuBuffer` as an opaque
 object, which a loader-side recorder can cast when creating native vertex,
 index, uniform, or indirect bindings. Backends that do not expose native
 handles reject this accessor while retaining the portable upload/copy API.
+
+
+### Shader binding resolution against graph slots
+
+The common `ShaderBindingResolver` now resolves a `ShaderBindingLayout`
+against the currently bound `UnifiedRenderGraphExecutor.PassContext`. It
+matches binding names to typed graph slot names and validates pass-stage
+visibility, sampled/storage access intent, texture format and usage, buffer
+usage, and minimum buffer binding size before a loader recorder attempts
+native binding. Storage read/write declarations resolve to the appropriate
+SSA input and output versions; read-write declarations require both versions.
+Sampler objects are supplied separately because samplers are not graph-owned
+texture or buffer resources.
+
+The result is an immutable ordered list of resolved declarations and borrowed
+graph resources. This is a validation/resolution layer, not a native bind
+group: RenderPearl pipeline layout compilation, resource binding commands,
+sampler/texture pairing, and storage bindings remain backend integration work.
