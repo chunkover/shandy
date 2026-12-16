@@ -108,6 +108,12 @@ public final class RenderGraphRuntime {
             return allocations.physicalAllocationCount();
         }
 
+        /** Acquires a transient texture version for a mixed graph execution. */
+        public ResourceLease<T> acquire(VersionedRenderGraph.ResourceVersion version) {
+            ensureOpen();
+            return allocations.acquire(Objects.requireNonNull(version, "version"));
+        }
+
         /**
          * Records all graph passes while retaining resource leases. The caller
          * must submit or discard recorded GPU commands before closing the
