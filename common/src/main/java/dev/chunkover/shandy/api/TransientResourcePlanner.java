@@ -10,7 +10,8 @@ import java.util.Objects;
 
 /**
  * Computes deterministic live intervals and safe alias groups for transient
- * SSA resource versions. This is a CPU-only plan; it creates no GPU objects.
+ * SSA resource versions, including explicitly declared same-pass attachment
+ * LOAD updates. This is a CPU-only plan; it creates no GPU objects.
  */
 public final class TransientResourcePlanner {
     private TransientResourcePlanner() {}
