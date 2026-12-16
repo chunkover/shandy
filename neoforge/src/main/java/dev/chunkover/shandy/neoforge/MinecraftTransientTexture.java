@@ -15,7 +15,7 @@ import java.util.Objects;
  * color/depth attachments. Storage textures and multisampling are rejected
  * rather than silently mapped to an incompatible allocation.</p>
  */
-final class MinecraftTransientTexture implements AutoCloseable {
+final class MinecraftTransientTexture implements AutoCloseable, dev.chunkover.shandy.runtime.TextureResourceAccess {
     private final GpuTexture texture;
     private final GpuTextureView view;
     private boolean closed;
@@ -92,9 +92,22 @@ final class MinecraftTransientTexture implements AutoCloseable {
         return texture;
     }
 
-    GpuTextureView view() {
+    @Override
+    public GpuTextureView view() {
         ensureOpen();
         return view;
+    }
+
+    @Override
+    public int width() {
+        ensureOpen();
+        return view.getWidth(0);
+    }
+
+    @Override
+    public int height() {
+        ensureOpen();
+        return view.getHeight(0);
     }
 
     private void ensureOpen() {
