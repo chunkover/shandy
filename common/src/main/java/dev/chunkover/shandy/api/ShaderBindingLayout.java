@@ -97,13 +97,21 @@ public record ShaderBindingLayout(List<Binding> bindings) {
                 throw new IllegalArgumentException("Only texture bindings may declare accepted texture formats");
             }
             switch (kind) {
-                case UNIFORM_BUFFER, SAMPLED_TEXTURE -> requireAccess(Access.READ_ONLY);
+                case UNIFORM_BUFFER, SAMPLED_TEXTURE -> {
+                    if (access != Access.READ_ONLY) {
+                        throw new IllegalArgumentException(kind + " requires access " + Access.READ_ONLY);
+                    }
+                }
                 case STORAGE_BUFFER, STORAGE_TEXTURE -> {
                     if (access == Access.NONE) {
                         throw new IllegalArgumentException("Storage bindings require an explicit access mode");
                     }
                 }
-                case SAMPLER -> requireAccess(Access.NONE);
+                case SAMPLER -> {
+                    if (access != Access.NONE) {
+                        throw new IllegalArgumentException(kind + " requires access " + Access.NONE);
+                    }
+                }
             }
         }
 
@@ -136,10 +144,5 @@ public record ShaderBindingLayout(List<Binding> bindings) {
                     visibility, 0, Set.of());
         }
 
-        private void requireAccess(Access expected) {
-            if (access != expected) {
-                throw new IllegalArgumentException(kind + " requires access " + expected);
-            }
-        }
     }
 }
