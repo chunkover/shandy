@@ -255,6 +255,38 @@ class AbstractRenderBackendTest {
     }
 
     @Test
+    void validatesBufferTransferRangesBeforeCallingBackendAccess() {
+        FakeBackend backend = new FakeBackend(true, BackendCapabilities.of(RenderCapability.BUFFER_RESOURCES));
+        backend.initialize();
+        var descriptor = new dev.chunkover.shandy.api.BufferResourceDescriptor(
+                "test:bounded", 16, 4,
+                Set.of(dev.chunkover.shandy.api.BufferResourceDescriptor.Usage.COPY_SOURCE,
+                        dev.chunkover.shandy.api.BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                dev.chunkover.shandy.api.BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var sourceValue = new FakeBufferAccess(16);
+        var destinationValue = new FakeBufferAccess(16);
+        var source = backend.allocateBufferResource(descriptor, ignored -> sourceValue);
+        var destination = backend.allocateBufferResource(
+                new dev.chunkover.shandy.api.BufferResourceDescriptor(
+                        "test:bounded_destination", 16, 4, descriptor.usages(),
+                        dev.chunkover.shandy.api.BufferResourceDescriptor.Lifetime.PERSISTENT),
+                ignored -> destinationValue);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> backend.writeBuffer(source.handle(), 15, ByteBuffer.wrap(new byte[] {1, 2})));
+        assertThrows(IllegalArgumentException.class,
+                () -> backend.copyBuffer(source.handle(), 0, destination.handle(), 15, 2));
+        assertThrows(IllegalArgumentException.class,
+                () -> backend.copyBuffer(source.handle(), 0, source.handle(), 4, 4));
+        assertEquals(-1, sourceValue.lastWriteOffset);
+        assertEquals(-1, sourceValue.lastCopySourceOffset);
+
+        source.close();
+        destination.close();
+        backend.close();
+    }
+
+    @Test
     void rejectsBufferOperationsOffRenderThread() {
         FakeBackend backend = new FakeBackend(false, BackendCapabilities.of(RenderCapability.BUFFER_RESOURCES));
         var handle = new ResourceHandle(java.util.UUID.randomUUID(), "test:buffer",
