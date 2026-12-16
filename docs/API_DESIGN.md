@@ -40,7 +40,7 @@ working visual effect.
 
 ## 3. Loader-specific frame input callbacks
 
-The Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view.
+The Fabric module exposes `FabricRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from Fabric API 0.169.3+26.4 `LevelRenderEvents.AFTER_RENDER_PASS`. The NeoForge module exposes `NeoForgeRenderTargetEvents.registerMainColorTargetListener(...)`, invoked from `RenderLevelStageEvent.AfterLevel` on NeoForge 26.4.x. Both provide a `RenderTargetSnapshot<GpuTextureView>` for the main color view and an optional validated depth view. The depth view is exposed only when it is open, has the supported `D32_FLOAT` format, supports render-attachment usage, and matches the active target dimensions. Both views are borrowed and callback-scoped; graph consumers can resolve the depth view as a history attachment input without requiring sampled-texture usage.
 
 Both adapters also expose `registerFullscreenTargetListener(...)`. Its callback receives a `FullscreenTargetSnapshot<GpuTextureView>` containing the scene color view and a distinct Shandy-owned RGBA8 output view. The adapter allocates this output lazily, resizes it to the observed scene-view dimensions, and closes it during client shutdown. Before dispatch, it verifies that the scene texture is open, has `USAGE_TEXTURE_BINDING`, and matches the render target dimensions.
 
