@@ -150,21 +150,32 @@ class UnifiedRenderGraphRuntimeTest {
 
     @Test
     void detectsCyclesIntroducedBySharedCrossDomainPassIds() {
-        var texture = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
-        var textureA = textureOutput("test:a", "test:color", 1);
-        var textureB = textureInput("test:b", "test:color", 1);
+        var texture = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var textureA = new VersionedRenderGraph.Pass("test:a", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        VersionedRenderGraph.AttachmentOps.storageWrite())),
+                VersionedRenderGraph.PassKind.COMPUTE);
+        var textureB = new VersionedRenderGraph.Pass("test:b", List.of(
+                new VersionedRenderGraph.InputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        VersionedRenderGraph.InputAccess.STORAGE_READ)), List.of(),
+                VersionedRenderGraph.PassKind.COMPUTE);
         var buffer = new BufferResourceDescriptor("test:data", 128, 16,
-                Set.of(BufferResourceDescriptor.Usage.VERTEX,
-                        BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                Set.of(BufferResourceDescriptor.Usage.STORAGE),
                 BufferResourceDescriptor.Lifetime.PERSISTENT);
-        var bufferB = new VersionedBufferGraph.Pass("test:b", VersionedBufferGraph.PassKind.TRANSFER,
+        var bufferB = new VersionedBufferGraph.Pass("test:b", VersionedBufferGraph.PassKind.COMPUTE,
                 List.of(), List.of(new VersionedBufferGraph.OutputSlot("data",
                         new VersionedBufferGraph.BufferVersion("test:data", 1),
-                        VersionedBufferGraph.WriteAccess.COPY_DESTINATION)));
-        var bufferA = new VersionedBufferGraph.Pass("test:a", VersionedBufferGraph.PassKind.GRAPHICS,
+                        VersionedBufferGraph.WriteAccess.STORAGE)));
+        var bufferA = new VersionedBufferGraph.Pass("test:a", VersionedBufferGraph.PassKind.COMPUTE,
                 List.of(new VersionedBufferGraph.InputSlot("data",
                         new VersionedBufferGraph.BufferVersion("test:data", 1),
-                        VersionedBufferGraph.ReadAccess.VERTEX)), List.of());
+                        VersionedBufferGraph.ReadAccess.STORAGE)), List.of());
         assertThrows(IllegalArgumentException.class, () -> UnifiedRenderGraphCompiler.compile(
                 new UnifiedRenderGraph(
                         new VersionedRenderGraph(List.of(texture), List.of(textureA, textureB)),
