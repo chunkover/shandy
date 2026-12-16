@@ -339,3 +339,21 @@ loader-specific pipeline layout compilation are not implemented by this type.
 It is intended to become the shared contract used by graphics and compute
 pipeline descriptors rather than introducing separate incompatible binding
 systems.
+
+
+## Compute shader source preparation
+
+Shader resources now recognize the `.csh` extension as
+`ShaderStage.COMPUTE`. Both Fabric and NeoForge resource-pack ingestion
+include these files in the same immutable shader-source generation used by
+graphics stages. `ComputeShaderPreprocessor` resolves one compute source and
+expands the existing namespaced GLSL include syntax, returning source maps and
+structured missing-stage/include diagnostics.
+
+This closes the source-ingestion and preprocessing layer only. A `.csh` file
+is not compiled into a native compute pipeline, and the presence of
+`ShaderStage.COMPUTE` does not advertise compute capability. Native pipeline
+creation, reflected binding validation, dispatch/workgroup limits, resource
+binding, synchronization, and execution remain unimplemented; Fabric and
+NeoForge still reject compute graph execution through their capability
+contracts.
