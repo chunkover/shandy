@@ -63,18 +63,24 @@ public final class VersionedBufferGraphCompiler {
                         && output.access() != VersionedBufferGraph.WriteAccess.COPY_DESTINATION) {
                     throw new IllegalArgumentException("Transfer output must be COPY_DESTINATION");
                 }
-                if (pass.kind() == VersionedBufferGraph.PassKind.TRANSFER
-                        && pass.transferRegion().isPresent()) {
-                    var region = pass.transferRegion().get();
+                if (pass.kind() == VersionedBufferGraph.PassKind.TRANSFER) {
                     var sourceSlot = pass.inputs().getFirst();
                     var sourceDescriptor = require(resources, pass.id(), sourceSlot.resource());
-                    if (region.sourceOffset() > sourceDescriptor.byteSize()
-                            || region.length() > sourceDescriptor.byteSize() - region.sourceOffset()) {
-                        throw new IllegalArgumentException("Transfer source region exceeds buffer size in " + pass.id());
-                    }
-                    if (region.destinationOffset() > descriptor.byteSize()
-                            || region.length() > descriptor.byteSize() - region.destinationOffset()) {
-                        throw new IllegalArgumentException("Transfer destination region exceeds buffer size in " + pass.id());
+                    if (pass.transferRegion().isPresent()) {
+                        var region = pass.transferRegion().get();
+                        if (region.sourceOffset() > sourceDescriptor.byteSize()
+                                || region.length() > sourceDescriptor.byteSize() - region.sourceOffset()) {
+                            throw new IllegalArgumentException(
+                                    "Transfer source region exceeds buffer size in " + pass.id());
+                        }
+                        if (region.destinationOffset() > descriptor.byteSize()
+                                || region.length() > descriptor.byteSize() - region.destinationOffset()) {
+                            throw new IllegalArgumentException(
+                                    "Transfer destination region exceeds buffer size in " + pass.id());
+                        }
+                    } else if (sourceDescriptor.byteSize() != descriptor.byteSize()) {
+                        throw new IllegalArgumentException(
+                                "Whole-buffer transfer requires equal source and destination sizes in " + pass.id());
                     }
                 }
                 String previous = producers.putIfAbsent(output.resource(), pass.id());
