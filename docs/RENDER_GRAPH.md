@@ -391,3 +391,12 @@ native buffer adapter does not make compute or storage-buffer graph execution
 available. Buffer binding into a render pipeline and graph buffer-version slots
 are also still pending. The descriptor's alignment remains metadata for future
 binding-offset validation; allocation size is not rounded or silently changed.
+
+
+The native buffer owner also exposes bounded upload and buffer-to-buffer copy
+operations using RenderPearl's `CommandEncoder.writeToBuffer` and
+`copyToBuffer`. Both operations validate ranges without overflow, verify the
+required copy-destination/source usage flags, and submit their own encoder.
+These are explicit transfer helpers; they are not yet integrated into graph
+pass scheduling or a unified frame submission batch. Callers must serialize
+them with other work that accesses the same buffers.
