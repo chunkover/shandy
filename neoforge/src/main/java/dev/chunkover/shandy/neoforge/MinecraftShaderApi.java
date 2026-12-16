@@ -13,6 +13,7 @@ import com.mojang.renderpearl.api.pipeline.ShaderType;
 import dev.chunkover.shandy.api.ShaderBindingLayout;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.resources.Identifier;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
