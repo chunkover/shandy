@@ -62,9 +62,12 @@ versions. A resource version has exactly one producer.
 
 Each pass declares named `InputSlot` and `OutputSlot` entries. A slot has a
 `SlotType` describing accepted pixel formats and optional exact dimensions
-and sample count (zero means unconstrained). Compilation checks these
-constraints against the referenced resource descriptor, in addition to
-sampled/attachment usage and ownership rules.
+and sample count (zero means unconstrained). Input slots additionally declare
+an `InputAccess`: `SAMPLED` (the default) requires sampled usage, while
+`ATTACHMENT_LOAD` represents the previous contents of an attachment and
+requires the matching color/depth attachment usage. The latter is not a shader
+texture binding. Compilation checks slot constraints, access usage, and
+ownership rules against the referenced resource descriptor.
 
 Each output slot also carries explicit `AttachmentOps`:
 - `LOAD` preserves the previous attachment contents and therefore requires
@@ -75,7 +78,7 @@ Each output slot also carries explicit `AttachmentOps`:
 - `DISCARD` declares that the result will not be consumed or exported.
 
 The default output-slot constructor uses `CLEAR + STORE`. The compiler rejects
-a `LOAD` without its previous version, a discarded version that has a reader,
+a `LOAD` without an `ATTACHMENT_LOAD` input for its previous version, a discarded version that has a reader,
 and a discarded exported resource. These are graph-level semantic checks;
 loader adapters must still map the declared operations to native attachment
 load/store behavior before claiming full support.
