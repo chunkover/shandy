@@ -190,4 +190,4 @@ Acceptance criteria:
 
 - [x] Add a separate typed SSA buffer graph, usage validation, deterministic dependency compiler, transient buffer live-interval/alias planner, backend capability-gated allocation, and scoped pass executor with lease retention.
 - [x] Add a unified typed texture-and-buffer graph compiler, merged dependency schedule, combined scoped executor, and transactional dual-allocation runtime.
-- [ ] Integrate mixed graph pass recording into one native GPU command encoder and frame submission path.
+- [x] Add Fabric and NeoForge mixed-graph adapters that record texture and buffer commands through one RenderPearl command encoder and one submission; buffer uploads/copies join the active batch.
