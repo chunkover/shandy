@@ -74,18 +74,20 @@ class ComputePipelineRuntimeTest {
 
     @Test
     void keepsSourceSnapshotLeasedUntilCompilationCompletes() {
-        var repository = new ShaderSourceRepository(sources("void main() {}"));
+        var repository = new ShaderSourceRepository();
+        var oldDisposed = new java.util.concurrent.atomic.AtomicInteger();
+        repository.publish(sources("void main() {}"), oldDisposed::incrementAndGet);
         var compilation = new CompletableFuture<Optional<TestPipeline>>();
         var runtime = new ComputePipelineRuntime<TestPipeline>(
                 repository, Runnable::run, Runnable::run, (ignored, source) -> compilation);
 
         var reload = runtime.reload(descriptor());
         repository.publish(sources("void main() { uint x = 1u; }"));
-        assertEquals(1, repository.retainedGenerationCount());
+        assertEquals(0, oldDisposed.get());
 
         compilation.complete(Optional.of(new TestPipeline()));
         assertTrue(reload.join().published());
-        assertEquals(1, repository.retainedGenerationCount());
+        assertEquals(1, oldDisposed.get());
 
         runtime.close();
         repository.close();
