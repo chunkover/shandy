@@ -269,6 +269,15 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             ensureRecording();
             Objects.requireNonNull(context, "context");
             Objects.requireNonNull(extent, "extent");
+            boolean computePass = context.pass().texturePass()
+                    .map(pass -> pass.kind() == dev.chunkover.shandy.api.VersionedRenderGraph.PassKind.COMPUTE)
+                    .orElse(false)
+                    || context.pass().bufferPass()
+                    .map(pass -> pass.kind() == dev.chunkover.shandy.api.VersionedBufferGraph.PassKind.COMPUTE)
+                    .orElse(false);
+            if (!computePass) {
+                throw new IllegalArgumentException("Compute pipelines can only dispatch from COMPUTE graph passes");
+            }
             ComputePipelineDescriptor descriptor = pipeline.descriptor();
             ComputeDispatch dispatch = descriptor.dispatchFor(extent, backend.limits());
             ShaderBindingResolver.ResolvedBindings bindings =
