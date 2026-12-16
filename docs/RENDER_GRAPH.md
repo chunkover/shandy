@@ -322,3 +322,20 @@ NeoForge currently advertises `BUFFER_RESOURCES`; no native GPU buffer
 factory, binding layout, shader binding, upload/copy command, or graph buffer
 slot integration is claimed yet. The standalone allocator must not be treated
 as proof that a native buffer can currently be created on either loader.
+
+## Shader binding layout contract
+
+`ShaderBindingLayout` is the common immutable description of shader-visible
+resources. Bindings are sorted deterministically by group and binding index,
+and duplicate names or locations are rejected. Each binding declares its
+resource kind, access mode, shader-stage visibility, and either a minimum
+buffer binding size or accepted texture formats. Convenience factories cover
+uniform buffers, storage buffers, sampled textures, storage textures, and
+samplers.
+
+This is metadata and validation only: native bind-group creation, dynamic
+offset binding, texture/sampler pairing, storage access synchronization, and
+loader-specific pipeline layout compilation are not implemented by this type.
+It is intended to become the shared contract used by graphics and compute
+pipeline descriptors rather than introducing separate incompatible binding
+systems.
