@@ -221,12 +221,16 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
         }
 
         public ComputePipelineDescriptor descriptor() {
-            return value().descriptor;
+            return entry().descriptor;
         }
 
         public T value() {
+            return entry().pipeline;
+        }
+
+        private PipelineEntry<T> entry() {
             if (closed.get()) throw new IllegalStateException("Compute pipeline lease is closed");
-            return lease.value().pipeline;
+            return lease.value();
         }
 
         public long generation() {
