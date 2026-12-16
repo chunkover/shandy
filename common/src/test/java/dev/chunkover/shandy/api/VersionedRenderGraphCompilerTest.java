@@ -201,6 +201,29 @@ class VersionedRenderGraphCompilerTest {
     }
 
     @Test
+    void acceptsAttachmentLoadFromExternallySeededHistoryVersionZero() {
+        var historyDepth = new RenderResourceDescriptor("test:history_depth",
+                RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.HISTORY);
+        var depthType = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.DEPTH32F), 1280, 720, 1);
+        var pass = new VersionedRenderGraph.Pass("test:history_load",
+                List.of(new VersionedRenderGraph.InputSlot("previous",
+                        new VersionedRenderGraph.ResourceVersion("test:history_depth", 0), depthType,
+                        VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
+                List.of(new VersionedRenderGraph.OutputSlot("next",
+                        new VersionedRenderGraph.ResourceVersion("test:history_depth", 1), depthType,
+                        new VersionedRenderGraph.AttachmentOps(
+                                VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                VersionedRenderGraph.AttachmentStoreOp.STORE))));
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(historyDepth), List.of(pass)));
+        assertEquals(List.of("test:history_load"),
+                compiled.orderedPasses().stream().map(VersionedRenderGraph.Pass::id).toList());
+    }
+
+    @Test
     void rejectsUnpairedAttachmentLoadInput() {
         var depth = new RenderResourceDescriptor("test:depth",
                 RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
