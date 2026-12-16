@@ -38,7 +38,10 @@ public final class BufferGraphRuntime {
         public BufferLifetimePlanner.Plan allocationPlan() { return plan; }
 
         public Set<RenderCapability> requiredCapabilities() {
-            EnumSet<RenderCapability> required = EnumSet.of(RenderCapability.BUFFER_RESOURCES);
+            EnumSet<RenderCapability> required = EnumSet.noneOf(RenderCapability.class);
+            if (!compiled.resources().isEmpty() || !compiled.orderedPasses().isEmpty()) {
+                required.add(RenderCapability.BUFFER_RESOURCES);
+            }
             if (compiled.orderedPasses().stream().anyMatch(
                     pass -> pass.kind() == VersionedBufferGraph.PassKind.COMPUTE)
                     || compiled.resources().stream().anyMatch(d ->
