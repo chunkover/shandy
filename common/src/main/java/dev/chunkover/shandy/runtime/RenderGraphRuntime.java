@@ -1,0 +1,114 @@
+package dev.chunkover.shandy.runtime;
+
+import dev.chunkover.shandy.api.TransientResourcePlanner;
+import dev.chunkover.shandy.api.VersionedRenderGraph;
+import dev.chunkover.shandy.api.VersionedRenderGraphCompiler;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Loader-independent orchestration for compiling, planning, allocating, and
+ * executing a versioned render graph.
+ *
+ * <p>The platform supplies only native transient resource creation/destruction,
+ * external resource resolution, and pass recording. Graph validation and
+ * lifetime planning remain in common.</p>
+ */
+public final class RenderGraphRuntime {
+    private RenderGraphRuntime() {}
+
+    /** Validates a graph and computes its immutable transient allocation plan. */
+    public static PreparedGraph prepare(VersionedRenderGraph graph) {
+        Objects.requireNonNull(graph, "graph");
+        VersionedRenderGraphCompiler.CompiledGraph compiled = VersionedRenderGraphCompiler.compile(graph);
+        TransientResourcePlanner.Plan plan = TransientResourcePlanner.plan(compiled);
+        return new PreparedGraph(compiled, plan);
+    }
+
+    public static final class PreparedGraph {
+        private final VersionedRenderGraphCompiler.CompiledGraph compiled;
+        private final TransientResourcePlanner.Plan allocationPlan;
+
+        private PreparedGraph(VersionedRenderGraphCompiler.CompiledGraph compiled,
+                              TransientResourcePlanner.Plan allocationPlan) {
+            this.compiled = compiled;
+            this.allocationPlan = allocationPlan;
+        }
+
+        public VersionedRenderGraphCompiler.CompiledGraph compiled() { return compiled; }
+        public TransientResourcePlanner.Plan allocationPlan() { return allocationPlan; }
+
+        /** Materializes this graph's transient resources through a platform factory. */
+        public <T> AllocatedGraph<T> allocate(ResourceRegistry<T> registry,
+                                               TransientResourceAllocator.ResourceFactory<T> factory) {
+            TransientResourceAllocator.AllocationSet<T> allocations =
+                    TransientResourceAllocator.allocate(allocationPlan, registry, factory);
+            return new AllocatedGraph<>(compiled, allocations);
+        }
+    }
+
+    /** Owns transient allocations for a prepared graph. */
+    public static final class AllocatedGraph<T> implements AutoCloseable {
+        private final VersionedRenderGraphCompiler.CompiledGraph compiled;
+        private final TransientResourceAllocator.AllocationSet<T> allocations;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        private AllocatedGraph(VersionedRenderGraphCompiler.CompiledGraph compiled,
+                               TransientResourceAllocator.AllocationSet<T> allocations) {
+            this.compiled = compiled;
+            this.allocations = allocations;
+        }
+
+        public VersionedRenderGraphCompiler.CompiledGraph compiled() {
+            ensureOpen();
+            return compiled;
+        }
+
+        public int physicalAllocationCount() {
+            ensureOpen();
+            return allocations.physicalAllocationCount();
+        }
+
+        /**
+         * Records all graph passes while retaining resource leases. The caller
+         * must submit or discard recorded GPU commands before closing the
+         * returned scope. The allocated graph itself remains reusable.
+         */
+        public ExecutionScope<T> executeScoped(
+                RenderGraphExecutor.ResourceResolver<T> externalResources,
+                RenderGraphExecutor.PassExecutor<T> passExecutor
+        ) {
+            ensureOpen();
+            return new ExecutionScope<>(RenderGraphExecutor.executeScoped(
+                    compiled, allocations, externalResources, passExecutor));
+        }
+
+        private void ensureOpen() {
+            if (closed.get()) throw new IllegalStateException("Allocated render graph is closed");
+        }
+
+        /** Retires transient allocations; outstanding execution leases defer destruction. */
+        @Override public void close() {
+            if (closed.compareAndSet(false, true)) allocations.close();
+        }
+    }
+
+    /** Keeps all graph resource leases alive until recorded work has been submitted or discarded. */
+    public static final class ExecutionScope<T> implements AutoCloseable {
+        private final RenderGraphExecutor.ExecutionScope<T> delegate;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        private ExecutionScope(RenderGraphExecutor.ExecutionScope<T> delegate) {
+            this.delegate = delegate;
+        }
+
+        public RenderGraphExecutor.ExecutionResult result() {
+            if (closed.get()) throw new IllegalStateException("Graph execution scope is closed");
+            return delegate.result();
+        }
+
+        @Override public void close() {
+            if (closed.compareAndSet(false, true)) delegate.close();
+        }
+    }
+}
