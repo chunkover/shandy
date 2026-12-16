@@ -117,7 +117,8 @@ class VersionedRenderGraphCompilerTest {
                         new VersionedRenderGraph.ResourceVersion("test:history", 1), COLOR)));
         var update = new VersionedRenderGraph.Pass("test:update",
                 List.of(new VersionedRenderGraph.InputSlot("previous",
-                        new VersionedRenderGraph.ResourceVersion("test:history", 1), COLOR)),
+                        new VersionedRenderGraph.ResourceVersion("test:history", 1), COLOR,
+                        VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
                 List.of(new VersionedRenderGraph.OutputSlot("next",
                         new VersionedRenderGraph.ResourceVersion("test:history", 2), COLOR,
                         new VersionedRenderGraph.AttachmentOps(
@@ -177,25 +178,25 @@ class VersionedRenderGraphCompilerTest {
         var depth = new RenderResourceDescriptor("test:depth",
                 RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
                 Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
-                RenderResourceDescriptor.Ownership.HISTORY);
+                RenderResourceDescriptor.Ownership.TRANSIENT);
         var depthType = new VersionedRenderGraph.SlotType(
                 Set.of(RenderResourceDescriptor.Format.DEPTH32F), 1280, 720, 1);
         var pass = new VersionedRenderGraph.Pass("test:depth_load",
-                List.of(new VersionedRenderGraph.InputSlot("previous_depth",
+                List.of(new VersionedRenderGraph.InputSlot("previous",
                         new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType,
                         VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
-                List.of(new VersionedRenderGraph.OutputSlot("next_depth",
+                List.of(new VersionedRenderGraph.OutputSlot("next",
                         new VersionedRenderGraph.ResourceVersion("test:depth", 2), depthType,
                         new VersionedRenderGraph.AttachmentOps(
                                 VersionedRenderGraph.AttachmentLoadOp.LOAD,
                                 VersionedRenderGraph.AttachmentStoreOp.STORE))));
-        var seed = new VersionedRenderGraph.Pass("test:depth_seed",
+        var seed = new VersionedRenderGraph.Pass("test:seed",
                 List.of(),
-                List.of(new VersionedRenderGraph.OutputSlot("first_depth",
+                List.of(new VersionedRenderGraph.OutputSlot("first",
                         new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType)));
         var compiled = VersionedRenderGraphCompiler.compile(
                 new VersionedRenderGraph(List.of(depth), List.of(pass, seed)));
-        assertEquals(List.of("test:depth_seed", "test:depth_load"),
+        assertEquals(List.of("test:seed", "test:depth_load"),
                 compiled.orderedPasses().stream().map(VersionedRenderGraph.Pass::id).toList());
     }
 
