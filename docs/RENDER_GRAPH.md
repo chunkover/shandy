@@ -83,6 +83,7 @@ black for color and depth 1.0. `AttachmentClearValue.color(...)` and
 values; depth is validated in `[0, 1]` and stencil in `[0, 255]`. The
 compiler rejects a `LOAD` without an `ATTACHMENT_LOAD` input for its previous
 version, a discarded version that has a reader, and a discarded exported
+resource. Version 1 may load externally seeded version 0 from a history
 resource. These are graph-level semantic checks; loader adapters must map
 the declared operations and clear values to native attachment behavior.
 
