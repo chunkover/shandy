@@ -89,6 +89,17 @@ final class MinecraftFullscreenPass {
         return LAYOUT;
     }
 
+    static RenderPassLayout layout(RenderResourceDescriptor.Format format) {
+        Objects.requireNonNull(format, "format");
+        return switch (format) {
+            case RGBA8 -> LAYOUT;
+            case RGBA16F -> RenderPassLayout.simple(
+                    "Shandy Fullscreen RGBA16F", GpuFormat.RGBA16_FLOAT, 1);
+            case DEPTH32F -> throw new IllegalArgumentException(
+                    "Fullscreen color pipelines cannot target DEPTH32F");
+        };
+    }
+
     /**
      * Records one typed graph color pass into the currently active batch.
      *
