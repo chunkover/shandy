@@ -141,10 +141,10 @@ final class MinecraftFullscreenPass {
         if (inputView == outputView) {
             throw new IllegalArgumentException("Graph pass input and output views must be distinct");
         }
-        RenderPassLayout graphLayout = RenderPassLayout.simple(
-                "Shandy Graph " + outputDescriptor.format(),
-                graphGpuFormat(outputDescriptor.format()),
-                outputDescriptor.samples());
+        RenderPassLayout graphLayout = layout(outputDescriptor.format());
+        if (outputDescriptor.samples() != 1) {
+            throw new UnsupportedOperationException("Native fullscreen graph passes currently require one sample");
+        }
         record(device, pipeline, inputView, outputView, sampler,
                 outputDescriptor.width(), outputDescriptor.height(), graphLayout);
     }
