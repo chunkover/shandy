@@ -77,11 +77,14 @@ Each output slot also carries explicit `AttachmentOps`:
 - `STORE` preserves the produced contents for later consumers;
 - `DISCARD` declares that the result will not be consumed or exported.
 
-The default output-slot constructor uses `CLEAR + STORE`. The compiler rejects
-a `LOAD` without an `ATTACHMENT_LOAD` input for its previous version, a discarded version that has a reader,
-and a discarded exported resource. These are graph-level semantic checks;
-loader adapters must still map the declared operations to native attachment
-load/store behavior before claiming full support.
+The default output-slot constructor uses `CLEAR + STORE` with transparent
+black for color and depth 1.0. `AttachmentClearValue.color(...)` and
+`AttachmentClearValue.depth(...)` allow callers to provide explicit clear
+values; depth is validated in `[0, 1]` and stencil in `[0, 255]`. The
+compiler rejects a `LOAD` without an `ATTACHMENT_LOAD` input for its previous
+version, a discarded version that has a reader, and a discarded exported
+resource. These are graph-level semantic checks; loader adapters must map
+the declared operations and clear values to native attachment behavior.
 
 Every produced version N greater than one must consume version N-1 in the
 same pass to preserve the SSA update chain. This predecessor dependency is
