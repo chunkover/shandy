@@ -143,6 +143,7 @@ Acceptance criteria:
 - [x] Model loader-neutral GRAPHICS/COMPUTE pass kinds and STORAGE_READ/storage-write access semantics in the versioned graph compiler; native compute allocation and dispatch remain pending.
 - [x] Add explicit backend capability flags for compute, storage, multiple color attachments, and buffers; gate graph allocation on required compute/storage capabilities.
 - [x] Add a typed loader-neutral buffer descriptor, lease-aware allocation/retirement, and backend capability-gated buffer allocation entry point; native Fabric/NeoForge buffer creation and graph slot integration remain pending.
+- [x] Define a common immutable shader binding layout for uniform/storage buffers, sampled/storage textures, samplers, access modes, visibility, and deterministic binding locations; native bind-group creation remains pending.
 - [x] Map graph color/depth attachment LOAD, CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors, with dedicated previous-version inputs for LOAD.
 - [x] Add loader-neutral configurable color/depth/stencil attachment clear values and map them to RenderPearl clear descriptors.
 - [x] Support in-place transient SSA version storage for attachment LOAD when the previous version has no later readers; reject unsafe overwrites.
