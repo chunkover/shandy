@@ -57,7 +57,7 @@ class UnifiedRenderGraphRuntimeTest {
                 new VersionedBufferGraph(List.of(buffer), List.of(bufferConsume))));
 
         var registry = new ResourceRegistry<Object>();
-        Object textureValue = new Object();
+        TestTexture textureValue = new TestTexture();
         BufferResourceAccess bufferValue = new TestBuffer();
         AtomicInteger destroyed = new AtomicInteger();
         var textureHandle = registry.register("test:texture", ResourceOwner.SHANDY,
@@ -73,8 +73,10 @@ class UnifiedRenderGraphRuntimeTest {
                     order.add(context.pass().id());
                     if (context.pass().id().equals("test:produce")) {
                         assertSame(textureValue, context.textureOutput("color").value());
+                        assertSame(textureValue.view(), context.textureOutput("color").view());
                     } else {
                         assertSame(textureValue, context.textureInput("color").value());
+                        assertSame(textureValue.view(), context.textureInput("color").view());
                         assertSame(bufferValue, context.bufferInput("data").value());
                         assertEquals(256, context.bufferInput("data").access().size());
                     }
@@ -207,6 +209,14 @@ class UnifiedRenderGraphRuntimeTest {
                         new VersionedBufferGraph(List.of(buffer), List.of(bufferA, bufferB)))));
     }
 
+
+
+    private static final class TestTexture implements TextureResourceAccess {
+        private final Object nativeView = new Object();
+        @Override public int width() { return 32; }
+        @Override public int height() { return 32; }
+        @Override public Object view() { return nativeView; }
+    }
 
     private static final class TestBuffer implements BufferResourceAccess {
         @Override public long size() { return 256; }
