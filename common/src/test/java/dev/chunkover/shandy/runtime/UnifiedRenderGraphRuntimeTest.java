@@ -107,27 +107,50 @@ class UnifiedRenderGraphRuntimeTest {
 
     @Test
     void replansTransientTextureLifetimesAgainstMergedCrossDomainOrder() {
-        var a = color("test:a", RenderResourceDescriptor.Ownership.TRANSIENT);
-        var b = color("test:b", RenderResourceDescriptor.Ownership.TRANSIENT);
+        var a = new RenderResourceDescriptor("test:a", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var b = new RenderResourceDescriptor("test:b", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
         var textureGraph = new VersionedRenderGraph(List.of(a, b), List.of(
-                textureOutput("test:a_produce_a", "test:a", 1),
-                textureInput("test:b_consume_a", "test:a", 1),
-                textureOutput("test:z_produce_b", "test:b", 1),
-                textureInput("test:zz_consume_b", "test:b", 1)));
+                new VersionedRenderGraph.Pass("test:a_produce_a", List.of(), List.of(
+                        new VersionedRenderGraph.OutputSlot("a",
+                                new VersionedRenderGraph.ResourceVersion("test:a", 1),
+                                VersionedRenderGraph.SlotType.anyColor(),
+                                VersionedRenderGraph.AttachmentOps.storageWrite())),
+                        VersionedRenderGraph.PassKind.COMPUTE),
+                new VersionedRenderGraph.Pass("test:b_consume_a", List.of(
+                        new VersionedRenderGraph.InputSlot("a",
+                                new VersionedRenderGraph.ResourceVersion("test:a", 1),
+                                VersionedRenderGraph.SlotType.anyColor(),
+                                VersionedRenderGraph.InputAccess.STORAGE_READ)), List.of(),
+                        VersionedRenderGraph.PassKind.COMPUTE),
+                new VersionedRenderGraph.Pass("test:z_produce_b", List.of(), List.of(
+                        new VersionedRenderGraph.OutputSlot("b",
+                                new VersionedRenderGraph.ResourceVersion("test:b", 1),
+                                VersionedRenderGraph.SlotType.anyColor(),
+                                VersionedRenderGraph.AttachmentOps.storageWrite())),
+                        VersionedRenderGraph.PassKind.COMPUTE),
+                new VersionedRenderGraph.Pass("test:zz_consume_b", List.of(
+                        new VersionedRenderGraph.InputSlot("b",
+                                new VersionedRenderGraph.ResourceVersion("test:b", 1),
+                                VersionedRenderGraph.SlotType.anyColor(),
+                                VersionedRenderGraph.InputAccess.STORAGE_READ)), List.of(),
+                        VersionedRenderGraph.PassKind.COMPUTE)));
 
         var signal = new BufferResourceDescriptor("test:signal", 128, 16,
-                Set.of(BufferResourceDescriptor.Usage.VERTEX,
-                        BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                Set.of(BufferResourceDescriptor.Usage.STORAGE),
                 BufferResourceDescriptor.Lifetime.PERSISTENT);
         var bufferGraph = new VersionedBufferGraph(List.of(signal), List.of(
-                new VersionedBufferGraph.Pass("test:z_produce_b", VersionedBufferGraph.PassKind.TRANSFER,
+                new VersionedBufferGraph.Pass("test:z_produce_b", VersionedBufferGraph.PassKind.COMPUTE,
                         List.of(), List.of(new VersionedBufferGraph.OutputSlot("signal",
                                 new VersionedBufferGraph.BufferVersion("test:signal", 1),
-                                VersionedBufferGraph.WriteAccess.COPY_DESTINATION))),
-                new VersionedBufferGraph.Pass("test:b_consume_a", VersionedBufferGraph.PassKind.GRAPHICS,
+                                VersionedBufferGraph.WriteAccess.STORAGE))),
+                new VersionedBufferGraph.Pass("test:b_consume_a", VersionedBufferGraph.PassKind.COMPUTE,
                         List.of(new VersionedBufferGraph.InputSlot("signal",
                                 new VersionedBufferGraph.BufferVersion("test:signal", 1),
-                                VersionedBufferGraph.ReadAccess.VERTEX)), List.of())));
+                                VersionedBufferGraph.ReadAccess.STORAGE)), List.of())));
 
         var prepared = UnifiedRenderGraphRuntime.prepare(new UnifiedRenderGraph(textureGraph, bufferGraph));
         assertEquals(List.of("test:a_produce_a", "test:z_produce_b",
