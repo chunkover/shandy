@@ -96,18 +96,23 @@ class UnifiedRenderGraphRuntimeTest {
     void rejectsMixedPassesWithIncompatibleExecutionKinds() {
         var texture = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
         var texturePass = textureOutput("test:mixed", "test:color", 1);
+        var sourceBuffer = new BufferResourceDescriptor("test:source", 128, 16,
+                Set.of(BufferResourceDescriptor.Usage.COPY_SOURCE),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
         var buffer = new BufferResourceDescriptor("test:data", 128, 16,
                 Set.of(BufferResourceDescriptor.Usage.COPY_DESTINATION),
                 BufferResourceDescriptor.Lifetime.PERSISTENT);
         var bufferPass = new VersionedBufferGraph.Pass("test:mixed",
-                VersionedBufferGraph.PassKind.TRANSFER, List.of(), List.of(
+                VersionedBufferGraph.PassKind.TRANSFER, List.of(new VersionedBufferGraph.InputSlot("source",
+                new VersionedBufferGraph.BufferVersion("test:source", 0),
+                VersionedBufferGraph.ReadAccess.COPY_SOURCE)), List.of(
                 new VersionedBufferGraph.OutputSlot("data",
                         new VersionedBufferGraph.BufferVersion("test:data", 1),
                         VersionedBufferGraph.WriteAccess.COPY_DESTINATION)));
         assertThrows(IllegalArgumentException.class, () -> UnifiedRenderGraphCompiler.compile(
                 new UnifiedRenderGraph(
                         new VersionedRenderGraph(List.of(texture), List.of(texturePass)),
-                        new VersionedBufferGraph(List.of(buffer), List.of(bufferPass)))));
+                        new VersionedBufferGraph(List.of(sourceBuffer, buffer), List.of(bufferPass)))));
     }
 
     @Test
@@ -247,6 +252,45 @@ class UnifiedRenderGraphRuntimeTest {
                 UnifiedRenderGraphExecutor::recordBufferTransfer);
         assertEquals(1, scope.result().executedPasses());
         assertArrayEquals(new byte[] { 1, 2, 3, 4 }, destination.bytes);
+        scope.close();
+        registry.close();
+    }
+
+
+    @Test
+    void recordsSubrangeBufferTransferFromDeclaredRegion() {
+        var sourceDescriptor = new BufferResourceDescriptor("test:source_range", 8, 4,
+                Set.of(BufferResourceDescriptor.Usage.COPY_SOURCE),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var destinationDescriptor = new BufferResourceDescriptor("test:destination_range", 8, 4,
+                Set.of(BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var transfer = new VersionedBufferGraph.Pass("test:copy_range",
+                VersionedBufferGraph.PassKind.TRANSFER,
+                List.of(new VersionedBufferGraph.InputSlot("source",
+                        new VersionedBufferGraph.BufferVersion("test:source_range", 0),
+                        VersionedBufferGraph.ReadAccess.COPY_SOURCE)),
+                List.of(new VersionedBufferGraph.OutputSlot("destination",
+                        new VersionedBufferGraph.BufferVersion("test:destination_range", 1),
+                        VersionedBufferGraph.WriteAccess.COPY_DESTINATION)),
+                java.util.Optional.of(new VersionedBufferGraph.TransferRegion(2, 3, 3)));
+        var compiled = UnifiedRenderGraphCompiler.compile(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(), List.of()),
+                new VersionedBufferGraph(List.of(sourceDescriptor, destinationDescriptor), List.of(transfer))));
+
+        var registry = new ResourceRegistry<Object>();
+        var source = new TransferBuffer(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+        var destination = new TransferBuffer(new byte[8]);
+        var sourceHandle = registry.register("test:source_range", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, source, () -> {});
+        var destinationHandle = registry.register("test:destination_range", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, destination, () -> {});
+        var scope = UnifiedRenderGraphExecutor.executeScoped(compiled, null, null,
+                (version, descriptor) -> { throw new AssertionError("No texture resources expected"); },
+                (version, descriptor) -> registry.acquire(
+                        version.resourceId().equals("test:source_range") ? sourceHandle : destinationHandle),
+                UnifiedRenderGraphExecutor::recordBufferTransfer);
+        assertArrayEquals(new byte[] { 0, 0, 0, 3, 4, 5, 0, 0 }, destination.bytes);
         scope.close();
         registry.close();
     }
