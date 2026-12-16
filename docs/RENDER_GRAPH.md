@@ -723,3 +723,49 @@ implementation, and the Minecraft backend does not advertise
 `COMPUTE_PASSES` or `STORAGE_RESOURCES`. A backend must query its real limits
 and provide native compilation, binding, synchronization, and dispatch before
 compute graphs can execute.
+
+
+### Compute source validation and pipeline lifetime
+
+`ComputePipelinePreparer.prepare(descriptor, source)` now combines compute-stage
+source lookup, recursive include expansion, and validation of the GLSL
+`layout(...) in;` local-size declaration against the descriptor. The initial
+validator requires explicit positive integer literals for
+`local_size_x`, `local_size_y`, and `local_size_z`. It ignores comments,
+rejects duplicate/missing dimensions, and fails closed on macro expressions
+and specialization-ID forms rather than assuming their resolved values.
+Compiler reflection or a macro-aware frontend is needed before those forms can
+be accepted safely.
+
+`ComputePipelineRuntime` now owns an empty-to-populated pipeline cache,
+newest-request-wins asynchronous publication, source-generation leases, and
+dispatch-time pipeline leases. A failed preprocessing or local-size validation
+does not replace the currently published pipeline. Retired pipelines are
+disposed only after outstanding dispatch scopes release their leases.
+
+### Optional native compute execution provider
+
+`ComputeExecutionBackend` defines the optional native-provider boundary:
+
+- `limits()` must return limits queried from the active GPU.
+- `compile(...)` compiles the already-prepared compute stage.
+- `beginBatch()` creates a command-recording batch.
+- `Batch.dispatch(...)` records dispatches without submitting.
+- `Batch.memoryBarrier(...)` records explicit resource visibility barriers.
+- `Batch.submit()` returns a completion stage that resolves only after GPU
+  execution has finished using the pipeline and bound resources.
+- Closing an unsubmitted batch discards its recorded work.
+
+A compute runtime constructed with this provider exposes
+`beginExecution()`. Its execution scope resolves graph bindings through
+`ShaderBindingResolver`, calculates device-limit-checked dispatch geometry,
+and records dispatches into the same batch. It rejects non-COMPUTE graph passes.
+The pipeline lease remains alive until the backend's GPU-completion stage
+finishes, not merely until CPU-side command submission.
+
+This is a real, testable common execution contract and lifecycle integration,
+but it is not itself a native graphics implementation. The stock Fabric and
+NeoForge RenderPearl adapters still do not provide compute pipeline creation,
+storage bindings, compute dispatch, or GPU-completion fences, and they do not
+advertise `COMPUTE_PASSES` or `STORAGE_RESOURCES`. No native compute execution
+is claimed until a backend implements this contract against an actual GPU API.
