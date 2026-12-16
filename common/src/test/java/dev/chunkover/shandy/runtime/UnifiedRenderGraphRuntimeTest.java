@@ -119,6 +119,23 @@ class UnifiedRenderGraphRuntimeTest {
         registry.close();
     }
 
+
+    @Test
+    void textureOnlyUnifiedGraphDoesNotRequireBufferBackendCapability() {
+        var texture = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.SAMPLED,
+                        RenderResourceDescriptor.Usage.COLOR_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var pass = new VersionedRenderGraph.Pass("test:render", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor())));
+        var prepared = UnifiedRenderGraphRuntime.prepare(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(texture), List.of(pass)),
+                new VersionedBufferGraph(List.of(), List.of())));
+        assertFalse(prepared.requiredCapabilities().contains(RenderCapability.BUFFER_RESOURCES));
+    }
+
     @Test
     void detectsCyclesIntroducedBySharedCrossDomainPassIds() {
         var texture = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
