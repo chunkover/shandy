@@ -3,13 +3,13 @@ package dev.chunkover.shandy.fabric;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
-import dev.chunkover.shandy.runtime.BufferResourceAccess;
+import dev.chunkover.shandy.runtime.NativeBufferResourceAccess;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
 
 /** Owns a native RenderPearl buffer created from a common buffer descriptor. */
-final class MinecraftGpuBuffer implements AutoCloseable, BufferResourceAccess {
+final class MinecraftGpuBuffer implements AutoCloseable, NativeBufferResourceAccess {
     private final GpuDevice device;
     private final GpuBuffer buffer;
     private boolean closed;
@@ -92,6 +92,11 @@ final class MinecraftGpuBuffer implements AutoCloseable, BufferResourceAccess {
             throw new IllegalArgumentException("Buffer range " + offset + "+" + length
                     + " exceeds capacity " + capacity);
         }
+    }
+
+    @Override
+    public GpuBuffer nativeBuffer() {
+        return buffer();
     }
 
     GpuBuffer buffer() {
