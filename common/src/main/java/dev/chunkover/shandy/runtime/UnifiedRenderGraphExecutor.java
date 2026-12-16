@@ -79,6 +79,40 @@ public final class UnifiedRenderGraphExecutor {
         }
     }
 
+    /**
+     * Records a full-buffer copy for a standalone TRANSFER pass.
+     *
+     * <p>The current graph contract models whole-buffer copies. A transfer
+     * pass must have exactly one COPY_SOURCE input and one COPY_DESTINATION
+     * output of equal size. Backend buffer access implementations decide how
+     * the copy is appended to the active command batch.</p>
+     */
+    public static void recordBufferTransfer(PassContext context) {
+        Objects.requireNonNull(context, "context");
+        if (context.pass().texturePass().isPresent()
+                || context.pass().bufferPass().isEmpty()
+                || context.pass().bufferPass().get().kind() != VersionedBufferGraph.PassKind.TRANSFER) {
+            throw new IllegalArgumentException("Expected a standalone buffer TRANSFER pass");
+        }
+        var pass = context.pass().bufferPass().orElseThrow();
+        if (pass.inputs().size() != 1 || pass.outputs().size() != 1) {
+            throw new IllegalArgumentException("Buffer transfer currently requires exactly one input and one output");
+        }
+        var input = pass.inputs().getFirst();
+        var output = pass.outputs().getFirst();
+        if (input.access() != VersionedBufferGraph.ReadAccess.COPY_SOURCE
+                || output.access() != VersionedBufferGraph.WriteAccess.COPY_DESTINATION) {
+            throw new IllegalArgumentException("Buffer transfer requires COPY_SOURCE and COPY_DESTINATION slots");
+        }
+        var source = context.bufferInput(input.name());
+        var destination = context.bufferOutput(output.name());
+        long size = source.descriptor().byteSize();
+        if (size != destination.descriptor().byteSize()) {
+            throw new IllegalArgumentException("Whole-buffer transfer requires equal source and destination sizes");
+        }
+        source.access().copyTo(0, destination.access(), 0, size);
+    }
+
     private static BoundTexture acquireTexture(VersionedRenderGraph.ResourceVersion version,
             Map<String, RenderResourceDescriptor> descriptors,
             RenderGraphRuntime.AllocatedGraph<Object> allocations,
