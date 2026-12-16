@@ -96,7 +96,7 @@ class VersionedRenderGraphCompilerTest {
         var pass = new VersionedRenderGraph.Pass("test:clear",
                 List.of(),
                 List.of(new VersionedRenderGraph.OutputSlot("target",
-                        new VersionedRenderGraph.ResourceVersion("test:target", 2), COLOR,
+                        new VersionedRenderGraph.ResourceVersion("test:target", 1), COLOR,
                         new VersionedRenderGraph.AttachmentOps(
                                 VersionedRenderGraph.AttachmentLoadOp.CLEAR,
                                 VersionedRenderGraph.AttachmentStoreOp.STORE))));
