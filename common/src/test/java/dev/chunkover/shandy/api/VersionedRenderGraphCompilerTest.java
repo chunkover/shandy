@@ -174,21 +174,23 @@ class VersionedRenderGraphCompilerTest {
 
     @Test
     void compilesDepthLoadWhenPreviousDepthVersionIsAnInput() {
-        var depth = resource("test:depth", RenderResourceDescriptor.Format.DEPTH32F,
+        var depth = new RenderResourceDescriptor("test:depth",
+                RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
                 RenderResourceDescriptor.Ownership.HISTORY);
         var depthType = new VersionedRenderGraph.SlotType(
                 Set.of(RenderResourceDescriptor.Format.DEPTH32F), 1280, 720, 1);
         var pass = new VersionedRenderGraph.Pass("test:depth_load",
                 List.of(new VersionedRenderGraph.InputSlot("previous_depth",
-                        new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType)),
+                        new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType,
+                        VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
                 List.of(new VersionedRenderGraph.OutputSlot("next_depth",
                         new VersionedRenderGraph.ResourceVersion("test:depth", 2), depthType,
                         new VersionedRenderGraph.AttachmentOps(
                                 VersionedRenderGraph.AttachmentLoadOp.LOAD,
                                 VersionedRenderGraph.AttachmentStoreOp.STORE))));
         var seed = new VersionedRenderGraph.Pass("test:depth_seed",
-                List.of(new VersionedRenderGraph.InputSlot("external_depth",
-                        new VersionedRenderGraph.ResourceVersion("test:depth", 0), depthType)),
+                List.of(),
                 List.of(new VersionedRenderGraph.OutputSlot("first_depth",
                         new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType)));
         var compiled = VersionedRenderGraphCompiler.compile(
