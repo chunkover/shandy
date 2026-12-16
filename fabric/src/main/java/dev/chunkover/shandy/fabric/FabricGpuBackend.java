@@ -88,6 +88,29 @@ final class FabricGpuBackend extends AbstractRenderBackend {
         });
     }
 
+    /** Creates a native RenderPearl buffer through the common lease-aware allocator. */
+    dev.chunkover.shandy.runtime.BufferResourceAllocator.Allocation<Object> allocateNativeBuffer(
+            dev.chunkover.shandy.api.BufferResourceDescriptor descriptor
+    ) {
+        renderThreadExecutor().assertRenderThread();
+        RenderSystem.assertOnRenderThread();
+        if (state() != BackendState.READY || device == null) {
+            throw new IllegalStateException("GPU backend must be ready before allocating buffers");
+        }
+        return allocateBufferResource(descriptor,
+                new dev.chunkover.shandy.runtime.BufferResourceAllocator.ResourceFactory<>() {
+                    @Override
+                    public Object create(dev.chunkover.shandy.api.BufferResourceDescriptor requested) {
+                        return MinecraftGpuBuffer.create(device, requested);
+                    }
+
+                    @Override
+                    public void destroy(Object resource) {
+                        ((MinecraftGpuBuffer) resource).close();
+                    }
+                });
+    }
+
     void runProbeOnce() {
         try {
             renderThreadExecutor().assertRenderThread();
