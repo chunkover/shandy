@@ -123,7 +123,7 @@ public final class ComputeShaderValidator {
                     result.append(current == '\n' ? '\n' : ' ');
                 }
             } else if (string) {
-                result.append(current);
+                result.append(current == '\n' ? '\n' : ' ');
                 if (escaped) escaped = false;
                 else if (current == '\\') escaped = true;
                 else if (current == '"') string = false;
