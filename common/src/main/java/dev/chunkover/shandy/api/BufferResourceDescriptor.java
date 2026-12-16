@@ -27,9 +27,6 @@ public record BufferResourceDescriptor(
         if (alignment <= 0 || (alignment & (alignment - 1)) != 0) {
             throw new IllegalArgumentException("Buffer alignment must be a positive power of two");
         }
-        if (byteSize % alignment != 0) {
-            throw new IllegalArgumentException("Buffer byteSize must be a multiple of its alignment");
-        }
         usages = Set.copyOf(usages);
         if (usages.isEmpty()) throw new IllegalArgumentException("A buffer must declare at least one usage");
     }
