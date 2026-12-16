@@ -194,6 +194,12 @@ public final class UnifiedRenderGraphExecutor {
             if (resource instanceof BufferResourceAccess access) return access;
             throw new IllegalStateException("Bound resource does not expose BufferResourceAccess");
         }
+        /** Returns the opaque native GPU buffer handle when this backend exposes one. */
+        public Object nativeBuffer() {
+            Object resource = lease.value();
+            if (resource instanceof NativeBufferResourceAccess access) return access.nativeBuffer();
+            throw new UnsupportedOperationException("Backend does not expose a native buffer handle");
+        }
     }
 
     public static final class ExecutionScope implements AutoCloseable {
