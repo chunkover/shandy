@@ -66,10 +66,23 @@ and sample count (zero means unconstrained). Compilation checks these
 constraints against the referenced resource descriptor, in addition to
 sampled/attachment usage and ownership rules.
 
-A pass that produces version N greater than one must also consume version N-1
-of the same logical resource. This makes updates explicit and gives the
-compiler an unambiguous dependency edge. A pass may read version N and write
-version N+1 without violating the no-read/write-same-version rule.
+Each output slot also carries explicit `AttachmentOps`:
+- `LOAD` preserves the previous attachment contents and therefore requires
+  the immediately preceding SSA version as an input to the same pass;
+- `CLEAR` initializes the output attachment with the pass clear value;
+- `DONT_CARE` declares that prior attachment contents are not needed;
+- `STORE` preserves the produced contents for later consumers;
+- `DISCARD` declares that the result will not be consumed or exported.
+
+The default output-slot constructor uses `CLEAR + STORE`. The compiler rejects
+a `LOAD` without its previous version, a discarded version that has a reader,
+and a discarded exported resource. These are graph-level semantic checks;
+loader adapters must still map the declared operations to native attachment
+load/store behavior before claiming full support.
+
+A pass may read version N and write version N+1 without violating the
+no-read/write-same-version rule. A new version initialized with `CLEAR` or
+`DONT_CARE` does not need to preserve the previous version.
 
 The versioned compiler:
 1. validates unique resource, pass, and produced-version identities;
@@ -190,4 +203,4 @@ For synchronous work, `execute` closes all acquired leases before returning. GPU
 
 This establishes loader-neutral scheduling and resource-binding lifetime semantics. Fabric and NeoForge now also provide an internal native fullscreen graph executor. It resolves one input and one output slot, binds a sampled color texture to `InSampler`, binds the output texture as a color attachment, records a fullscreen triangle into the shared RenderPearl command encoder, and submits once after all graph passes have been recorded. The pipeline is supplied per graph pass by the caller and must have been compiled for the output format's `RenderPassLayout`. The loader adapters expose matching `FULLSCREEN_COLOR` (RGBA8) and `FULLSCREEN_COLOR_RGBA16F` profiles for pipeline registration.
 
-The first native path is deliberately limited to exactly one sampled color input and one color output with matching resolved dimensions. Transient graph values are `MinecraftTransientTexture` instances; externally seeded values are supplied as native `GpuTextureView` values. Depth attachments, multiple color attachments, arbitrary shader binding layouts, Minecraft main-target import, attachment load/store controls, barriers/transitions, and automatic GPU-completion/fence tracking are not implemented. Leases remain held through command submission, but this must not be interpreted as a GPU-completion fence. A successful build does not establish actual rendered output; Fabric and NeoForge client verification remains separate.
+The first native path is deliberately limited to exactly one sampled color input and one color output with matching resolved dimensions. Transient graph values are `MinecraftTransientTexture` instances; externally seeded values are supplied as native `GpuTextureView` values. Depth attachments, multiple color attachments, arbitrary shader binding layouts, Minecraft main-target import, native attachment load/store mapping, barriers/transitions, and automatic GPU-completion/fence tracking are not implemented. The graph compiler now validates attachment load/store intent, but the current native fullscreen adapter still uses its fixed clear-and-store RenderPass behavior and must reject unsupported non-default operations until native mapping is implemented. Leases remain held through command submission, but this must not be interpreted as a GPU-completion fence. A successful build does not establish actual rendered output; Fabric and NeoForge client verification remains separate.
