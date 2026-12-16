@@ -101,7 +101,7 @@ Acceptance criteria:
 
 ## Phase 3 — Typed render graph
 
-Goal: evolve the ordered descriptor API into a validated dataflow model. The initial declaration/compiler layer and additive SSA-style versioned graph are implemented in `docs/RENDER_GRAPH.md`; neither compiler is yet connected to GPU execution.
+Goal: evolve the ordered descriptor API into a validated dataflow model. The declaration/compiler layer, SSA-style versioned graph, transient allocation, and first native fullscreen color-pass execution path are implemented in `docs/RENDER_GRAPH.md`; broader render-stage and attachment semantics remain open.
 
 - [x] Define initial typed resource descriptors, formats, dimensions, usages, and ownership classes (resource versions remain pending).
 - [x] Define immutable pass read/write declarations (typed slots and explicit resource versions remain pending).
@@ -131,7 +131,7 @@ Acceptance criteria:
 - [x] Materialize transient alias groups through the backend registry with lease-aware lifetime and transactional rollback.
 - [x] Add Fabric and NeoForge RenderPearl texture factories for single-sample RGBA8, RGBA16F, and DEPTH32F transient allocations; storage and multisampling are explicitly rejected.
 - [x] Add loader-neutral compiled pass dispatch with named slot resolution and execution-scoped resource leases that can remain alive across backend command recording and submission.
-- [ ] Connect graph slots to native RenderPearl render-pass attachment binding and command recording; loader-neutral dispatch is not yet native GPU graph execution.
+- [x] Connect typed graph color slots to native RenderPearl fullscreen color-pass attachment binding and shared command-encoder recording on Fabric and NeoForge (one sampled input, one color output; broader attachment semantics remain pending).
 - [ ] Eliminate dead passes and redundant copies when preconditions are proven.
 - [ ] Add pass fusion only with explicit semantic constraints.
 - [ ] Keep approximate quality changes separate and opt-in.
