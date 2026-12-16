@@ -61,7 +61,7 @@ public record ComputeDispatch(
         }
 
         public long total() {
-            return (long) x * y * z;
+            return Math.multiplyExact(Math.multiplyExact((long) x, y), z);
         }
     }
 }
