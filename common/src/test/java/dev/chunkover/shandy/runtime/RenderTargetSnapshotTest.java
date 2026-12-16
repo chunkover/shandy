@@ -18,6 +18,17 @@ class RenderTargetSnapshotTest {
     }
 
     @Test
+    void exposesAnOptionalBorrowedDepthView() {
+        Object color = new Object();
+        Object depth = new Object();
+        var snapshot = new RenderTargetSnapshot<>(7, 640, 360, color, java.util.Optional.of(depth));
+
+        assertSame(color, snapshot.colorView());
+        assertSame(depth, snapshot.depthView().orElseThrow());
+        assertTrue(new RenderTargetSnapshot<>(8, 640, 360, color).depthView().isEmpty());
+    }
+
+    @Test
     void acceptsFirstFrameAndSmallestPositiveDimensions() {
         Object view = new Object();
 
