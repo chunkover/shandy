@@ -1,0 +1,75 @@
+package dev.chunkover.shandy.neoforge;
+
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.chunkover.shandy.api.UnifiedRenderGraph;
+import dev.chunkover.shandy.runtime.BufferResourceAllocator;
+import dev.chunkover.shandy.runtime.TransientResourceAllocator;
+import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
+import dev.chunkover.shandy.runtime.UnifiedRenderGraphRuntime;
+
+import java.util.Objects;
+
+/**
+ * Public loader entry point for preparing, allocating, and executing mixed
+ * texture/buffer render graphs on Minecraft's render thread.
+ */
+public final class NeoForgeRenderGraphs {
+    private NeoForgeRenderGraphs() {}
+
+    /** Compiles both typed resource graphs and merges their pass schedule. */
+    public static UnifiedRenderGraphRuntime.PreparedGraph prepare(UnifiedRenderGraph graph) {
+        return UnifiedRenderGraphRuntime.prepare(Objects.requireNonNull(graph, "graph"));
+    }
+
+    /**
+     * Allocates transient textures and buffers using the active loader backend.
+     * Must be called on Minecraft's render thread after client GPU initialization.
+     */
+    public static UnifiedRenderGraphRuntime.AllocatedGraph allocate(
+            UnifiedRenderGraphRuntime.PreparedGraph prepared) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(prepared, "prepared");
+        var backend = NeoForgeRenderTargetEvents.requireGpuBackend();
+        return prepared.allocate(backend,
+                new TransientResourceAllocator.ResourceFactory<>() {
+                    @Override public Object create(dev.chunkover.shandy.api.RenderResourceDescriptor descriptor) {
+                        return MinecraftTransientTexture.create(RenderSystem.getDevice(), descriptor);
+                    }
+                    @Override public void destroy(Object resource) {
+                        ((MinecraftTransientTexture) resource).close();
+                    }
+                },
+                new BufferResourceAllocator.ResourceFactory<>() {
+                    @Override public Object create(dev.chunkover.shandy.api.BufferResourceDescriptor descriptor) {
+                        return MinecraftGpuBuffer.create(RenderSystem.getDevice(), descriptor);
+                    }
+                    @Override public void destroy(Object resource) {
+                        ((MinecraftGpuBuffer) resource).close();
+                    }
+                });
+    }
+
+    /**
+     * Records the merged graph in one RenderPearl encoder and submits once.
+     * The pass recorder must translate each declaration to compatible native
+     * commands; all graph resource leases remain alive through submission.
+     */
+    public static UnifiedRenderGraphExecutor.ExecutionResult execute(
+            UnifiedRenderGraphRuntime.AllocatedGraph graph,
+            UnifiedRenderGraphExecutor.TextureResolver textureResolver,
+            UnifiedRenderGraphExecutor.BufferResolver bufferResolver,
+            PassRecorder recorder) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(recorder, "recorder");
+        return MinecraftUnifiedRenderGraphExecutor.execute(RenderSystem.getDevice(), graph,
+                textureResolver, bufferResolver, recorder::record);
+    }
+
+    @FunctionalInterface
+    public interface PassRecorder {
+        void record(GpuDevice device, CommandEncoder encoder,
+                    UnifiedRenderGraphExecutor.PassContext context);
+    }
+}
