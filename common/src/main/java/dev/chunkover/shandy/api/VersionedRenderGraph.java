@@ -52,13 +52,36 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
         }
     }
 
-    public record OutputSlot(String name, ResourceVersion resource, SlotType type) {
+    public enum AttachmentLoadOp { LOAD, CLEAR, DONT_CARE }
+    public enum AttachmentStoreOp { STORE, DISCARD }
+
+    /** Explicit attachment behavior; defaults preserve conventional clear-and-store behavior. */
+    public record AttachmentOps(AttachmentLoadOp load, AttachmentStoreOp store) {
+        public AttachmentOps {
+            Objects.requireNonNull(load, "load");
+            Objects.requireNonNull(store, "store");
+        }
+
+        public static AttachmentOps clearAndStore() {
+            return new AttachmentOps(AttachmentLoadOp.CLEAR, AttachmentStoreOp.STORE);
+        }
+    }
+
+    public record OutputSlot(String name, ResourceVersion resource, SlotType type, AttachmentOps attachmentOps) {
+        public OutputSlot(String name, ResourceVersion resource, SlotType type) {
+            this(name, resource, type, AttachmentOps.clearAndStore());
+        }
+
         public OutputSlot {
             requireSlotName(name);
             Objects.requireNonNull(resource, "resource");
             Objects.requireNonNull(type, "type");
+            Objects.requireNonNull(attachmentOps, "attachmentOps");
             if (resource.version() == 0) {
                 throw new IllegalArgumentException("Graph outputs must create a positive resource version");
+            }
+            if (attachmentOps.load() == AttachmentLoadOp.LOAD && resource.version() == 1) {
+                throw new IllegalArgumentException("LOAD requires a previous resource version");
             }
         }
     }
