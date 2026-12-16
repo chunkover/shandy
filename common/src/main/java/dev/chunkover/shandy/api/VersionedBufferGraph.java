@@ -74,9 +74,8 @@ public record VersionedBufferGraph(List<BufferResourceDescriptor> resources, Lis
                             || s.access() == ReadAccess.INDIRECT)) {
                 throw new IllegalArgumentException("Compute passes cannot declare graphics/indirect inputs");
             }
-            if (kind == PassKind.GRAPHICS && outputs.stream().anyMatch(
-                    s -> s.access() != WriteAccess.COPY_DESTINATION)) {
-                throw new IllegalArgumentException("Graphics buffer outputs currently require explicit transfer destinations");
+            if (kind == PassKind.GRAPHICS && !outputs.isEmpty()) {
+                throw new IllegalArgumentException("Graphics passes cannot produce buffer resources in the current backend contract");
             }
             if (kind == PassKind.COMPUTE && outputs.stream().anyMatch(
                     s -> s.access() != WriteAccess.STORAGE)) {
