@@ -64,7 +64,7 @@ class ComputeShaderValidatorTest {
         assertCode("layout(local_size_x=8, local_size_y=4, local_size_z=2) in;\n"
                         + "layout(local_size_x=8, local_size_y=4, local_size_z=2) in;",
                 ComputeShaderValidator.Code.MULTIPLE_LOCAL_SIZE_LAYOUTS);
-        var vertex = new ShaderProgramPreprocessor.StageSource(ShaderStage.VERTEX, "void main() {}", Map.of());
+        var vertex = new ShaderProgramPreprocessor.StageSource(ShaderStage.VERTEX, "void main() {}", List.of());
         var result = ComputeShaderValidator.validate(vertex, DESCRIPTOR);
         assertEquals(ComputeShaderValidator.Code.WRONG_SHADER_STAGE,
                 result.diagnostic().orElseThrow().code());
