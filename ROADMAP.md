@@ -189,4 +189,5 @@ Acceptance criteria:
 - Claiming compatibility without actual test results.
 
 - [x] Add a separate typed SSA buffer graph, usage validation, deterministic dependency compiler, transient buffer live-interval/alias planner, backend capability-gated allocation, and scoped pass executor with lease retention.
-- [ ] Integrate texture and buffer slots into one mixed graph executor and frame submission path.
+- [x] Add a unified typed texture-and-buffer graph compiler, merged dependency schedule, combined scoped executor, and transactional dual-allocation runtime.
+- [ ] Integrate mixed graph pass recording into one native GPU command encoder and frame submission path.
