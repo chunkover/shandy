@@ -699,3 +699,27 @@ passes that do not match the automatic single-source/single-destination copy
 shape. Matching transfer passes are recorded automatically. Compute passes
 still require a backend implementation and are not executed by the stock
 Minecraft adapter.
+
+
+### Compute dispatch geometry
+
+The common API now resolves a logical workload extent into a validated dispatch
+geometry through `ComputePipelineDescriptor.dispatchFor(extent, limits)`.
+The result contains the original logical extent, declared local workgroup size,
+and rounded-up workgroup counts. For example, a logical extent of
+`(17, 9, 3)` with a local size of `(8, 4, 2)` resolves to `(3, 3, 2)`
+workgroups. Shaders must guard invocations against the original logical extent
+because the final workgroup can contain excess lanes.
+
+`ComputeLimits` represents limits queried from the active device: per-axis
+local sizes, total local invocations, and per-axis dispatch counts. The planner
+rejects workgroup or dispatch geometry that exceeds those limits before native
+command recording. `conservativeDefaults()` is only a planning/test baseline;
+it is not evidence of device support and must not replace backend limit queries.
+
+This closes the common dispatch-sizing and validation gap only. There is still
+no stock Fabric/NeoForge native compute pipeline, storage binding, or dispatch
+implementation, and the Minecraft backend does not advertise
+`COMPUTE_PASSES` or `STORAGE_RESOURCES`. A backend must query its real limits
+and provide native compilation, binding, synchronization, and dispatch before
+compute graphs can execute.
