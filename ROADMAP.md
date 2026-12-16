@@ -130,7 +130,7 @@ Acceptance criteria:
 - [x] Produce deterministic alias groups for compatible transient resources with non-overlapping live intervals.
 - [x] Materialize transient alias groups through the backend registry with lease-aware lifetime and transactional rollback.
 - [x] Add Fabric and NeoForge RenderPearl texture factories for single-sample RGBA8, RGBA16F, and DEPTH32F transient allocations; storage and multisampling are explicitly rejected.
-- [x] Add loader-neutral compiled pass dispatch with named slot resolution and pass-scoped resource leases.
+- [x] Add loader-neutral compiled pass dispatch with named slot resolution and execution-scoped resource leases that can remain alive across backend command recording and submission.
 - [ ] Connect graph slots to native RenderPearl render-pass attachment binding and command recording; loader-neutral dispatch is not yet native GPU graph execution.
 - [ ] Eliminate dead passes and redundant copies when preconditions are proven.
 - [ ] Add pass fusion only with explicit semantic constraints.
