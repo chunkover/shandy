@@ -38,13 +38,23 @@ class BufferLifetimePlannerTest {
                 List.of(new VersionedBufferGraph.OutputSlot("target",
                         new VersionedBufferGraph.BufferVersion("test:a", 1),
                         VersionedBufferGraph.WriteAccess.COPY_DESTINATION)));
-        var second = pass("test:second", "test:a", 1, "test:b", 1);
-        var third = new VersionedBufferGraph.Pass("test:third", VersionedBufferGraph.PassKind.TRANSFER,
+        var consumeA = new VersionedBufferGraph.Pass("test:consume_a", VersionedBufferGraph.PassKind.TRANSFER,
+                List.of(new VersionedBufferGraph.InputSlot("source",
+                        new VersionedBufferGraph.BufferVersion("test:a", 1),
+                        VersionedBufferGraph.ReadAccess.COPY_SOURCE)), List.of());
+        var produceB = new VersionedBufferGraph.Pass("test:produce_b", VersionedBufferGraph.PassKind.TRANSFER,
+                List.of(new VersionedBufferGraph.InputSlot("source",
+                        new VersionedBufferGraph.BufferVersion("test:external", 0),
+                        VersionedBufferGraph.ReadAccess.COPY_SOURCE)),
+                List.of(new VersionedBufferGraph.OutputSlot("target",
+                        new VersionedBufferGraph.BufferVersion("test:b", 1),
+                        VersionedBufferGraph.WriteAccess.COPY_DESTINATION)));
+        var consumeB = new VersionedBufferGraph.Pass("test:consume_b", VersionedBufferGraph.PassKind.TRANSFER,
                 List.of(new VersionedBufferGraph.InputSlot("source",
                         new VersionedBufferGraph.BufferVersion("test:b", 1),
                         VersionedBufferGraph.ReadAccess.COPY_SOURCE)), List.of());
         var compiled = VersionedBufferGraphCompiler.compile(
-                new VersionedBufferGraph(List.of(a, b, external), List.of(third, second, first)));
+                new VersionedBufferGraph(List.of(a, b, external), List.of(consumeB, produceB, consumeA, first)));
         var plan = BufferLifetimePlanner.plan(compiled);
         assertEquals(1, plan.allocations().size());
         assertEquals(plan.assignments().get(new VersionedBufferGraph.BufferVersion("test:a", 1)),
