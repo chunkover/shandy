@@ -694,7 +694,8 @@ RenderPearl command encoder and submit it together with the rest of the graph.
 
 Transfer passes must use their own pass IDs rather than sharing an ID with a
 graphics or compute pass. Subrange copies and multi-buffer transfer passes are
-not supported yet. A graph callback is invoked for
-graphics and compute passes; standalone transfer passes are handled
-automatically. Compute passes still require a backend implementation and are
-not executed by the stock Minecraft adapter.
+not supported yet. A graph callback is invoked for graphics and compute passes, and for transfer
+passes that do not match the automatic single-source/single-destination copy
+shape. Matching transfer passes are recorded automatically. Compute passes
+still require a backend implementation and are not executed by the stock
+Minecraft adapter.
