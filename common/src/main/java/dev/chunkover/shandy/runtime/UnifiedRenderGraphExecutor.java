@@ -173,6 +173,12 @@ public final class UnifiedRenderGraphExecutor {
         public VersionedRenderGraph.ResourceVersion version() { return version; }
         public RenderResourceDescriptor descriptor() { return descriptor; }
         public Object value() { return lease.value(); }
+        /** Returns the backend-neutral upload/copy interface when this binding is a Shandy GPU buffer. */
+        public BufferResourceAccess access() {
+            Object resource = lease.value();
+            if (resource instanceof BufferResourceAccess access) return access;
+            throw new IllegalStateException("Bound resource does not expose BufferResourceAccess");
+        }
     }
     public static final class BoundBuffer {
         private final VersionedBufferGraph.BufferVersion version;
