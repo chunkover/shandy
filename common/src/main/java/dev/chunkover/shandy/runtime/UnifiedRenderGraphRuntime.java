@@ -26,8 +26,8 @@ public final class UnifiedRenderGraphRuntime {
                 orderedTextures, compiled.textures().resources());
         var bufferCompiled = new dev.chunkover.shandy.api.VersionedBufferGraphCompiler.CompiledGraph(
                 orderedBuffers, compiled.buffers().resources());
-        var texturePrepared = RenderGraphRuntime.prepare(textureCompiled);
-        var bufferPrepared = BufferGraphRuntime.prepare(bufferCompiled);
+        var texturePrepared = RenderGraphRuntime.prepareCompiled(textureCompiled);
+        var bufferPrepared = BufferGraphRuntime.prepareCompiled(bufferCompiled);
         return new PreparedGraph(compiled, texturePrepared, bufferPrepared);
     }
 
