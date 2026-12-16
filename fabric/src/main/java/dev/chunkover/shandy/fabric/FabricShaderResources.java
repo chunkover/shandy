@@ -21,7 +21,8 @@ import java.util.function.Consumer;
  * Loads Shandy shader assets from the active client resource packs.
  *
  * <p>Resources are read from {@code assets/<namespace>/shaders/shandy/}.
- * Vertex and fragment stages use {@code .vsh} and {@code .fsh}; shared
+ * Vertex and fragment stages use {@code .vsh} and {@code .fsh}; compute stages use
+ * {@code .csh}. Shared
  * includes live below {@code include/} and use {@code .glsl}. The effective
  * resource selected by Minecraft's resource manager is used, so pack priority
  * follows vanilla resource-pack rules.</p>
@@ -118,7 +119,7 @@ public final class FabricShaderResources {
         }
 
         private static boolean isShader(String path) {
-            return path.endsWith(".vsh") || path.endsWith(".fsh");
+            return path.endsWith(".vsh") || path.endsWith(".fsh") || path.endsWith(".csh");
         }
 
         private static String relativePath(String path, String root) {
