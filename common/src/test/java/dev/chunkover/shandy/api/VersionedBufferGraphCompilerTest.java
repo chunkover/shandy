@@ -56,11 +56,46 @@ class VersionedBufferGraphCompilerTest {
         var resource = descriptor("test:data", BufferResourceDescriptor.Lifetime.PERSISTENT,
                 BufferResourceDescriptor.Usage.COPY_SOURCE, BufferResourceDescriptor.Usage.COPY_DESTINATION);
         var pass = new VersionedBufferGraph.Pass("test:update", VersionedBufferGraph.PassKind.TRANSFER,
-                List.of(), List.of(new VersionedBufferGraph.OutputSlot("next",
+                List.of(new VersionedBufferGraph.InputSlot("current",
+                        new VersionedBufferGraph.BufferVersion("test:data", 0),
+                        VersionedBufferGraph.ReadAccess.COPY_SOURCE)),
+                List.of(new VersionedBufferGraph.OutputSlot("next",
                         new VersionedBufferGraph.BufferVersion("test:data", 2),
                         VersionedBufferGraph.WriteAccess.COPY_DESTINATION)));
         assertThrows(IllegalArgumentException.class, () -> VersionedBufferGraphCompiler.compile(
                 new VersionedBufferGraph(List.of(resource), List.of(pass))));
+    }
+
+
+    @Test
+    void rejectsTransferRegionsOutsideEitherBuffer() {
+        var source = descriptor("test:source", BufferResourceDescriptor.Lifetime.PERSISTENT,
+                BufferResourceDescriptor.Usage.COPY_SOURCE);
+        var destination = descriptor("test:destination", BufferResourceDescriptor.Lifetime.PERSISTENT,
+                BufferResourceDescriptor.Usage.COPY_DESTINATION);
+        var sourceOverflow = new VersionedBufferGraph.Pass("test:source_overflow",
+                VersionedBufferGraph.PassKind.TRANSFER,
+                List.of(new VersionedBufferGraph.InputSlot("source",
+                        new VersionedBufferGraph.BufferVersion("test:source", 0),
+                        VersionedBufferGraph.ReadAccess.COPY_SOURCE)),
+                List.of(new VersionedBufferGraph.OutputSlot("destination",
+                        new VersionedBufferGraph.BufferVersion("test:destination", 1),
+                        VersionedBufferGraph.WriteAccess.COPY_DESTINATION)),
+                java.util.Optional.of(new VersionedBufferGraph.TransferRegion(1020, 0, 8)));
+        assertThrows(IllegalArgumentException.class, () -> VersionedBufferGraphCompiler.compile(
+                new VersionedBufferGraph(List.of(source, destination), List.of(sourceOverflow))));
+
+        var destinationOverflow = new VersionedBufferGraph.Pass("test:destination_overflow",
+                VersionedBufferGraph.PassKind.TRANSFER,
+                List.of(new VersionedBufferGraph.InputSlot("source",
+                        new VersionedBufferGraph.BufferVersion("test:source", 0),
+                        VersionedBufferGraph.ReadAccess.COPY_SOURCE)),
+                List.of(new VersionedBufferGraph.OutputSlot("destination",
+                        new VersionedBufferGraph.BufferVersion("test:destination", 1),
+                        VersionedBufferGraph.WriteAccess.COPY_DESTINATION)),
+                java.util.Optional.of(new VersionedBufferGraph.TransferRegion(0, 1020, 8)));
+        assertThrows(IllegalArgumentException.class, () -> VersionedBufferGraphCompiler.compile(
+                new VersionedBufferGraph(List.of(source, destination), List.of(destinationOverflow))));
     }
 
     @Test
