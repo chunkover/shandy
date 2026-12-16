@@ -153,6 +153,33 @@ class RenderGraphExecutorTest {
     }
 
     @Test
+    void attemptsEveryLeaseReleaseWhenOneReleaserThrowsAnError() {
+        var compiled = VersionedRenderGraphCompiler.compile(graph());
+        var registry = new ResourceRegistry<String>();
+        var allocations = TransientResourceAllocator.allocate(
+                TransientResourcePlanner.plan(compiled), registry,
+                new TransientResourceAllocator.ResourceFactory<>() {
+                    @Override public String create(RenderResourceDescriptor descriptor) {
+                        return "transient";
+                    }
+                    @Override public void destroy(String value) {}
+                });
+        var released = new ArrayList<String>();
+        var scope = RenderGraphExecutor.executeScoped(compiled, allocations,
+                (version, descriptor) -> new ResourceLease<>(version.resourceId(), () -> {
+                    released.add(version.resourceId());
+                    throw new AssertionError("release failed: " + version.resourceId());
+                }),
+                context -> {});
+
+        var failure = assertThrows(IllegalStateException.class, scope::close);
+        assertEquals(2, failure.getSuppressed().length);
+        assertEquals(List.of("test:result", "test:scene"), released);
+        allocations.close();
+        registry.close();
+    }
+
+    @Test
     void preservesPassFailureAndSuppressesLeaseCleanupFailure() {
         var compiled = VersionedRenderGraphCompiler.compile(graph());
         var registry = new ResourceRegistry<String>();
