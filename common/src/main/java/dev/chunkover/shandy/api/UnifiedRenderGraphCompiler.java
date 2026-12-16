@@ -88,6 +88,18 @@ public final class UnifiedRenderGraphCompiler {
                     || bufferPass.isPresent() && !bufferPass.get().id().equals(id)) {
                 throw new IllegalArgumentException("Unified pass IDs must match their typed pass IDs");
             }
+            if (texturePass.isPresent() && bufferPass.isPresent()) {
+                var textureKind = texturePass.get().kind();
+                var bufferKind = bufferPass.get().kind();
+                boolean compatible = switch (textureKind) {
+                    case GRAPHICS -> bufferKind == VersionedBufferGraph.PassKind.GRAPHICS;
+                    case COMPUTE -> bufferKind == VersionedBufferGraph.PassKind.COMPUTE;
+                };
+                if (!compatible) {
+                    throw new IllegalArgumentException("Mixed pass " + id
+                            + " must use matching GRAPHICS or COMPUTE kinds; transfer work needs its own pass");
+                }
+            }
         }
     }
 
