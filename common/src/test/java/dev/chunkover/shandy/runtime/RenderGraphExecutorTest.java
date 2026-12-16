@@ -80,6 +80,49 @@ class RenderGraphExecutorTest {
     }
 
     @Test
+    void scopedExecutionRetainsResourcesUntilCommandRecordingScopeCloses() {
+        var compiled = VersionedRenderGraphCompiler.compile(graph());
+        var registry = new ResourceRegistry<String>();
+        var destroyed = new ArrayList<String>();
+        var scene = registry.register("test:scene", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, "scene", () -> destroyed.add("scene"));
+        var result = registry.register("test:result", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, "result", () -> destroyed.add("result"));
+        var allocations = TransientResourceAllocator.allocate(
+                TransientResourcePlanner.plan(compiled), registry,
+                new TransientResourceAllocator.ResourceFactory<>() {
+                    @Override public String create(RenderResourceDescriptor descriptor) {
+                        return "transient:" + descriptor.id();
+                    }
+                    @Override public void destroy(String value) {
+                        destroyed.add(value);
+                    }
+                });
+
+        var retained = new ArrayList<RenderGraphExecutor.BoundResource<String>>();
+        var scope = RenderGraphExecutor.executeScoped(compiled, allocations,
+                (version, descriptor) -> registry.acquire(
+                        version.resourceId().equals("test:scene") ? scene : result),
+                context -> {
+                    retained.addAll(context.inputs().values());
+                    retained.addAll(context.outputs().values());
+                });
+
+        assertEquals(2, scope.result().executedPasses());
+        assertEquals("scene", retained.getFirst().value());
+        registry.unregister(scene);
+        registry.unregister(result);
+        allocations.close();
+        assertEquals(List.of(), destroyed);
+        assertEquals("transient:test:intermediate", retained.get(1).value());
+
+        scope.close();
+        assertEquals(3, destroyed.size());
+        assertThrows(IllegalStateException.class, () -> retained.getFirst().value());
+        registry.close();
+    }
+
+    @Test
     void closesAlreadyAcquiredPassLeasesWhenPassCallbackFails() {
         var compiled = VersionedRenderGraphCompiler.compile(graph());
         var plan = TransientResourcePlanner.plan(compiled);
