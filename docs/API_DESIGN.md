@@ -20,7 +20,7 @@ The current common module contains:
 - `RenderPipeline`: immutable source/effect/target description.
 - `RenderPipelines`: builder for the current descriptor model.
 
-These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect by themselves. The common API also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. Fabric and NeoForge resource-pack ingestion, GLSL include preprocessing, complete vertex/fragment program preparation, asynchronous Minecraft render-pipeline compilation/publication, and low-level fullscreen triangle execution are implemented. The loader adapters also provide a Shandy-owned RGBA8 intermediate target and an explicit composite operation back to Minecraft's main color target. These are low-level callback-scoped APIs; they do not yet automatically translate `RenderPipeline` or `EffectPlan` into registered programs and executed passes. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view.
+These classes describe intent only. They do not compile a graph, allocate a framebuffer, bind a shader, or execute an effect by themselves. The common API also defines `ShaderResourceId` (validated `namespace:path` identity) and `ShaderStage` (`VERTEX`, `FRAGMENT`, `COMPUTE`), while the runtime defines the loader-neutral `ShaderSource` lookup contract. Fabric and NeoForge resource-pack ingestion, GLSL include preprocessing, complete vertex/fragment program preparation, asynchronous Minecraft render-pipeline compilation/publication, and low-level fullscreen triangle execution are implemented. The loader adapters also provide a Shandy-owned RGBA8 intermediate target and an explicit composite operation back to Minecraft's main color target. These are low-level callback-scoped APIs; they do not yet automatically translate `RenderPipeline` or `EffectPlan` into registered programs and executed passes. The runtime also includes `RenderTargetSnapshot<T>`, a frame-scoped metadata wrapper for a borrowed platform color view.
 
 ### Shader source snapshots and reload publication
 
@@ -434,3 +434,14 @@ program registration. A chain session can change its pass count, order, and
 effect identities; switching between the single-effect and chain controller
 types is not supported by this operation. The single-effect session continues
 to use updateParameters for its one installed effect.
+
+
+## Compute shader declarations
+
+The common shader-source catalog accepts `.csh` assets as
+`ShaderStage.COMPUTE`, and `ComputeShaderPreprocessor` expands the same
+loader-neutral GLSL includes used by graphics stages. The compute pipeline
+descriptor captures a shader ID, compute-only binding visibility, and positive
+workgroup dimensions. These are source and declaration contracts only:
+native compute pipeline compilation, device-limit validation, dispatch,
+storage resource binding, and synchronization are still pending.
