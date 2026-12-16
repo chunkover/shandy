@@ -81,9 +81,48 @@ class VersionedRenderGraphCompilerTest {
         var pass = new VersionedRenderGraph.Pass("test:update",
                 List.of(),
                 List.of(new VersionedRenderGraph.OutputSlot("next",
-                        new VersionedRenderGraph.ResourceVersion("test:history", 2), COLOR)));
+                        new VersionedRenderGraph.ResourceVersion("test:history", 2), COLOR,
+                        new VersionedRenderGraph.AttachmentOps(
+                                VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                VersionedRenderGraph.AttachmentStoreOp.STORE))));
         assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
                 new VersionedRenderGraph(List.of(history), List.of(pass))));
+    }
+
+    @Test
+    void acceptsExplicitClearForAResourceVersionWithoutReadingItsPreviousValue() {
+        var target = resource("test:target", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var pass = new VersionedRenderGraph.Pass("test:clear",
+                List.of(),
+                List.of(new VersionedRenderGraph.OutputSlot("target",
+                        new VersionedRenderGraph.ResourceVersion("test:target", 2), COLOR,
+                        new VersionedRenderGraph.AttachmentOps(
+                                VersionedRenderGraph.AttachmentLoadOp.CLEAR,
+                                VersionedRenderGraph.AttachmentStoreOp.STORE))));
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(target), List.of(pass)));
+        assertEquals(List.of("test:clear"),
+                compiled.orderedPasses().stream().map(VersionedRenderGraph.Pass::id).toList());
+    }
+
+    @Test
+    void rejectsDiscardedAttachmentWhenAnotherPassConsumesItsVersion() {
+        var target = resource("test:target", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var first = new VersionedRenderGraph.Pass("test:produce",
+                List.of(),
+                List.of(new VersionedRenderGraph.OutputSlot("target",
+                        new VersionedRenderGraph.ResourceVersion("test:target", 1), COLOR,
+                        new VersionedRenderGraph.AttachmentOps(
+                                VersionedRenderGraph.AttachmentLoadOp.CLEAR,
+                                VersionedRenderGraph.AttachmentStoreOp.DISCARD))));
+        var second = new VersionedRenderGraph.Pass("test:consume",
+                List.of(new VersionedRenderGraph.InputSlot("source",
+                        new VersionedRenderGraph.ResourceVersion("test:target", 1), COLOR)),
+                List.of());
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(target), List.of(first, second))));
     }
 
     @Test
