@@ -107,6 +107,29 @@ class VersionedRenderGraphCompilerTest {
     }
 
     @Test
+    void acceptsLoadWhenPreviousVersionIsAnInput() {
+        var history = resource("test:history", RenderResourceDescriptor.Format.RGBA8,
+                RenderResourceDescriptor.Ownership.HISTORY);
+        var seed = new VersionedRenderGraph.Pass("test:seed",
+                List.of(new VersionedRenderGraph.InputSlot("previous",
+                        new VersionedRenderGraph.ResourceVersion("test:history", 0), COLOR)),
+                List.of(new VersionedRenderGraph.OutputSlot("current",
+                        new VersionedRenderGraph.ResourceVersion("test:history", 1), COLOR)));
+        var update = new VersionedRenderGraph.Pass("test:update",
+                List.of(new VersionedRenderGraph.InputSlot("previous",
+                        new VersionedRenderGraph.ResourceVersion("test:history", 1), COLOR)),
+                List.of(new VersionedRenderGraph.OutputSlot("next",
+                        new VersionedRenderGraph.ResourceVersion("test:history", 2), COLOR,
+                        new VersionedRenderGraph.AttachmentOps(
+                                VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                VersionedRenderGraph.AttachmentStoreOp.STORE))));
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(history), List.of(update, seed)));
+        assertEquals(List.of("test:seed", "test:update"),
+                compiled.orderedPasses().stream().map(VersionedRenderGraph.Pass::id).toList());
+    }
+
+    @Test
     void rejectsDiscardedAttachmentWhenAnotherPassConsumesItsVersion() {
         var target = resource("test:target", RenderResourceDescriptor.Format.RGBA8,
                 RenderResourceDescriptor.Ownership.TRANSIENT);
