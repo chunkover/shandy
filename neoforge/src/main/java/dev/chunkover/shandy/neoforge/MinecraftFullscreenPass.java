@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
@@ -115,51 +116,127 @@ final class MinecraftFullscreenPass {
             GpuSampler sampler
     ) {
         Objects.requireNonNull(context, "context");
-        if (context.inputs().size() != 1 || context.outputs().size() != 1) {
+        if (context.inputs().size() != 1) {
             throw new UnsupportedOperationException(
-                    "Native fullscreen graph passes currently require exactly one input and one output");
+                    "Native graph passes currently require exactly one sampled color input");
         }
         var input = context.inputs().values().iterator().next();
-        var output = context.outputs().values().iterator().next();
-        RenderResourceDescriptor inputDescriptor = input.descriptor();
-        RenderResourceDescriptor outputDescriptor = output.descriptor();
-        if (!outputSlotSupportsNativeClearStore(context)) {
-            throw new UnsupportedOperationException(
-                    "Native fullscreen graph passes currently support CLEAR + STORE attachment operations only");
+        if (input.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F
+                || !input.descriptor().usages().contains(RenderResourceDescriptor.Usage.SAMPLED)) {
+            throw new UnsupportedOperationException("Native graph input must be a sampled color resource");
         }
-        if (inputDescriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
-                || outputDescriptor.format() == RenderResourceDescriptor.Format.DEPTH32F) {
-            throw new UnsupportedOperationException("Native fullscreen graph color passes do not bind depth resources");
+
+        RenderGraphExecutor.BoundResource<Object> colorOutput = null;
+        RenderGraphExecutor.BoundResource<Object> depthOutput = null;
+        for (var output : context.outputs().values()) {
+            if (output.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F) {
+                if (depthOutput != null) {
+                    throw new UnsupportedOperationException("A graph pass may bind at most one depth attachment");
+                }
+                depthOutput = output;
+            } else {
+                if (colorOutput != null) {
+                    throw new UnsupportedOperationException("Native graph passes currently support one color attachment");
+                }
+                colorOutput = output;
+            }
         }
-        if (!inputDescriptor.usages().contains(RenderResourceDescriptor.Usage.SAMPLED)
-                || !outputDescriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)) {
-            throw new IllegalArgumentException("Graph color pass requires SAMPLED input and COLOR_ATTACHMENT output");
+        if (colorOutput == null) {
+            throw new UnsupportedOperationException("Native graph passes currently require one color attachment");
         }
-        if (!inputDescriptor.dimensionsResolved() || !outputDescriptor.dimensionsResolved()
-                || inputDescriptor.width() != outputDescriptor.width()
-                || inputDescriptor.height() != outputDescriptor.height()) {
-            throw new IllegalArgumentException("Native fullscreen graph pass requires matching resolved dimensions");
+
+        var inputDescriptor = input.descriptor();
+        var colorDescriptor = colorOutput.descriptor();
+        validateGraphAttachment(inputDescriptor, colorDescriptor, "color");
+        if (depthOutput != null) {
+            validateGraphAttachment(inputDescriptor, depthOutput.descriptor(), "depth");
+            if (!depthOutput.descriptor().usages().contains(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT)) {
+                throw new IllegalArgumentException("Depth output requires DEPTH_ATTACHMENT usage");
+            }
         }
+        if (!colorDescriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)) {
+            throw new IllegalArgumentException("Color output requires COLOR_ATTACHMENT usage");
+        }
+
         GpuTextureView inputView = graphView(input.value());
-        GpuTextureView outputView = graphView(output.value());
-        if (inputView == outputView) {
-            throw new IllegalArgumentException("Graph pass input and output views must be distinct");
+        GpuTextureView colorView = graphView(colorOutput.value());
+        GpuTextureView depthView = depthOutput == null ? null : graphView(depthOutput.value());
+        if (inputView == colorView || inputView == depthView || (depthView != null && colorView == depthView)) {
+            throw new IllegalArgumentException("Graph pass input and attachment views must be distinct");
         }
-        RenderPassLayout graphLayout = layout(outputDescriptor.format());
-        if (outputDescriptor.samples() != 1) {
-            throw new UnsupportedOperationException("Native fullscreen graph passes currently require one sample");
+
+        RenderPassLayout graphLayout = depthOutput == null
+                ? layout(colorDescriptor.format())
+                : RenderPassLayout.simple("Shandy Graph Color + Depth",
+                        graphGpuFormat(colorDescriptor.format()), 1, GpuFormat.D32_FLOAT);
+        if (colorDescriptor.samples() != 1
+                || (depthOutput != null && depthOutput.descriptor().samples() != 1)) {
+            throw new UnsupportedOperationException("Native graph passes currently require single-sample attachments");
         }
-        record(device, pipeline, inputView, outputView, sampler,
-                outputDescriptor.width(), outputDescriptor.height(), graphLayout);
+        recordGraph(device, pipeline, inputView, colorView, depthView, sampler,
+                colorDescriptor.width(), colorDescriptor.height(), graphLayout,
+                colorOutput.passOutputOps(), depthOutput == null ? null : depthOutput.passOutputOps());
     }
 
-
-    private static boolean outputSlotSupportsNativeClearStore(
-            RenderGraphExecutor.PassContext<Object> context) {
-        var output = context.pass().outputs().getFirst();
-        return output.attachmentOps().equals(
-                dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentOps.clearAndStore());
+    private static void validateGraphAttachment(
+            RenderResourceDescriptor input,
+            RenderResourceDescriptor attachment,
+            String role
+    ) {
+        if (!input.dimensionsResolved() || !attachment.dimensionsResolved()
+                || input.width() != attachment.width() || input.height() != attachment.height()) {
+            throw new IllegalArgumentException("Native graph " + role + " attachment dimensions must match input");
+        }
     }
+
+    private static void recordGraph(
+            GpuDevice device,
+            CompiledRenderPipeline pipeline,
+            GpuTextureView input,
+            GpuTextureView color,
+            GpuTextureView depth,
+            GpuSampler sampler,
+            int width,
+            int height,
+            RenderPassLayout layout,
+            dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentOps colorOps,
+            dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentOps depthOps
+    ) {
+        Objects.requireNonNull(device, "device");
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(sampler, "sampler");
+        Batch batch = ACTIVE_BATCH.get();
+        boolean ownsEncoder = batch == null;
+        CommandEncoder encoder = ownsEncoder ? device.createCommandEncoder() : batch.encoderFor(device);
+        var descriptor = RenderPassDescriptor.builder(() -> "Shandy graph pass", layout);
+        descriptor.withAttachment(attachment(color, colorOps, true));
+        if (depth != null) descriptor.withAttachment(attachment(depth, depthOps, false));
+        try (RenderPass pass = encoder.createRenderPass(
+                descriptor.build(new RenderPass.RenderArea(0, 0, width, height)))) {
+            pass.setPipeline(pipeline);
+            pass.setUniform("InSampler", input, sampler);
+            pass.setViewport(0, 0, width, height);
+            pass.draw(3, 1, 0, 0);
+        }
+        if (ownsEncoder) encoder.submit();
+    }
+
+    private static RenderPassDescriptor.Attachment attachment(
+            GpuTextureView view,
+            dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentOps ops,
+            boolean color
+    ) {
+        boolean load = ops.load() != dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentLoadOp.DONT_CARE;
+        boolean store = ops.store() == dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentStoreOp.STORE;
+        RenderPassDescriptor.Attachment.ClearValue clear = null;
+        if (ops.load() == dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentLoadOp.CLEAR) {
+            clear = color
+                    ? new RenderPassDescriptor.Attachment.ClearValue(new Vector4f(0, 0, 0, 0), 1.0f, (byte) 0)
+                    : new RenderPassDescriptor.Attachment.ClearValue(new Vector4f(), 1.0f, (byte) 0);
+        }
+        return new RenderPassDescriptor.Attachment(view, load, store, clear);
+    }
+
 
     private static GpuTextureView graphView(Object resource) {
         if (resource instanceof MinecraftTransientTexture transientTexture) {
