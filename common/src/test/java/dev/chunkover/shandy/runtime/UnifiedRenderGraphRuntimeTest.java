@@ -57,7 +57,8 @@ class UnifiedRenderGraphRuntimeTest {
                 new VersionedBufferGraph(List.of(buffer), List.of(bufferConsume))));
 
         var registry = new ResourceRegistry<Object>();
-        Object textureValue = new Object(), bufferValue = new Object();
+        Object textureValue = new Object();
+        BufferResourceAccess bufferValue = new TestBuffer();
         AtomicInteger destroyed = new AtomicInteger();
         var textureHandle = registry.register("test:texture", ResourceOwner.SHANDY,
                 ResourceLifetime.PERSISTENT, textureValue, destroyed::incrementAndGet);
@@ -75,6 +76,7 @@ class UnifiedRenderGraphRuntimeTest {
                     } else {
                         assertSame(textureValue, context.textureInput("color").value());
                         assertSame(bufferValue, context.bufferInput("data").value());
+                        assertEquals(256, context.bufferInput("data").access().size());
                     }
                 });
         assertEquals(List.of("test:produce", "test:consume"), order);
@@ -203,6 +205,14 @@ class UnifiedRenderGraphRuntimeTest {
                 new UnifiedRenderGraph(
                         new VersionedRenderGraph(List.of(texture), List.of(textureA, textureB)),
                         new VersionedBufferGraph(List.of(buffer), List.of(bufferA, bufferB)))));
+    }
+
+
+    private static final class TestBuffer implements BufferResourceAccess {
+        @Override public long size() { return 256; }
+        @Override public void write(long offset, java.nio.ByteBuffer data) {}
+        @Override public void copyTo(long sourceOffset, BufferResourceAccess destination,
+                long destinationOffset, long length) {}
     }
 
     private static RenderResourceDescriptor color(String id, RenderResourceDescriptor.Ownership ownership) {
