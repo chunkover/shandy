@@ -2,6 +2,7 @@ package dev.chunkover.shandy.runtime;
 
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
 import dev.chunkover.shandy.api.VersionedBufferGraph;
+import dev.chunkover.shandy.api.VersionedBufferGraphCompiler;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
