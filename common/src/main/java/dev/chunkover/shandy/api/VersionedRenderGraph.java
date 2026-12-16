@@ -44,7 +44,8 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
         }
     }
 
-    public enum InputAccess { SAMPLED, ATTACHMENT_LOAD }
+    public enum InputAccess { SAMPLED, ATTACHMENT_LOAD, STORAGE_READ }
+    public enum PassKind { GRAPHICS, COMPUTE }
 
     public record InputSlot(String name, ResourceVersion resource, SlotType type, InputAccess access) {
         public InputSlot(String name, ResourceVersion resource, SlotType type) {
@@ -123,9 +124,14 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
         }
     }
 
-    public record Pass(String id, List<InputSlot> inputs, List<OutputSlot> outputs) {
+    public record Pass(String id, List<InputSlot> inputs, List<OutputSlot> outputs, PassKind kind) {
+        public Pass(String id, List<InputSlot> inputs, List<OutputSlot> outputs) {
+            this(id, inputs, outputs, PassKind.GRAPHICS);
+        }
+
         public Pass {
             Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(kind, "kind");
             inputs = List.copyOf(Objects.requireNonNull(inputs, "inputs"));
             outputs = List.copyOf(Objects.requireNonNull(outputs, "outputs"));
             if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
