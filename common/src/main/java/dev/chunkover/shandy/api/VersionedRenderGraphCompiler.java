@@ -32,9 +32,14 @@ public final class VersionedRenderGraphCompiler {
             for (var input : pass.inputs()) {
                 var descriptor = requireResource(resources, pass.id(), input.resource());
                 requireSlotCompatibility(pass.id(), input.name(), input.type(), descriptor);
-                if (!descriptor.usages().contains(RenderResourceDescriptor.Usage.SAMPLED)) {
+                var requiredInputUsage = input.access() == VersionedRenderGraph.InputAccess.SAMPLED
+                        ? RenderResourceDescriptor.Usage.SAMPLED
+                        : descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
+                                ? RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT
+                                : RenderResourceDescriptor.Usage.COLOR_ATTACHMENT;
+                if (!descriptor.usages().contains(requiredInputUsage)) {
                     throw new IllegalArgumentException("Input slot " + pass.id() + "." + input.name()
-                            + " reads a resource without SAMPLED usage: " + input.resource());
+                            + " requires " + requiredInputUsage + " usage on " + input.resource());
                 }
                 if (input.resource().version() == 0
                         && descriptor.ownership() != RenderResourceDescriptor.Ownership.IMPORTED
@@ -78,6 +83,15 @@ public final class VersionedRenderGraphCompiler {
                         throw new IllegalArgumentException("Producing " + output.resource()
                                 + " requires consuming previous version " + previous
                                 + " in the same pass");
+                    }
+                }
+                if (ops.load() == VersionedRenderGraph.AttachmentLoadOp.LOAD) {
+                    var previous = new VersionedRenderGraph.ResourceVersion(
+                            output.resource().resourceId(), output.resource().version() - 1);
+                    if (pass.inputs().stream().noneMatch(input -> input.resource().equals(previous)
+                            && input.access() == VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)) {
+                        throw new IllegalArgumentException("Attachment LOAD for " + output.resource()
+                                + " requires an ATTACHMENT_LOAD input for previous version " + previous);
                     }
                 }
                 if (ops.store() == VersionedRenderGraph.AttachmentStoreOp.DISCARD
