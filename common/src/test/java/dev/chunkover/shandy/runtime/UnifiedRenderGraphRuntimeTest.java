@@ -212,6 +212,63 @@ class UnifiedRenderGraphRuntimeTest {
 
 
 
+
+    @Test
+    void recordsStandaloneWholeBufferTransferPass() {
+        var sourceDescriptor = new BufferResourceDescriptor("test:source", 4, 4,
+                Set.of(BufferResourceDescriptor.Usage.COPY_SOURCE),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var destinationDescriptor = new BufferResourceDescriptor("test:destination", 4, 4,
+                Set.of(BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var transfer = new VersionedBufferGraph.Pass("test:copy", VersionedBufferGraph.PassKind.TRANSFER,
+                List.of(new VersionedBufferGraph.InputSlot("source",
+                        new VersionedBufferGraph.BufferVersion("test:source", 0),
+                        VersionedBufferGraph.ReadAccess.COPY_SOURCE)),
+                List.of(new VersionedBufferGraph.OutputSlot("destination",
+                        new VersionedBufferGraph.BufferVersion("test:destination", 1),
+                        VersionedBufferGraph.WriteAccess.COPY_DESTINATION)));
+        var compiled = UnifiedRenderGraphCompiler.compile(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(), List.of()),
+                new VersionedBufferGraph(List.of(sourceDescriptor, destinationDescriptor), List.of(transfer))));
+
+        var registry = new ResourceRegistry<Object>();
+        var source = new TransferBuffer(new byte[] { 1, 2, 3, 4 });
+        var destination = new TransferBuffer(new byte[4]);
+        var sourceHandle = registry.register("test:source", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, source, () -> {});
+        var destinationHandle = registry.register("test:destination", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, destination, () -> {});
+
+        var scope = UnifiedRenderGraphExecutor.executeScoped(compiled, null, null,
+                (version, descriptor) -> { throw new AssertionError("No texture resources expected"); },
+                (version, descriptor) -> registry.acquire(
+                        version.resourceId().equals("test:source") ? sourceHandle : destinationHandle),
+                UnifiedRenderGraphExecutor::recordBufferTransfer);
+        assertEquals(1, scope.result().executedPasses());
+        assertArrayEquals(new byte[] { 1, 2, 3, 4 }, destination.bytes);
+        scope.close();
+        registry.close();
+    }
+
+    private static final class TransferBuffer implements BufferResourceAccess {
+        private final byte[] bytes;
+        private TransferBuffer(byte[] bytes) { this.bytes = bytes; }
+        @Override public long size() { return bytes.length; }
+        @Override public void write(long offset, java.nio.ByteBuffer data) {
+            int length = data.remaining();
+            data.get(bytes, Math.toIntExact(offset), length);
+        }
+        @Override public void copyTo(long sourceOffset, BufferResourceAccess destination,
+                long destinationOffset, long length) {
+            if (!(destination instanceof TransferBuffer target)) {
+                throw new IllegalArgumentException("Incompatible test buffer");
+            }
+            System.arraycopy(bytes, Math.toIntExact(sourceOffset), target.bytes,
+                    Math.toIntExact(destinationOffset), Math.toIntExact(length));
+        }
+    }
+
     private static final class TestTexture implements TextureResourceAccess {
         private final Object nativeView = new Object();
         @Override public int width() { return 32; }
