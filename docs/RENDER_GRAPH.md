@@ -244,3 +244,26 @@ to `RenderGraphExecutor.executeScoped`, submit or discard recorded work, close
 the execution scope, and then close the bindings before returning. Closing
 bindings prevents future resolution but cannot make a retained raw GPU view
 safe after the callback. This does not provide a GPU-completion fence.
+
+
+## End-to-end common graph runtime
+
+`RenderGraphRuntime.prepare(graph)` is the common orchestration entry point.
+It compiles the versioned graph and computes its transient lifetime/alias plan
+before any native resource allocation occurs. The returned `PreparedGraph`
+can then materialize transient resources through a platform-provided
+`TransientResourceAllocator.ResourceFactory<T>`, yielding an
+`AllocatedGraph<T>`.
+
+An allocated graph executes through `executeScoped(externalResolver, passExecutor)`.
+The common runtime resolves all slots and retains their leases in an
+`ExecutionScope`. A loader adapter records the native commands in the pass
+callback, submits or discards those commands, and then closes the execution
+scope. Closing the allocated graph retires its transient allocations; any
+outstanding leases defer destruction until their scopes close.
+
+This API deliberately leaves native pipeline selection, render-pass recording,
+external-resource lookup, and command submission to the loader adapter. It
+does not imply GPU completion: closing the scope after command submission is
+not a fence or completion signal. The adapter must still respect the lifetime
+contract of imported callback-scoped Minecraft views.
