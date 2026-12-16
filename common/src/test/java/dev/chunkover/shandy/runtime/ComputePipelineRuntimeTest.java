@@ -42,7 +42,9 @@ class ComputePipelineRuntimeTest {
         assertTrue(replacement.published());
         assertFalse(lease.value().closed);
         lease.close();
-        assertTrue(runtime.acquire().value() != null);
+        try (var active = runtime.acquire()) {
+            assertNotNull(active.value());
+        }
 
         runtime.close();
         repository.close();
