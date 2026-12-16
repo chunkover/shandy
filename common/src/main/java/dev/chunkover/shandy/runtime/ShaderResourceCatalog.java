@@ -9,7 +9,8 @@ import java.util.Objects;
  * Converts loader-relative Shandy asset paths into one immutable source map.
  *
  * <p>Adapters pass paths relative to {@code shaders/shandy/}. Program stages
- * are stored at paths such as {@code post/example.vsh}; shared includes are
+ * are stored at paths such as {@code post/example.vsh}, {@code post/example.fsh},
+ * or {@code compute/example.csh}; shared includes are
  * relative to {@code include/}, such as {@code common/color.glsl}. This keeps
  * path interpretation identical across Fabric and NeoForge.</p>
  */
@@ -39,7 +40,7 @@ public final class ShaderResourceCatalog {
         private Builder() {
         }
 
-        /** Adds a .vsh or .fsh path relative to shaders/shandy/. */
+        /** Adds a .vsh, .fsh, or .csh path relative to shaders/shandy/. */
         public Builder addShader(String namespace, String relativePath, String source) {
             ensureMutable();
             Objects.requireNonNull(namespace, "namespace");
@@ -51,6 +52,8 @@ public final class ShaderResourceCatalog {
                 stage = ShaderStage.VERTEX;
             } else if (relativePath.endsWith(".fsh")) {
                 stage = ShaderStage.FRAGMENT;
+            } else if (relativePath.endsWith(".csh")) {
+                stage = ShaderStage.COMPUTE;
             } else {
                 throw new IllegalArgumentException("Unsupported Shandy shader stage path: " + relativePath);
             }
