@@ -400,3 +400,22 @@ required copy-destination/source usage flags, and submit their own encoder.
 These are explicit transfer helpers; they are not yet integrated into graph
 pass scheduling or a unified frame submission batch. Callers must serialize
 them with other work that accesses the same buffers.
+
+
+## Backend-neutral buffer transfers
+
+Allocated buffer resources can now be accessed through the common
+`BufferResourceAccess` contract, which exposes byte size, bounded upload, and
+buffer-to-buffer copy without leaking RenderPearl or loader types.
+`RenderBackend.writeBuffer` and `copyBuffer` resolve handles through the
+backend registry and hold resource leases for the complete transfer call.
+Operations are render-thread confined, require a ready backend with
+`BUFFER_RESOURCES`, and reject handles that do not resolve to buffer access
+objects.
+
+Fabric and NeoForge implement this contract with RenderPearl command encoders.
+Uploads require `COPY_DESTINATION`; copies require `COPY_SOURCE` on the
+source and `COPY_DESTINATION` on the destination. Both buffers must belong to
+the same native device. Transfer helpers submit their own command encoder and
+are not yet merged into render-graph frame batching. They do not provide CPU
+readback or synchronization with arbitrary in-flight graphics work.
