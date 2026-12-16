@@ -217,6 +217,19 @@ class VersionedRenderGraphCompilerTest {
     }
 
     @Test
+    void attachmentClearValuesAreConfigurableAndValidated() {
+        var color = VersionedRenderGraph.AttachmentClearValue.color(0.1f, 0.2f, 0.3f, 0.4f);
+        assertEquals(0.1f, color.red());
+        assertEquals(0.4f, color.alpha());
+        var depth = VersionedRenderGraph.AttachmentClearValue.depth(0.25f);
+        assertEquals(0.25f, depth.depth());
+        assertThrows(IllegalArgumentException.class,
+                () -> VersionedRenderGraph.AttachmentClearValue.depth(1.5f));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VersionedRenderGraph.AttachmentClearValue(0, 0, 0, 0, 1, 256));
+    }
+
+    @Test
     void rejectsImportedResourceWrites() {
         var scene = resource("test:scene", RenderResourceDescriptor.Format.RGBA8,
                 RenderResourceDescriptor.Ownership.IMPORTED);
