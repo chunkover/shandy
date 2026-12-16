@@ -124,8 +124,17 @@ declared usage set. If any property differs, a distinct slot is assigned.
 Only `TRANSIENT` resource versions participate. `IMPORTED`, `PERSISTENT`,
 `HISTORY`, and `EXPORTED` resources remain outside this alias plan and keep
 their independent ownership semantics. The result exposes immutable live
-intervals, resource-version-to-allocation assignments, and allocation groups.
-It contains no native GPU handles and does not allocate or destroy resources.
+intervals, resource-version-to-allocation assignments, allocation groups, and
+explicit in-place predecessor relationships.
+
+A version produced with attachment `LOAD` may share the previous SSA version's
+physical allocation when the previous version's final use is that same pass.
+The planner marks this as an in-place predecessor edge, and the allocator
+validates that the only overlapping interval is this exact same-resource,
+next-version pair at the pass boundary. If the previous version has any later
+reader, planning fails instead of overwriting data that remains live. This
+allows attachment contents to survive a version update without a copy while
+preserving ordinary alias safety for all other resources.
 
 The versioned graph rejects a pass that reads and writes the exact same
 resource version. Updating a resource must use distinct SSA versions, with
@@ -212,4 +221,4 @@ For synchronous work, `execute` closes all acquired leases before returning. GPU
 
 This establishes loader-neutral scheduling and resource-binding lifetime semantics. Fabric and NeoForge provide an internal native fullscreen graph executor. It supports one sampled color input, one color output, and an optional depth output with matching resolved dimensions and single-sample attachments. Color and depth are recorded together in one RenderPearl render pass, and graph passes share one command encoder submission. The pipeline is supplied per graph pass by the caller and must be compiled for the corresponding attachment layout. The loader adapters expose `FULLSCREEN_COLOR` (RGBA8), `FULLSCREEN_COLOR_RGBA16F`, `FULLSCREEN_COLOR_DEPTH`, and `FULLSCREEN_COLOR_RGBA16F_DEPTH` profiles.
 
-Transient graph values are `MinecraftTransientTexture` instances; externally seeded values are supplied as native `GpuTextureView` values. Multiple color attachments, arbitrary shader binding layouts, Minecraft main-target import, barriers/transitions, and automatic GPU-completion/fence tracking are not implemented. The native adapter maps color and optional depth attachment load/store operations to RenderPearl attachment descriptors. Color attachment `LOAD` is rejected because the current fullscreen pass also needs a distinct sampled color input. Depth `LOAD` requires the previous depth SSA version as a dedicated input and currently succeeds only when that input and the output resolve to the same native view; transient SSA versions are not yet co-allocated in-place. Depth `CLEAR` uses 1.0, while color `CLEAR` uses transparent black. Leases remain held through command submission, but this must not be interpreted as a GPU-completion fence. A successful build does not establish actual rendered output; Fabric and NeoForge client verification remains separate.
+Transient graph values are `MinecraftTransientTexture` instances; externally seeded values are supplied as native `GpuTextureView` values. Multiple color attachments, arbitrary shader binding layouts, Minecraft main-target import, barriers/transitions, and automatic GPU-completion/fence tracking are not implemented. The native adapter maps color and optional depth attachment load/store operations to RenderPearl attachment descriptors. Color attachment `LOAD` is rejected because the current fullscreen pass also needs a distinct sampled color input. Depth `LOAD` requires the previous depth SSA version as a dedicated `ATTACHMENT_LOAD` input and succeeds when that input and the output resolve to the same native view. The transient planner now co-allocates a previous and next version in-place when the previous version has no later readers; external persistent/history resolvers must likewise return the same view for both versions. Depth `CLEAR` uses 1.0, while color `CLEAR` uses transparent black. Leases remain held through command submission, but this must not be interpreted as a GPU-completion fence. A successful build does not establish actual rendered output; Fabric and NeoForge client verification remains separate.
