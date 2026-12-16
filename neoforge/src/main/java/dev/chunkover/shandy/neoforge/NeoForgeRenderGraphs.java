@@ -1,9 +1,14 @@
 package dev.chunkover.shandy.neoforge;
 
 import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.chunkover.shandy.api.UnifiedRenderGraph;
+import dev.chunkover.shandy.api.ShaderBindingLayout;
+import dev.chunkover.shandy.runtime.ShaderBindingResolver;
 import dev.chunkover.shandy.runtime.BufferResourceAllocator;
 import dev.chunkover.shandy.runtime.TransientResourceAllocator;
 import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
@@ -65,6 +70,26 @@ public final class NeoForgeRenderGraphs {
         Objects.requireNonNull(recorder, "recorder");
         return MinecraftUnifiedRenderGraphExecutor.execute(RenderSystem.getDevice(), graph,
                 textureResolver, bufferResolver, recorder::record);
+    }
+
+    /**
+     * Adds the RenderPearl-supported subset of a common shader binding layout
+     * to a Minecraft pipeline builder. Unsupported binding kinds fail early.
+     */
+    public static RenderPipeline.Builder configurePipelineBindings(
+            RenderPipeline.Builder builder, ShaderBindingLayout layout) {
+        RenderSystem.assertOnRenderThread();
+        return MinecraftShaderApi.withShaderBindings(builder, layout);
+    }
+
+    /**
+     * Applies resolved graph resources to an active RenderPearl render pass.
+     * Sampled textures use the supplied combined-image sampler.
+     */
+    public static void bindShaderResources(
+            RenderPass pass, ShaderBindingResolver.ResolvedBindings bindings, GpuSampler sampler) {
+        RenderSystem.assertOnRenderThread();
+        MinecraftShaderBindings.bind(pass, bindings, sampler);
     }
 
     @FunctionalInterface
