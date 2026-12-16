@@ -200,6 +200,23 @@ class VersionedRenderGraphCompilerTest {
     }
 
     @Test
+    void rejectsUnpairedAttachmentLoadInput() {
+        var depth = new RenderResourceDescriptor("test:depth",
+                RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.HISTORY);
+        var depthType = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.DEPTH32F), 1280, 720, 1);
+        var pass = new VersionedRenderGraph.Pass("test:orphan_load",
+                List.of(new VersionedRenderGraph.InputSlot("previous_depth",
+                        new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType,
+                        VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
+                List.of());
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(depth), List.of(pass))));
+    }
+
+    @Test
     void rejectsImportedResourceWrites() {
         var scene = resource("test:scene", RenderResourceDescriptor.Format.RGBA8,
                 RenderResourceDescriptor.Ownership.IMPORTED);
