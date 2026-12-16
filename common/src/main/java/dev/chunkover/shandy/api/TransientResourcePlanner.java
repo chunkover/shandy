@@ -25,6 +25,8 @@ public final class TransientResourcePlanner {
         }
 
         Map<VersionedRenderGraph.ResourceVersion, MutableInterval> intervals = new HashMap<>();
+        Map<VersionedRenderGraph.ResourceVersion, VersionedRenderGraph.ResourceVersion> inPlacePredecessors =
+                new LinkedHashMap<>();
         List<VersionedRenderGraph.Pass> passes = graph.orderedPasses();
         for (int passIndex = 0; passIndex < passes.size(); passIndex++) {
             var pass = passes.get(passIndex);
@@ -48,6 +50,23 @@ public final class TransientResourcePlanner {
                     }
                 }
             }
+            for (var output : pass.outputs()) {
+                if (output.attachmentOps().load() != VersionedRenderGraph.AttachmentLoadOp.LOAD) continue;
+                var descriptor = requireDescriptor(descriptors, output.resource());
+                if (descriptor.ownership() != RenderResourceDescriptor.Ownership.TRANSIENT) continue;
+                var previous = new VersionedRenderGraph.ResourceVersion(
+                        output.resource().resourceId(), output.resource().version() - 1);
+                MutableInterval previousInterval = intervals.get(previous);
+                if (previousInterval == null) {
+                    throw new IllegalArgumentException("Transient attachment LOAD has no produced predecessor: "
+                            + previous);
+                }
+                if (previousInterval.lastUse != passIndex) {
+                    throw new IllegalArgumentException("Transient attachment LOAD cannot reuse " + previous
+                            + " because it is still live after pass " + pass.id());
+                }
+                inPlacePredecessors.put(output.resource(), previous);
+            }
         }
 
         List<LiveInterval> live = intervals.entrySet().stream()
@@ -62,10 +81,25 @@ public final class TransientResourcePlanner {
         Map<VersionedRenderGraph.ResourceVersion, Integer> assignments = new LinkedHashMap<>();
         for (LiveInterval interval : live) {
             MutableAllocation selected = null;
-            for (MutableAllocation allocation : allocations) {
-                if (allocation.lastUse < interval.firstUse()
-                        && allocation.compatibility.equals(Compatibility.of(interval.descriptor()))) {
-                    if (selected == null || allocation.id < selected.id) selected = allocation;
+            VersionedRenderGraph.ResourceVersion predecessor = inPlacePredecessors.get(interval.resource());
+            if (predecessor != null) {
+                Integer predecessorAllocation = assignments.get(predecessor);
+                if (predecessorAllocation == null) {
+                    throw new IllegalArgumentException("In-place predecessor was not allocated before "
+                            + interval.resource() + ": " + predecessor);
+                }
+                selected = allocations.get(predecessorAllocation);
+                if (selected.lastUse != interval.firstUse()
+                        || !selected.compatibility.equals(Compatibility.of(interval.descriptor()))) {
+                    throw new IllegalArgumentException("In-place attachment versions are not physically compatible: "
+                            + predecessor + " -> " + interval.resource());
+                }
+            } else {
+                for (MutableAllocation allocation : allocations) {
+                    if (allocation.lastUse < interval.firstUse()
+                            && allocation.compatibility.equals(Compatibility.of(interval.descriptor()))) {
+                        if (selected == null || allocation.id < selected.id) selected = allocation;
+                    }
                 }
             }
             if (selected == null) {
@@ -80,7 +114,7 @@ public final class TransientResourcePlanner {
         List<Allocation> immutableAllocations = allocations.stream()
                 .map(allocation -> new Allocation(allocation.id, allocation.resources))
                 .toList();
-        return new Plan(live, assignments, immutableAllocations);
+        return new Plan(live, assignments, immutableAllocations, inPlacePredecessors);
     }
 
     private static RenderResourceDescriptor requireDescriptor(
@@ -143,11 +177,20 @@ public final class TransientResourcePlanner {
 
     public record Plan(List<LiveInterval> intervals,
                        Map<VersionedRenderGraph.ResourceVersion, Integer> allocationByResource,
-                       List<Allocation> allocations) {
+                       List<Allocation> allocations,
+                       Map<VersionedRenderGraph.ResourceVersion, VersionedRenderGraph.ResourceVersion>
+                               inPlacePredecessors) {
+        public Plan(List<LiveInterval> intervals,
+                    Map<VersionedRenderGraph.ResourceVersion, Integer> allocationByResource,
+                    List<Allocation> allocations) {
+            this(intervals, allocationByResource, allocations, Map.of());
+        }
+
         public Plan {
             intervals = List.copyOf(intervals);
             allocationByResource = Map.copyOf(allocationByResource);
             allocations = List.copyOf(allocations);
+            inPlacePredecessors = Map.copyOf(inPlacePredecessors);
         }
 
         public int allocationCount() { return allocations.size(); }
