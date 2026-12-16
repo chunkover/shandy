@@ -276,4 +276,80 @@ class VersionedRenderGraphCompilerTest {
                         new VersionedRenderGraph.ResourceVersion("test:work", 1), COLOR))));
     }
 
+    @Test
+    void compilesComputeStorageWriteThenReadDependency() {
+        var storage = new RenderResourceDescriptor("test:storage",
+                RenderResourceDescriptor.Format.RGBA16F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var type = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.RGBA16F), 1280, 720, 1);
+        var produce = new VersionedRenderGraph.Pass("test:compute_produce", List.of(),
+                List.of(new VersionedRenderGraph.OutputSlot("storage",
+                        new VersionedRenderGraph.ResourceVersion("test:storage", 1), type,
+                        VersionedRenderGraph.AttachmentOps.storageWrite())),
+                VersionedRenderGraph.PassKind.COMPUTE);
+        var consume = new VersionedRenderGraph.Pass("test:compute_consume",
+                List.of(new VersionedRenderGraph.InputSlot("storage",
+                        new VersionedRenderGraph.ResourceVersion("test:storage", 1), type,
+                        VersionedRenderGraph.InputAccess.STORAGE_READ)),
+                List.of(), VersionedRenderGraph.PassKind.COMPUTE);
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(storage), List.of(consume, produce)));
+        assertEquals(List.of("test:compute_produce", "test:compute_consume"),
+                compiled.orderedPasses().stream().map(VersionedRenderGraph.Pass::id).toList());
+        assertEquals(VersionedRenderGraph.PassKind.COMPUTE, compiled.orderedPasses().get(0).kind());
+    }
+
+    @Test
+    void rejectsComputePassUsingAttachmentLoadInput() {
+        var history = new RenderResourceDescriptor("test:history",
+                RenderResourceDescriptor.Format.RGBA16F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.HISTORY);
+        var type = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.RGBA16F), 1280, 720, 1);
+        var compute = new VersionedRenderGraph.Pass("test:compute",
+                List.of(new VersionedRenderGraph.InputSlot("previous",
+                        new VersionedRenderGraph.ResourceVersion("test:history", 0), type,
+                        VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
+                List.of(), VersionedRenderGraph.PassKind.COMPUTE);
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(history), List.of(compute))));
+    }
+
+    @Test
+    void rejectsComputeOutputWithoutStorageUsage() {
+        var target = new RenderResourceDescriptor("test:target",
+                RenderResourceDescriptor.Format.RGBA16F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var type = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.RGBA16F), 1280, 720, 1);
+        var compute = new VersionedRenderGraph.Pass("test:compute", List.of(),
+                List.of(new VersionedRenderGraph.OutputSlot("target",
+                        new VersionedRenderGraph.ResourceVersion("test:target", 1), type,
+                        VersionedRenderGraph.AttachmentOps.storageWrite())),
+                VersionedRenderGraph.PassKind.COMPUTE);
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(target), List.of(compute))));
+    }
+
+    @Test
+    void rejectsStorageReadInGraphicsPass() {
+        var storage = new RenderResourceDescriptor("test:storage",
+                RenderResourceDescriptor.Format.RGBA16F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.HISTORY);
+        var type = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.RGBA16F), 1280, 720, 1);
+        var graphics = new VersionedRenderGraph.Pass("test:graphics",
+                List.of(new VersionedRenderGraph.InputSlot("storage",
+                        new VersionedRenderGraph.ResourceVersion("test:storage", 0), type,
+                        VersionedRenderGraph.InputAccess.STORAGE_READ)),
+                List.of());
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(storage), List.of(graphics))));
+    }
+
 }
