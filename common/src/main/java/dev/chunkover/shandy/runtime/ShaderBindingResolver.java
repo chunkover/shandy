@@ -167,6 +167,14 @@ public final class ShaderBindingResolver {
 
     private static ResolvedBinding resolveTextureOutput(ShaderBindingLayout.Binding binding,
             UnifiedRenderGraphExecutor.PassContext context, RenderResourceDescriptor.Usage expectedUsage) {
+        var pass = context.pass().texturePass().orElseThrow(() ->
+                missing(binding, "texture output"));
+        var slot = pass.outputs().stream().filter(candidate -> candidate.name().equals(binding.name()))
+                .findFirst().orElseThrow(() -> missing(binding, "texture output"));
+        if (pass.kind() != VersionedRenderGraph.PassKind.COMPUTE
+                || slot.attachmentOps().load() != VersionedRenderGraph.AttachmentLoadOp.DONT_CARE) {
+            throw mismatch(binding, "storage texture output must be a compute storage write");
+        }
         var bound = context.textureOutput(binding.name());
         requireTextureDescriptor(binding, bound.descriptor(), expectedUsage);
         return new ResolvedBinding(binding, Direction.OUTPUT, bound);
