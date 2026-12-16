@@ -48,6 +48,49 @@ class ComputePipelineDescriptorTest {
         assertEquals(1L, new ComputePipelineDescriptor.WorkgroupSize(1, 1, 1).invocationCount());
     }
 
+
+    @Test
+    void plansRoundedUpDispatchCountsForLogicalExtent() {
+        var descriptor = new ComputePipelineDescriptor(
+                ShaderResourceId.parse("example:compute/tiles"),
+                ShaderBindingLayout.empty(),
+                new ComputePipelineDescriptor.WorkgroupSize(8, 4, 2));
+
+        var dispatch = descriptor.dispatchFor(
+                new ComputeDispatch.Extent(17, 9, 3),
+                new ComputeLimits(256, 256, 64, 256, 65535, 65535, 65535));
+
+        assertEquals(new ComputeDispatch.WorkgroupCount(3, 3, 2), dispatch.workgroups());
+        assertEquals(18, dispatch.workgroups().total());
+        assertEquals(new ComputeDispatch.Extent(17, 9, 3), dispatch.extent());
+    }
+
+    @Test
+    void rejectsWorkgroupsThatExceedPerAxisOrInvocationLimits() {
+        var size = new ComputePipelineDescriptor.WorkgroupSize(16, 8, 1);
+        var axisLimited = new ComputeLimits(8, 256, 64, 256, 65535, 65535, 65535);
+        var invocationLimited = new ComputeLimits(256, 256, 64, 64, 65535, 65535, 65535);
+
+        assertThrows(IllegalArgumentException.class, () -> ComputeDispatch.forExtent(
+                new ComputeDispatch.Extent(1, 1, 1), size, axisLimited));
+        assertThrows(IllegalArgumentException.class, () -> ComputeDispatch.forExtent(
+                new ComputeDispatch.Extent(1, 1, 1), size, invocationLimited));
+    }
+
+    @Test
+    void rejectsDispatchCountsBeyondBackendLimits() {
+        var limits = new ComputeLimits(256, 256, 64, 256, 2, 2, 2);
+        assertThrows(IllegalArgumentException.class, () -> ComputeDispatch.forExtent(
+                new ComputeDispatch.Extent(17, 1, 1),
+                new ComputePipelineDescriptor.WorkgroupSize(8, 1, 1), limits));
+    }
+
+    @Test
+    void rejectsNonPositiveLogicalExtentsAndLimits() {
+        assertThrows(IllegalArgumentException.class, () -> new ComputeDispatch.Extent(0, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> new ComputeLimits(0, 1, 1, 1, 1, 1, 1));
+    }
+
     @Test
     void acceptsEmptyBindingLayout() {
         var descriptor = new ComputePipelineDescriptor(
