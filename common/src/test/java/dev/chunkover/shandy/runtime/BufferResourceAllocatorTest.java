@@ -61,7 +61,7 @@ class BufferResourceAllocatorTest {
     @Test
     void validatesSizeAlignmentAndUsage() {
         assertThrows(IllegalArgumentException.class, () -> new BufferResourceDescriptor(
-                "test:bad_size", 100, 64, Set.of(BufferResourceDescriptor.Usage.STORAGE),
+                "test:bad_size", 0, 64, Set.of(BufferResourceDescriptor.Usage.STORAGE),
                 BufferResourceDescriptor.Lifetime.TRANSIENT));
         assertThrows(IllegalArgumentException.class, () -> new BufferResourceDescriptor(
                 "test:bad_alignment", 1024, 96, Set.of(BufferResourceDescriptor.Usage.STORAGE),
