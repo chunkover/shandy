@@ -24,8 +24,9 @@ class BufferGraphExecutorTest {
                 new VersionedBufferGraph(List.of(descriptor), List.of(pass)));
         var registry = new ResourceRegistry<Object>();
         var value = new Object();
+        AtomicInteger destroyed = new AtomicInteger();
         var handle = registry.register("test:uniform", ResourceOwner.SHANDY,
-                ResourceLifetime.PERSISTENT, value, () -> {});
+                ResourceLifetime.PERSISTENT, value, destroyed::incrementAndGet);
         AtomicInteger calls = new AtomicInteger();
 
         var scope = BufferGraphExecutor.executeScoped(graph, null,
@@ -43,10 +44,11 @@ class BufferGraphExecutorTest {
         assertEquals(1, calls.get());
         assertEquals(1, scope.result().executedPasses());
         registry.unregister(handle);
-        assertEquals(1, registry.registeredCount());
+        assertEquals(0, registry.registeredCount());
+        assertEquals(0, destroyed.get());
         scope.close();
         assertThrows(IllegalStateException.class, () -> scope.result());
-        assertEquals(0, registry.registeredCount());
+        assertEquals(1, destroyed.get());
         registry.close();
     }
 
