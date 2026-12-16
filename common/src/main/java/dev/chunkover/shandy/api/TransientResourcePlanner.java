@@ -70,6 +70,15 @@ public final class TransientResourcePlanner {
             }
         }
 
+        for (var entry : inPlacePredecessors.entrySet()) {
+            MutableInterval previous = intervals.get(entry.getValue());
+            MutableInterval next = intervals.get(entry.getKey());
+            if (previous.lastUse != next.firstUse) {
+                throw new IllegalArgumentException("Transient attachment LOAD cannot overwrite "
+                        + entry.getValue() + " because it has readers after the LOAD pass");
+            }
+        }
+
         List<LiveInterval> live = intervals.entrySet().stream()
                 .map(entry -> new LiveInterval(entry.getKey(), entry.getValue().firstUse,
                         entry.getValue().lastUse, requireDescriptor(descriptors, entry.getKey())))
