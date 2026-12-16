@@ -26,6 +26,14 @@ public record ComputePipelineDescriptor(
         }
     }
 
+    /**
+     * Resolves a logical workload extent into backend-valid workgroup counts.
+     * The supplied limits must come from the active compute backend.
+     */
+    public ComputeDispatch dispatchFor(ComputeDispatch.Extent extent, ComputeLimits limits) {
+        return ComputeDispatch.forExtent(extent, workgroupSize, limits);
+    }
+
     /** Declared local invocation dimensions for one workgroup. */
     public record WorkgroupSize(int x, int y, int z) {
         public WorkgroupSize {
