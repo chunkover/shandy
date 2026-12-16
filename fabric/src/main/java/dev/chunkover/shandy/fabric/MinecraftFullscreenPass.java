@@ -15,6 +15,8 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import org.joml.Vector4f;
 import dev.chunkover.shandy.api.EffectParameterBlock;
+import dev.chunkover.shandy.api.RenderResourceDescriptor;
+import dev.chunkover.shandy.runtime.RenderGraphExecutor;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -85,6 +87,106 @@ final class MinecraftFullscreenPass {
 
     static RenderPassLayout layout() {
         return LAYOUT;
+    }
+
+    /**
+     * Records one typed graph color pass into the currently active batch.
+     *
+     * <p>The graph callback must provide a pipeline compiled for the output
+     * format's layout. This first native graph path intentionally accepts one
+     * sampled color input and one color-attachment output; depth, multiple
+     * attachments, and arbitrary shader bindings remain separate capabilities.</p>
+     */
+    static void executeGraphColorPass(
+            GpuDevice device,
+            CompiledRenderPipeline pipeline,
+            RenderGraphExecutor.PassContext<Object> context,
+            GpuSampler sampler
+    ) {
+        Objects.requireNonNull(context, "context");
+        if (context.inputs().size() != 1 || context.outputs().size() != 1) {
+            throw new UnsupportedOperationException(
+                    "Native fullscreen graph passes currently require exactly one input and one output");
+        }
+        var input = context.inputs().values().iterator().next();
+        var output = context.outputs().values().iterator().next();
+        RenderResourceDescriptor inputDescriptor = input.descriptor();
+        RenderResourceDescriptor outputDescriptor = output.descriptor();
+        if (inputDescriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
+                || outputDescriptor.format() == RenderResourceDescriptor.Format.DEPTH32F) {
+            throw new UnsupportedOperationException("Native fullscreen graph color passes do not bind depth resources");
+        }
+        if (!inputDescriptor.usages().contains(RenderResourceDescriptor.Usage.SAMPLED)
+                || !outputDescriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)) {
+            throw new IllegalArgumentException("Graph color pass requires SAMPLED input and COLOR_ATTACHMENT output");
+        }
+        if (!inputDescriptor.dimensionsResolved() || !outputDescriptor.dimensionsResolved()
+                || inputDescriptor.width() != outputDescriptor.width()
+                || inputDescriptor.height() != outputDescriptor.height()) {
+            throw new IllegalArgumentException("Native fullscreen graph pass requires matching resolved dimensions");
+        }
+        GpuTextureView inputView = graphView(input.value());
+        GpuTextureView outputView = graphView(output.value());
+        if (inputView == outputView) {
+            throw new IllegalArgumentException("Graph pass input and output views must be distinct");
+        }
+        RenderPassLayout graphLayout = RenderPassLayout.simple(
+                "Shandy Graph " + outputDescriptor.format(),
+                graphGpuFormat(outputDescriptor.format()),
+                outputDescriptor.samples());
+        record(device, pipeline, inputView, outputView, sampler,
+                outputDescriptor.width(), outputDescriptor.height(), graphLayout);
+    }
+
+    private static GpuTextureView graphView(Object resource) {
+        if (resource instanceof MinecraftTransientTexture transientTexture) {
+            return transientTexture.view();
+        }
+        if (resource instanceof GpuTextureView view) {
+            return view;
+        }
+        throw new IllegalArgumentException("Unsupported native graph texture binding: "
+                + resource.getClass().getName());
+    }
+
+    private static GpuFormat graphGpuFormat(RenderResourceDescriptor.Format format) {
+        return switch (format) {
+            case RGBA8 -> GpuFormat.RGBA8_UNORM;
+            case RGBA16F -> GpuFormat.RGBA16_FLOAT;
+            case DEPTH32F -> throw new IllegalArgumentException("Depth is not a color graph format");
+        };
+    }
+
+    private static void record(
+            GpuDevice device,
+            CompiledRenderPipeline pipeline,
+            GpuTextureView input,
+            GpuTextureView output,
+            GpuSampler sampler,
+            int width,
+            int height,
+            RenderPassLayout layout
+    ) {
+        Objects.requireNonNull(device, "device");
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(output, "output");
+        Objects.requireNonNull(sampler, "sampler");
+        Batch batch = ACTIVE_BATCH.get();
+        boolean ownsEncoder = batch == null;
+        CommandEncoder encoder = ownsEncoder ? device.createCommandEncoder() : batch.encoderFor(device);
+        try (RenderPass pass = encoder.createRenderPass(
+                () -> "Shandy graph color pass",
+                layout,
+                output,
+                Optional.of(new Vector4f(0.0f, 0.0f, 0.0f, 0.0f))
+        )) {
+            pass.setPipeline(pipeline);
+            pass.setUniform("InSampler", input, sampler);
+            pass.setViewport(0, 0, width, height);
+            pass.draw(3, 1, 0, 0);
+        }
+        if (ownsEncoder) encoder.submit();
     }
 
     static GpuSampler createSampler(GpuDevice device) {
