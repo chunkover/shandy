@@ -79,6 +79,7 @@ class UnifiedRenderGraphRuntimeTest {
                         assertSame(textureValue.view(), context.textureInput("color").view());
                         assertSame(bufferValue, context.bufferInput("data").value());
                         assertEquals(256, context.bufferInput("data").access().size());
+                        assertSame(bufferValue.nativeBuffer(), context.bufferInput("data").nativeBuffer());
                     }
                 });
         assertEquals(List.of("test:produce", "test:consume"), order);
@@ -218,7 +219,9 @@ class UnifiedRenderGraphRuntimeTest {
         @Override public Object view() { return nativeView; }
     }
 
-    private static final class TestBuffer implements BufferResourceAccess {
+    private static final class TestBuffer implements NativeBufferResourceAccess {
+        private final Object nativeHandle = new Object();
+        @Override public Object nativeBuffer() { return nativeHandle; }
         @Override public long size() { return 256; }
         @Override public void write(long offset, java.nio.ByteBuffer data) {}
         @Override public void copyTo(long sourceOffset, BufferResourceAccess destination,
