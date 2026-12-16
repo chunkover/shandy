@@ -1,6 +1,7 @@
 package dev.chunkover.shandy.runtime;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Frame-scoped view of a Minecraft-owned color target.
@@ -13,15 +14,21 @@ import java.util.Objects;
  * @param frameIndex monotonically increasing frame index within one adapter session
  * @param width      color target width in pixels
  * @param height     color target height in pixels
- * @param colorView  borrowed platform GPU texture view
+ * @param colorView  borrowed platform GPU color texture view
+ * @param depthView  optional borrowed platform GPU depth texture view
  * @param <T>        platform-specific texture-view type
  */
 public record RenderTargetSnapshot<T>(
         long frameIndex,
         int width,
         int height,
-        T colorView
+        T colorView,
+        Optional<T> depthView
 ) {
+    public RenderTargetSnapshot(long frameIndex, int width, int height, T colorView) {
+        this(frameIndex, width, height, colorView, Optional.empty());
+    }
+
     public RenderTargetSnapshot {
         if (frameIndex < 0) {
             throw new IllegalArgumentException("frameIndex must not be negative");
@@ -30,5 +37,6 @@ public record RenderTargetSnapshot<T>(
             throw new IllegalArgumentException("Render target dimensions must be positive");
         }
         Objects.requireNonNull(colorView, "colorView");
+        depthView = Objects.requireNonNull(depthView, "depthView");
     }
 }
