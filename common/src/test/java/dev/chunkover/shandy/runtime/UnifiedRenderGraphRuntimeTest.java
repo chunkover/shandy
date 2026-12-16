@@ -121,6 +121,31 @@ class UnifiedRenderGraphRuntimeTest {
 
 
 
+
+    @Test
+    void rejectsMixedPassesWithIncompatibleExecutionKinds() {
+        var texture = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT,
+                        RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var texturePass = new VersionedRenderGraph.Pass("test:mixed", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor())));
+        var buffer = new BufferResourceDescriptor("test:data", 128, 16,
+                Set.of(BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var bufferPass = new VersionedBufferGraph.Pass("test:mixed",
+                VersionedBufferGraph.PassKind.TRANSFER, List.of(), List.of(
+                new VersionedBufferGraph.OutputSlot("data",
+                        new VersionedBufferGraph.BufferVersion("test:data", 1),
+                        VersionedBufferGraph.WriteAccess.COPY_DESTINATION)));
+        assertThrows(IllegalArgumentException.class, () -> UnifiedRenderGraphCompiler.compile(
+                new UnifiedRenderGraph(
+                        new VersionedRenderGraph(List.of(texture), List.of(texturePass)),
+                        new VersionedBufferGraph(List.of(buffer), List.of(bufferPass)))));
+    }
+
     @Test
     void replansTransientTextureLifetimesAgainstMergedCrossDomainOrder() {
         var a = new RenderResourceDescriptor("test:a", RenderResourceDescriptor.Format.RGBA8,
