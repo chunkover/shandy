@@ -27,6 +27,8 @@ public final class FabricRenderPassLayouts {
             case COLOR_DEPTH -> RenderPassLayouts.COLOR_DEPTH;
             case DEPTH_ONLY -> RenderPassLayouts.DEPTH_ONLY;
             case FULLSCREEN_COLOR -> MinecraftFullscreenPass.layout();
+            case FULLSCREEN_COLOR_RGBA16F -> MinecraftFullscreenPass.layout(
+                    dev.chunkover.shandy.api.RenderResourceDescriptor.Format.RGBA16F);
         };
         return layout.subpass(0);
     }
