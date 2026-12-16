@@ -15,8 +15,19 @@ public final class UnifiedRenderGraphRuntime {
     public static PreparedGraph prepare(UnifiedRenderGraph graph) {
         Objects.requireNonNull(graph, "graph");
         var compiled = UnifiedRenderGraphCompiler.compile(graph);
-        var texturePrepared = RenderGraphRuntime.prepare(graph.textures());
-        var bufferPrepared = BufferGraphRuntime.prepare(graph.buffers());
+        // Re-plan each resource domain using its projection of the merged
+        // schedule. Independent typed schedules can otherwise alias resources
+        // whose lifetimes overlap after cross-domain dependencies interleave.
+        var orderedTextures = compiled.orderedPasses().stream()
+                .flatMap(pass -> pass.texturePass().stream()).toList();
+        var orderedBuffers = compiled.orderedPasses().stream()
+                .flatMap(pass -> pass.bufferPass().stream()).toList();
+        var textureCompiled = new dev.chunkover.shandy.api.VersionedRenderGraphCompiler.CompiledGraph(
+                orderedTextures, compiled.textures().resources());
+        var bufferCompiled = new dev.chunkover.shandy.api.VersionedBufferGraphCompiler.CompiledGraph(
+                orderedBuffers, compiled.buffers().resources());
+        var texturePrepared = RenderGraphRuntime.prepare(textureCompiled);
+        var bufferPrepared = BufferGraphRuntime.prepare(bufferCompiled);
         return new PreparedGraph(compiled, texturePrepared, bufferPrepared);
     }
 
@@ -33,6 +44,16 @@ public final class UnifiedRenderGraphRuntime {
         }
 
         public UnifiedRenderGraphCompiler.CompiledGraph compiled() { return compiled; }
+
+        /** Transient texture allocation plan derived from the merged pass order. */
+        public dev.chunkover.shandy.api.TransientResourcePlanner.Plan textureAllocationPlan() {
+            return textures.allocationPlan();
+        }
+
+        /** Transient buffer allocation plan derived from the merged pass order. */
+        public dev.chunkover.shandy.api.BufferLifetimePlanner.Plan bufferAllocationPlan() {
+            return buffers.allocationPlan();
+        }
 
         public Set<RenderCapability> requiredCapabilities() {
             EnumSet<RenderCapability> required = EnumSet.noneOf(RenderCapability.class);
