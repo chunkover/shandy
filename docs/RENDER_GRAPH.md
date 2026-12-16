@@ -267,3 +267,25 @@ external-resource lookup, and command submission to the loader adapter. It
 does not imply GPU completion: closing the scope after command submission is
 not a fence or completion signal. The adapter must still respect the lifetime
 contract of imported callback-scoped Minecraft views.
+
+
+## Compute-pass declarations and storage access
+
+The versioned graph now distinguishes `PassKind.GRAPHICS` and
+`PassKind.COMPUTE`. Existing three-argument `Pass` construction remains
+source-compatible and defaults to `GRAPHICS`. Compute inputs can declare
+`InputAccess.STORAGE_READ`, which requires the resource's `STORAGE` usage;
+compute outputs likewise require `STORAGE`. Compute passes cannot declare
+attachment-load inputs, and graphics passes cannot declare storage-read
+inputs. Use `AttachmentOps.storageWrite()` for compute outputs to explicitly
+mark that render-attachment load semantics do not apply.
+
+These declarations are a loader-neutral graph contract, not yet a native
+compute implementation. The current Fabric and NeoForge transient texture
+factories deliberately reject `STORAGE` usage, and the native graph executors
+still record fullscreen graphics passes only. There is no compute pipeline
+compiler, dispatch command, workgroup-size contract, storage-buffer binding,
+or storage-image binding implementation yet. A graph containing compute
+storage resources can be validated and scheduled, but must not be passed to
+the current native allocation/execution path until a backend advertises and
+implements the required capability.
