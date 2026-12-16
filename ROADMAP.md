@@ -190,4 +190,5 @@ Acceptance criteria:
 
 - [x] Add a separate typed SSA buffer graph, usage validation, deterministic dependency compiler, transient buffer live-interval/alias planner, backend capability-gated allocation, and scoped pass executor with lease retention.
 - [x] Add a unified typed texture-and-buffer graph compiler, merged dependency schedule, combined scoped executor, transactional dual-allocation runtime, and transient lifetime replanning against the merged order.
+- [x] Resolve immutable shader binding layouts against unified graph pass slots with stage/access/format/usage/minimum-size validation and explicit sampler injection; native RenderPearl bind-group creation and binding commands remain pending.
 - [x] Add public Fabric and NeoForge mixed-graph APIs, with loader-native allocation factories and one RenderPearl command encoder/submission; buffer uploads/copies join the active batch.
