@@ -86,7 +86,7 @@ class ComputeExecutionBackendTest {
                 new VersionedRenderGraph.Pass("test:graphics", List.of(), List.of(
                         new VersionedRenderGraph.OutputSlot("out",
                                 new VersionedRenderGraph.ResourceVersion("test:output", 1),
-                                VersionedRenderGraph.SlotType.anyColor()))));
+                                VersionedRenderGraph.SlotType.anyColor())))));
         var compiled = UnifiedRenderGraphCompiler.compile(new UnifiedRenderGraph(
                 graphics, new VersionedBufferGraph(List.of(), List.of())));
         var resolver = (UnifiedRenderGraphExecutor.TextureResolver)
