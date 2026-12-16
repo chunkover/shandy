@@ -1,5 +1,6 @@
 package dev.chunkover.shandy.runtime;
 
+import java.nio.ByteBuffer;
 import java.util.Objects;
 
 /**
@@ -127,6 +128,45 @@ public abstract class AbstractRenderBackend implements RenderBackend {
             throw new IllegalStateException("Transient resources can only be allocated by a ready backend");
         }
         return TransientResourceAllocator.allocate(plan, resources, factory);
+    }
+
+    @Override
+    public final void writeBuffer(ResourceHandle handle, long offset, ByteBuffer data) {
+        renderThreadExecutor.assertRenderThread();
+        requireReadyBufferBackend();
+        Objects.requireNonNull(data, "data");
+        try (ResourceLease<Object> lease = resources.acquire(Objects.requireNonNull(handle, "handle"))) {
+            requireBufferAccess(lease.value()).write(offset, data);
+        }
+    }
+
+    @Override
+    public final void copyBuffer(ResourceHandle source, long sourceOffset, ResourceHandle destination,
+                                 long destinationOffset, long length) {
+        renderThreadExecutor.assertRenderThread();
+        requireReadyBufferBackend();
+        try (ResourceLease<Object> sourceLease =
+                     resources.acquire(Objects.requireNonNull(source, "source"))) {
+            try (ResourceLease<Object> destinationLease =
+                         resources.acquire(Objects.requireNonNull(destination, "destination"))) {
+                requireBufferAccess(sourceLease.value()).copyTo(
+                        sourceOffset, requireBufferAccess(destinationLease.value()), destinationOffset, length);
+            }
+        }
+    }
+
+    private void requireReadyBufferBackend() {
+        if (lifecycle.state() != BackendState.READY) {
+            throw new IllegalStateException("Buffer operations require a ready backend");
+        }
+        if (!capabilities.supports(RenderCapability.BUFFER_RESOURCES)) {
+            throw new UnsupportedOperationException("Backend does not support GPU buffer resources");
+        }
+    }
+
+    private static BufferResourceAccess requireBufferAccess(Object value) {
+        if (value instanceof BufferResourceAccess access) return access;
+        throw new IllegalArgumentException("Resource handle does not refer to a Shandy GPU buffer");
     }
 
     @Override
