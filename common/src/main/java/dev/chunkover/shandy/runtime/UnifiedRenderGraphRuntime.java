@@ -138,17 +138,27 @@ public final class UnifiedRenderGraphRuntime {
         @Override public void close() {
             if (!closed.compareAndSet(false, true)) return;
             RuntimeException failure = null;
+            Error fatalFailure = null;
             try {
                 buffers.close();
             } catch (RuntimeException closeFailure) {
                 failure = new IllegalStateException("Failed to close unified buffer allocations");
                 failure.addSuppressed(closeFailure);
+            } catch (Error closeFailure) {
+                fatalFailure = closeFailure;
             }
             try {
                 textures.close();
             } catch (RuntimeException closeFailure) {
                 if (failure == null) failure = new IllegalStateException("Failed to close unified texture allocations");
                 failure.addSuppressed(closeFailure);
+            } catch (Error closeFailure) {
+                if (fatalFailure == null) fatalFailure = closeFailure;
+                else fatalFailure.addSuppressed(closeFailure);
+            }
+            if (fatalFailure != null) {
+                if (failure != null) fatalFailure.addSuppressed(failure);
+                throw fatalFailure;
             }
             if (failure != null) throw failure;
         }
