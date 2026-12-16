@@ -133,7 +133,10 @@ Acceptance criteria:
 - [x] Materialize transient alias groups through the backend registry with lease-aware lifetime and transactional rollback.
 - [x] Add Fabric and NeoForge RenderPearl texture factories for single-sample RGBA8, RGBA16F, and DEPTH32F transient allocations; storage and multisampling are explicitly rejected.
 - [x] Add loader-neutral compiled pass dispatch with named slot resolution and execution-scoped resource leases that can remain alive across backend command recording and submission.
-- [x] Connect typed graph color slots to native RenderPearl fullscreen color-pass attachment binding and shared command-encoder recording on Fabric and NeoForge (one sampled input, one color output; broader attachment semantics remain pending).
+- [x] Connect typed graph color slots to native RenderPearl fullscreen color-pass attachment binding and shared command-encoder recording on Fabric and NeoForge (one sampled color input and one color output).
+- [x] Bind an optional native depth attachment alongside a graph color attachment, with loader-neutral pipeline profiles for RGBA8/D32 and RGBA16F/D32 layouts.
+- [x] Map graph color/depth attachment CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors; reject unsupported color LOAD and validate depth LOAD's previous-version binding.
+- [ ] Support in-place transient SSA version storage for depth LOAD so transient depth resources can preserve contents across versions without copying.
 - [ ] Eliminate dead passes and redundant copies when preconditions are proven.
 - [ ] Add pass fusion only with explicit semantic constraints.
 - [ ] Keep approximate quality changes separate and opt-in.
