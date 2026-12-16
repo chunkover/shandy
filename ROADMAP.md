@@ -151,6 +151,7 @@ Acceptance criteria:
 - [x] Compile the RenderPearl-supported uniform-buffer and combined-image-sampler subset into matching Fabric/NeoForge pipeline layouts and bind graph resources by shader uniform name; storage bindings and independent samplers remain unsupported.
 - [x] Add compute-stage shader source ingestion and include preprocessing for `.csh` assets on Fabric and NeoForge; native compute compilation and dispatch remain pending.
 - [x] Define a loader-neutral compute pipeline descriptor with compute-only binding visibility and validated workgroup dimensions; native pipeline compilation and dispatch remain pending.
+- [x] Resolve logical compute workload extents into backend-limit-checked workgroup counts, including rounded-up edge groups; native pipeline compilation, binding, synchronization, and dispatch remain pending.
 - [x] Map graph color/depth attachment LOAD, CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors, with dedicated previous-version inputs for LOAD.
 - [x] Add loader-neutral configurable color/depth/stencil attachment clear values and map them to RenderPearl clear descriptors.
 - [x] Support in-place transient SSA version storage for attachment LOAD when the previous version has no later readers; reject unsafe overwrites.
