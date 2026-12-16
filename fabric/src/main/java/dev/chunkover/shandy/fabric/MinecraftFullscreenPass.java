@@ -101,6 +101,13 @@ final class MinecraftFullscreenPass {
         };
     }
 
+    static RenderPassLayout layout(RenderResourceDescriptor.Format colorFormat, boolean withDepth) {
+        if (!withDepth) return layout(colorFormat);
+        return RenderPassLayout.simple(
+                "Shandy Fullscreen " + colorFormat + " + D32_FLOAT",
+                graphGpuFormat(colorFormat), 1, GpuFormat.D32_FLOAT);
+    }
+
     /**
      * Records one typed graph color pass into the currently active batch.
      *
@@ -175,8 +182,7 @@ final class MinecraftFullscreenPass {
 
         RenderPassLayout graphLayout = depthOutput == null
                 ? layout(colorDescriptor.format())
-                : RenderPassLayout.simple("Shandy Graph Color + Depth",
-                        graphGpuFormat(colorDescriptor.format()), 1, GpuFormat.D32_FLOAT);
+                : layout(colorDescriptor.format(), true);
         if (colorDescriptor.samples() != 1
                 || (depthOutput != null && depthOutput.descriptor().samples() != 1)) {
             throw new UnsupportedOperationException("Native graph passes currently require single-sample attachments");
