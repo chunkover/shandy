@@ -29,6 +29,10 @@ public final class FabricRenderPassLayouts {
             case FULLSCREEN_COLOR -> MinecraftFullscreenPass.layout();
             case FULLSCREEN_COLOR_RGBA16F -> MinecraftFullscreenPass.layout(
                     dev.chunkover.shandy.api.RenderResourceDescriptor.Format.RGBA16F);
+            case FULLSCREEN_COLOR_DEPTH -> MinecraftFullscreenPass.layout(
+                    dev.chunkover.shandy.api.RenderResourceDescriptor.Format.RGBA8, true);
+            case FULLSCREEN_COLOR_RGBA16F_DEPTH -> MinecraftFullscreenPass.layout(
+                    dev.chunkover.shandy.api.RenderResourceDescriptor.Format.RGBA16F, true);
         };
         return layout.subpass(0);
     }
