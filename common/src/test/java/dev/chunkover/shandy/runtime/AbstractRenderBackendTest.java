@@ -259,7 +259,7 @@ class AbstractRenderBackendTest {
         FakeBackend backend = new FakeBackend(false, BackendCapabilities.of(RenderCapability.BUFFER_RESOURCES));
         var handle = new ResourceHandle(java.util.UUID.randomUUID(), "test:buffer",
                 ResourceOwner.SHANDY, ResourceLifetime.PERSISTENT,
-                new ResourceEpochToken(java.util.UUID.randomUUID(), 1));
+                new ResourceEpochToken(1));
         assertThrows(IllegalStateException.class,
                 () -> backend.writeBuffer(handle, 0, ByteBuffer.allocate(1)));
     }
