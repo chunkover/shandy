@@ -41,14 +41,14 @@ class VersionedBufferGraphCompilerTest {
 
     @Test
     void rejectsMissingProducerAndWrongUsage() {
-        var transient = descriptor("test:transient", BufferResourceDescriptor.Lifetime.TRANSIENT,
+        var transientDescriptor = descriptor("test:transient", BufferResourceDescriptor.Lifetime.TRANSIENT,
                 BufferResourceDescriptor.Usage.UNIFORM);
         var pass = new VersionedBufferGraph.Pass("test:read", VersionedBufferGraph.PassKind.GRAPHICS,
                 List.of(new VersionedBufferGraph.InputSlot("uniform",
                         new VersionedBufferGraph.BufferVersion("test:transient", 1),
                         VersionedBufferGraph.ReadAccess.UNIFORM)), List.of());
         assertThrows(IllegalArgumentException.class, () -> VersionedBufferGraphCompiler.compile(
-                new VersionedBufferGraph(List.of(transient), List.of(pass))));
+                new VersionedBufferGraph(List.of(transientDescriptor), List.of(pass))));
     }
 
     @Test
