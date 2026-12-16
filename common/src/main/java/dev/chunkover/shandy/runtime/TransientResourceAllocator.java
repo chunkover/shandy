@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>This class does not know how to create GPU textures. Fabric and NeoForge
  * provide the factory that creates and destroys their native allocations.
  * Every physical alias group is created once and represented by one registry
- * handle shared by its non-overlapping logical resource versions.</p>
+ * handle shared by its non-overlapping logical resource versions, plus
+ * explicitly validated same-pass in-place SSA predecessor pairs.</p>
  */
 public final class TransientResourceAllocator {
     private TransientResourceAllocator() {}
