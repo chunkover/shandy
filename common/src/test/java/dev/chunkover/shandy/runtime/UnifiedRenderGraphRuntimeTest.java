@@ -120,6 +120,58 @@ class UnifiedRenderGraphRuntimeTest {
     }
 
 
+
+    @Test
+    void replansTransientTextureLifetimesAgainstMergedCrossDomainOrder() {
+        var a = new RenderResourceDescriptor("test:a", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.SAMPLED,
+                        RenderResourceDescriptor.Usage.COLOR_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var b = new RenderResourceDescriptor("test:b", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1, Set.of(RenderResourceDescriptor.Usage.SAMPLED,
+                        RenderResourceDescriptor.Usage.COLOR_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var textureGraph = new VersionedRenderGraph(List.of(a, b), List.of(
+                new VersionedRenderGraph.Pass("test:a_produce_a", List.of(), List.of(
+                        new VersionedRenderGraph.OutputSlot("a",
+                                new VersionedRenderGraph.ResourceVersion("test:a", 1),
+                                VersionedRenderGraph.SlotType.anyColor()))),
+                new VersionedRenderGraph.Pass("test:b_consume_a", List.of(
+                        new VersionedRenderGraph.InputSlot("a",
+                                new VersionedRenderGraph.ResourceVersion("test:a", 1),
+                                VersionedRenderGraph.SlotType.anyColor())), List.of()),
+                new VersionedRenderGraph.Pass("test:z_produce_b", List.of(), List.of(
+                        new VersionedRenderGraph.OutputSlot("b",
+                                new VersionedRenderGraph.ResourceVersion("test:b", 1),
+                                VersionedRenderGraph.SlotType.anyColor()))),
+                new VersionedRenderGraph.Pass("test:zz_consume_b", List.of(
+                        new VersionedRenderGraph.InputSlot("b",
+                                new VersionedRenderGraph.ResourceVersion("test:b", 1),
+                                VersionedRenderGraph.SlotType.anyColor())), List.of())));
+
+        var signal = new BufferResourceDescriptor("test:signal", 128, 16,
+                Set.of(BufferResourceDescriptor.Usage.COPY_SOURCE,
+                        BufferResourceDescriptor.Usage.COPY_DESTINATION),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var bufferGraph = new VersionedBufferGraph(List.of(signal), List.of(
+                new VersionedBufferGraph.Pass("test:z_produce_b", VersionedBufferGraph.PassKind.TRANSFER,
+                        List.of(), List.of(new VersionedBufferGraph.OutputSlot("signal",
+                                new VersionedBufferGraph.BufferVersion("test:signal", 1),
+                                VersionedBufferGraph.WriteAccess.COPY_DESTINATION))),
+                new VersionedBufferGraph.Pass("test:b_consume_a", VersionedBufferGraph.PassKind.TRANSFER,
+                        List.of(new VersionedBufferGraph.InputSlot("signal",
+                                new VersionedBufferGraph.BufferVersion("test:signal", 1),
+                                VersionedBufferGraph.ReadAccess.COPY_SOURCE)), List.of())));
+
+        var prepared = UnifiedRenderGraphRuntime.prepare(new UnifiedRenderGraph(textureGraph, bufferGraph));
+        assertEquals(List.of("test:a_produce_a", "test:z_produce_b",
+                        "test:b_consume_a", "test:zz_consume_b"),
+                prepared.compiled().orderedPasses().stream()
+                        .map(UnifiedRenderGraphCompiler.Pass::id).toList());
+        assertEquals(2, prepared.textureAllocationPlan().allocations().size(),
+                "A and B overlap in the merged schedule and must not alias");
+    }
+
     @Test
     void textureOnlyUnifiedGraphDoesNotRequireBufferBackendCapability() {
         var texture = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
