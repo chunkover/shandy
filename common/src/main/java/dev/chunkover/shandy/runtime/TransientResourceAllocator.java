@@ -94,6 +94,21 @@ public final class TransientResourceAllocator {
             }
         }
 
+        for (var entry : plan.inPlacePredecessors().entrySet()) {
+            var output = intervals.get(entry.getKey());
+            var predecessor = intervals.get(entry.getValue());
+            if (output == null || predecessor == null
+                    || !entry.getKey().resourceId().equals(entry.getValue().resourceId())
+                    || entry.getKey().version() != entry.getValue().version() + 1
+                    || predecessor.lastUse() != output.firstUse()
+                    || !compatible(predecessor.descriptor(), output.descriptor())
+                    || !Objects.equals(plan.allocationByResource().get(entry.getKey()),
+                            plan.allocationByResource().get(entry.getValue()))) {
+                throw new IllegalArgumentException("Invalid in-place transient predecessor mapping: "
+                        + entry.getValue() + " -> " + entry.getKey());
+            }
+        }
+
         Set<VersionedRenderGraph.ResourceVersion> assigned = new HashSet<>();
         Set<Integer> allocationIds = new HashSet<>();
         for (var allocation : plan.allocations()) {
@@ -122,6 +137,7 @@ public final class TransientResourceAllocator {
                             .thenComparingInt(TransientResourcePlanner.LiveInterval::lastUse))
                     .toList();
             int previousLastUse = -1;
+            TransientResourcePlanner.LiveInterval previousInterval = null;
             for (var interval : orderedMembers) {
                 var version = interval.resource();
                 if (!assigned.add(version)) {
@@ -134,11 +150,15 @@ public final class TransientResourceAllocator {
                     throw new IllegalArgumentException("Incompatible resources share allocation "
                             + allocation.id() + ": " + version);
                 }
-                if (interval.firstUse() <= previousLastUse) {
+                boolean validInPlaceOverlap = previousInterval != null
+                        && interval.firstUse() == previousLastUse
+                        && Objects.equals(plan.inPlacePredecessors().get(version), previousInterval.resource());
+                if (interval.firstUse() <= previousLastUse && !validInPlaceOverlap) {
                     throw new IllegalArgumentException("Overlapping live intervals share allocation "
                             + allocation.id() + ": " + version);
                 }
                 previousLastUse = interval.lastUse();
+                previousInterval = interval;
             }
         }
         if (!assigned.equals(intervals.keySet())
