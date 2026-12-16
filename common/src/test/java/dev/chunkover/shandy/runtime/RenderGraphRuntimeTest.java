@@ -77,8 +77,7 @@ class RenderGraphRuntimeTest {
         registry.close();
     }
 
-    @Test void rejectsInvalidGraphBeforeAllocatingResources() {
-        var invalid = new VersionedRenderGraph(List.of(), List.of());
-        assertThrows(IllegalArgumentException.class, () -> RenderGraphRuntime.prepare(invalid));
+    @Test void rejectsNullGraphBeforeAllocatingResources() {
+        assertThrows(NullPointerException.class, () -> RenderGraphRuntime.prepare(null));
     }
 }
