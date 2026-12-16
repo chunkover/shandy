@@ -12,16 +12,20 @@ class ShaderResourceCatalogTest {
         var result = ShaderResourceCatalog.builder()
                 .addShader("examplemod", "post/contrast.vsh", "vertex source")
                 .addShader("examplemod", "post/contrast.fsh", "fragment source")
+                .addShader("examplemod", "compute/particles.csh", "compute source")
                 .addInclude("examplemod", "common/color.glsl", "include source")
                 .build();
 
-        assertEquals(2, result.shaderCount());
+        assertEquals(3, result.shaderCount());
         assertEquals(1, result.includeCount());
         assertEquals("vertex source", result.sources()
                 .find(ShaderResourceId.parse("examplemod:post/contrast"), ShaderStage.VERTEX)
                 .orElseThrow());
         assertEquals("fragment source", result.sources()
                 .find(ShaderResourceId.parse("examplemod:post/contrast"), ShaderStage.FRAGMENT)
+                .orElseThrow());
+        assertEquals("compute source", result.sources()
+                .find(ShaderResourceId.parse("examplemod:compute/particles"), ShaderStage.COMPUTE)
                 .orElseThrow());
         assertEquals("include source", result.sources()
                 .findInclude(ShaderResourceId.parse("examplemod:common/color"))
