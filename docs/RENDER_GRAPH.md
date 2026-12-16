@@ -585,3 +585,10 @@ and NeoForge RenderPearl buffer wrappers implement this interface, so
 `write` and `copyTo` called by a native pass recorder append to the active
 unified command batch. Other backend-specific buffer operations remain the
 responsibility of that loader's native pass recorder.
+
+
+Texture pass bindings expose `view()`, which unwraps Shandy-owned transient
+texture resources through the common `TextureResourceAccess` contract and
+returns externally supplied native views unchanged. In Fabric/NeoForge
+recorders this value can be cast to `GpuTextureView`; the descriptor continues
+to provide format, dimensions, samples, usage, and ownership metadata.
