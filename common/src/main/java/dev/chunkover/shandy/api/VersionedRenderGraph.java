@@ -62,11 +62,44 @@ public record VersionedRenderGraph(List<RenderResourceDescriptor> resources, Lis
     public enum AttachmentLoadOp { LOAD, CLEAR, DONT_CARE }
     public enum AttachmentStoreOp { STORE, DISCARD }
 
+    /** Loader-neutral clear values for color and depth/stencil attachments. */
+    public record AttachmentClearValue(
+            float red, float green, float blue, float alpha, float depth, int stencil) {
+        public AttachmentClearValue {
+            if (!Float.isFinite(red) || !Float.isFinite(green)
+                    || !Float.isFinite(blue) || !Float.isFinite(alpha)
+                    || !Float.isFinite(depth) || depth < 0.0f || depth > 1.0f) {
+                throw new IllegalArgumentException("Attachment clear values must be finite and depth must be in [0, 1]");
+            }
+            if (stencil < 0 || stencil > 255) {
+                throw new IllegalArgumentException("Stencil clear value must be in [0, 255]");
+            }
+        }
+
+        public static AttachmentClearValue defaults() {
+            return new AttachmentClearValue(0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0);
+        }
+
+        public static AttachmentClearValue color(float red, float green, float blue, float alpha) {
+            return new AttachmentClearValue(red, green, blue, alpha, 1.0f, 0);
+        }
+
+        public static AttachmentClearValue depth(float depth) {
+            return new AttachmentClearValue(0.0f, 0.0f, 0.0f, 0.0f, depth, 0);
+        }
+    }
+
     /** Explicit attachment behavior; defaults preserve conventional clear-and-store behavior. */
-    public record AttachmentOps(AttachmentLoadOp load, AttachmentStoreOp store) {
+    public record AttachmentOps(
+            AttachmentLoadOp load, AttachmentStoreOp store, AttachmentClearValue clearValue) {
+        public AttachmentOps(AttachmentLoadOp load, AttachmentStoreOp store) {
+            this(load, store, AttachmentClearValue.defaults());
+        }
+
         public AttachmentOps {
             Objects.requireNonNull(load, "load");
             Objects.requireNonNull(store, "store");
+            Objects.requireNonNull(clearValue, "clearValue");
         }
 
         public static AttachmentOps clearAndStore() {
