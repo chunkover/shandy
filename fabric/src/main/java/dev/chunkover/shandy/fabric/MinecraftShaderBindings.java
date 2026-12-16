@@ -19,11 +19,14 @@ public final class MinecraftShaderBindings {
      * RenderPearl exposes combined image samplers, so one caller-supplied
      * sampler is paired with each sampled texture binding.
      */
+    public static void bind(RenderPass pass, ShaderBindingResolver.ResolvedBindings bindings) {
+        bind(pass, bindings, null);
+    }
+
     public static void bind(RenderPass pass, ShaderBindingResolver.ResolvedBindings bindings,
                             GpuSampler sampler) {
         Objects.requireNonNull(pass, "pass");
         Objects.requireNonNull(bindings, "bindings");
-        Objects.requireNonNull(sampler, "sampler");
         for (var binding : bindings.bindings()) {
             switch (binding.declaration().kind()) {
                 case SAMPLED_TEXTURE -> {
@@ -34,6 +37,10 @@ public final class MinecraftShaderBindings {
                     Object view = texture.view();
                     if (!(view instanceof GpuTextureView nativeView)) {
                         throw new IllegalArgumentException("Texture binding is not a RenderPearl GpuTextureView: "
+                                + binding.declaration().name());
+                    }
+                    if (sampler == null) {
+                        throw new IllegalArgumentException("Sampled texture binding requires a sampler: "
                                 + binding.declaration().name());
                     }
                     pass.setUniform(binding.declaration().name(), nativeView, sampler);
