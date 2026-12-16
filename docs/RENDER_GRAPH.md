@@ -560,3 +560,12 @@ The graph allocation and execution scope are separate: keep the allocated
 graph open while it is reused, and close it when the owning client-side feature
 is shut down. Each execute call holds its resource leases through command
 submission.
+
+
+A correctness detail: the unified runtime does not reuse either typed graph's
+standalone transient plan. It projects the merged pass order back onto each
+resource domain and recomputes both lifetime plans from those projections.
+This is required because a dependency in one domain can interleave passes in
+the other domain; independently planned alias intervals would otherwise miss
+the extended lifetime and could assign overlapping live resources to one
+physical allocation.
