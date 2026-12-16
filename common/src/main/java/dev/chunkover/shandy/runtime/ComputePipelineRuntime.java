@@ -1,33 +1,41 @@
 package dev.chunkover.shandy.runtime;
 
+import dev.chunkover.shandy.api.ComputeDispatch;
 import dev.chunkover.shandy.api.ComputePipelineDescriptor;
+import dev.chunkover.shandy.api.ShaderBindingLayout;
+import dev.chunkover.shandy.api.UnifiedRenderGraphCompiler;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 /**
- * Owns an empty-to-populated cache for one compute pipeline descriptor.
+ * Owns compute shader preparation, native pipeline publication, dispatch
+ * batches, and the pipeline lifetime across GPU completion.
  *
- * <p>Resource reloads preprocess and validate the compute source before
- * invoking the backend compiler. Publication is newest-request-wins, and
- * replaced native pipelines remain alive while dispatch leases are held.</p>
+ * <p>The runtime starts empty. A backend compiler is injected so common code
+ * does not depend on OpenGL, Vulkan, RenderPearl, or loader classes.</p>
  *
  * @param <T> backend-compiled, closeable compute pipeline
  */
 public final class ComputePipelineRuntime<T extends AutoCloseable> implements AutoCloseable {
-    private final PipelineCache<T> cache;
-    private final PipelineReloadCoordinator<T> publication;
+    private final PipelineCache<PipelineEntry<T>> cache;
+    private final PipelineReloadCoordinator<PipelineEntry<T>> publication;
     private final ShaderSourceRepository sources;
     private final BiFunction<ComputePipelineDescriptor, ShaderProgramPreprocessor.StageSource,
             CompletableFuture<Optional<T>>> compiler;
+    private final ComputeExecutionBackend<T> backend;
     private final AtomicBoolean closed = new AtomicBoolean();
 
+    /** Creates a compilation/publication runtime without dispatch support. */
     public ComputePipelineRuntime(
             ShaderSourceRepository sources,
             Executor publicationExecutor,
@@ -35,23 +43,45 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             BiFunction<ComputePipelineDescriptor, ShaderProgramPreprocessor.StageSource,
                     CompletableFuture<Optional<T>>> compiler
     ) {
+        this(sources, publicationExecutor, disposalDispatcher, compiler, null);
+    }
+
+    /** Creates a runtime backed by a complete native compute execution provider. */
+    public ComputePipelineRuntime(
+            ShaderSourceRepository sources,
+            Executor publicationExecutor,
+            Consumer<Runnable> disposalDispatcher,
+            ComputeExecutionBackend<T> backend
+    ) {
+        this(sources, publicationExecutor, disposalDispatcher,
+                Objects.requireNonNull(backend, "backend")::compile, backend);
+    }
+
+    private ComputePipelineRuntime(
+            ShaderSourceRepository sources,
+            Executor publicationExecutor,
+            Consumer<Runnable> disposalDispatcher,
+            BiFunction<ComputePipelineDescriptor, ShaderProgramPreprocessor.StageSource,
+                    CompletableFuture<Optional<T>>> compiler,
+            ComputeExecutionBackend<T> backend
+    ) {
         this.sources = Objects.requireNonNull(sources, "sources");
         Objects.requireNonNull(publicationExecutor, "publicationExecutor");
         Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
         this.compiler = Objects.requireNonNull(compiler, "compiler");
+        this.backend = backend;
         this.cache = PipelineCache.empty(disposalDispatcher);
         this.publication = new PipelineReloadCoordinator<>(cache, publicationExecutor, disposalDispatcher);
     }
 
-    /** Acquires the active native pipeline for a dispatch, if one is published. */
-    public Optional<PipelineCache.Lease<T>> tryAcquire() {
+    public Optional<PipelineLease<T>> tryAcquire() {
         ensureOpen();
-        return cache.tryAcquire();
+        return cache.tryAcquire().map(PipelineLease::new);
     }
 
-    public PipelineCache.Lease<T> acquire() {
+    public PipelineLease<T> acquire() {
         ensureOpen();
-        return cache.acquire();
+        return new PipelineLease<>(cache.acquire());
     }
 
     public long generation() {
@@ -61,7 +91,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
 
     /**
      * Preprocesses, validates, compiles, and publishes one compute descriptor.
-     * A failed preparation leaves the currently published pipeline untouched.
+     * Failed preparation or compilation never replaces the active pipeline.
      */
     public synchronized CompletableFuture<ReloadResult> reload(ComputePipelineDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
@@ -92,13 +122,16 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             return CompletableFuture.failedFuture(failure);
         }
 
-        CompletableFuture<Optional<T>> leasedCompilation =
-                compilation.whenComplete((ignored, failure) -> sourceLease.close());
+        CompletableFuture<Optional<PipelineEntry<T>>> candidates = compilation.thenApply(candidate -> {
+            Objects.requireNonNull(candidate, "compute compiler returned a null Optional");
+            return candidate.map(pipeline -> new PipelineEntry<>(descriptor, pipeline));
+        });
+        CompletableFuture<Optional<PipelineEntry<T>>> leasedCompilation =
+                candidates.whenComplete((ignored, failure) -> sourceLease.close());
         try {
             return publication.submit(leasedCompilation)
                     .thenApply(published -> new ReloadResult(published, List.of(), Optional.empty()));
         } catch (RuntimeException | Error failure) {
-            // The compilation retains its source lease until it reaches a terminal state.
             return CompletableFuture.failedFuture(failure);
         }
     }
@@ -107,6 +140,24 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
     public synchronized void invalidatePending() {
         ensureOpen();
         publication.invalidatePending();
+    }
+
+    /**
+     * Begins a native dispatch batch using the currently published pipeline.
+     * This method is unavailable for compiler-only runtimes.
+     */
+    public ExecutionScope beginExecution() {
+        ensureOpen();
+        if (backend == null) {
+            throw new UnsupportedOperationException("No native compute execution backend is configured");
+        }
+        PipelineLease<T> pipeline = acquire();
+        try {
+            return new ExecutionScope(pipeline, backend.beginBatch());
+        } catch (RuntimeException | Error failure) {
+            pipeline.close();
+            throw failure;
+        }
     }
 
     @Override
@@ -138,6 +189,168 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
 
     private void ensureOpen() {
         if (closed.get()) throw new IllegalStateException("Compute pipeline runtime is closed");
+    }
+
+    private static final class PipelineEntry<T extends AutoCloseable> implements AutoCloseable {
+        private final ComputePipelineDescriptor descriptor;
+        private final T pipeline;
+
+        private PipelineEntry(ComputePipelineDescriptor descriptor, T pipeline) {
+            this.descriptor = descriptor;
+            this.pipeline = pipeline;
+        }
+
+        @Override public void close() {
+            try {
+                pipeline.close();
+            } catch (RuntimeException | Error failure) {
+                throw failure;
+            } catch (Exception failure) {
+                throw new IllegalStateException("Failed to close native compute pipeline", failure);
+            }
+        }
+    }
+
+    /** Scoped reference to one immutable published compute pipeline generation. */
+    public static final class PipelineLease<T extends AutoCloseable> implements AutoCloseable {
+        private final PipelineCache.Lease<PipelineEntry<T>> lease;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        private PipelineLease(PipelineCache.Lease<PipelineEntry<T>> lease) {
+            this.lease = lease;
+        }
+
+        public ComputePipelineDescriptor descriptor() {
+            return value().descriptor;
+        }
+
+        public T value() {
+            if (closed.get()) throw new IllegalStateException("Compute pipeline lease is closed");
+            return lease.value().pipeline;
+        }
+
+        public long generation() {
+            if (closed.get()) throw new IllegalStateException("Compute pipeline lease is closed");
+            return lease.generation();
+        }
+
+        @Override public void close() {
+            if (closed.compareAndSet(false, true)) lease.close();
+        }
+    }
+
+    /**
+     * One native compute batch. Pipeline leases remain held until the backend's
+     * completion stage confirms that submitted GPU work has finished.
+     */
+    public final class ExecutionScope implements AutoCloseable {
+        private final PipelineLease<T> pipeline;
+        private final ComputeExecutionBackend.Batch<T> batch;
+        private boolean submitted;
+        private boolean closedScope;
+
+        private ExecutionScope(PipelineLease<T> pipeline, ComputeExecutionBackend.Batch<T> batch) {
+            this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
+            this.batch = Objects.requireNonNull(batch, "batch");
+        }
+
+        public ComputeDispatch dispatch(
+                UnifiedRenderGraphExecutor.PassContext context,
+                ComputeDispatch.Extent extent
+        ) {
+            return dispatch(context, extent, Map.of());
+        }
+
+        public ComputeDispatch dispatch(
+                UnifiedRenderGraphExecutor.PassContext context,
+                ComputeDispatch.Extent extent,
+                Map<String, ?> samplers
+        ) {
+            ensureRecording();
+            Objects.requireNonNull(context, "context");
+            Objects.requireNonNull(extent, "extent");
+            ComputePipelineDescriptor descriptor = pipeline.descriptor();
+            ComputeDispatch dispatch = descriptor.dispatchFor(extent, backend.limits());
+            ShaderBindingResolver.ResolvedBindings bindings =
+                    ShaderBindingResolver.resolve(descriptor.bindings(), context,
+                            Objects.requireNonNull(samplers, "samplers"));
+            batch.dispatch(pipeline.value(), dispatch, bindings);
+            return dispatch;
+        }
+
+        public void memoryBarrier(Set<ComputeExecutionBackend.Barrier> barriers) {
+            ensureRecording();
+            Objects.requireNonNull(barriers, "barriers");
+            if (barriers.isEmpty() || barriers.stream().anyMatch(Objects::isNull)) {
+                throw new IllegalArgumentException("At least one non-null compute barrier is required");
+            }
+            batch.memoryBarrier(Set.copyOf(barriers));
+        }
+
+        /**
+         * Submits once. The returned stage represents GPU completion, not just
+         * queue submission; the pipeline lease is released when it completes.
+         */
+        public CompletionStage<Void> submit() {
+            ensureRecording();
+            CompletionStage<Void> completion;
+            try {
+                completion = Objects.requireNonNull(batch.submit(), "compute batch returned null completion");
+            } catch (RuntimeException | Error failure) {
+                abort(failure);
+                throw failure;
+            }
+            submitted = true;
+            closedScope = true;
+            completion.whenComplete((ignored, failure) -> pipeline.close());
+            try {
+                batch.close();
+            } catch (RuntimeException | Error closeFailure) {
+                // GPU completion still owns the pipeline lease.
+                throw closeFailure;
+            }
+            return completion;
+        }
+
+        private void ensureRecording() {
+            if (closedScope || submitted) {
+                throw new IllegalStateException("Compute execution scope is no longer recording");
+            }
+        }
+
+        private void abort(Throwable primary) {
+            closedScope = true;
+            try {
+                batch.close();
+            } catch (RuntimeException | Error closeFailure) {
+                primary.addSuppressed(closeFailure);
+            }
+            try {
+                pipeline.close();
+            } catch (RuntimeException | Error closeFailure) {
+                primary.addSuppressed(closeFailure);
+            }
+        }
+
+        @Override
+        public void close() {
+            if (closedScope) return;
+            closedScope = true;
+            Throwable failure = null;
+            try {
+                batch.close();
+            } catch (RuntimeException | Error closeFailure) {
+                failure = closeFailure;
+            }
+            try {
+                pipeline.close();
+            } catch (RuntimeException | Error closeFailure) {
+                if (failure == null) failure = closeFailure;
+                else failure.addSuppressed(closeFailure);
+            }
+            if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+            if (failure instanceof Error errorFailure) throw errorFailure;
+        }
     }
 
     public record ReloadResult(
