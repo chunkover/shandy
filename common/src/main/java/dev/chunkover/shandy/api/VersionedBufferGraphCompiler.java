@@ -78,9 +78,6 @@ public final class VersionedBufferGraphCompiler {
                             throw new IllegalArgumentException(
                                     "Transfer destination region exceeds buffer size in " + pass.id());
                         }
-                    } else if (sourceDescriptor.byteSize() != descriptor.byteSize()) {
-                        throw new IllegalArgumentException(
-                                "Whole-buffer transfer requires equal source and destination sizes in " + pass.id());
                     }
                 }
                 String previous = producers.putIfAbsent(output.resource(), pass.id());
