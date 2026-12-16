@@ -365,6 +365,16 @@ public final class FabricRenderTargetEvents {
         }
     }
 
+    static FabricGpuBackend requireGpuBackend() {
+        RenderSystem.assertOnRenderThread();
+        if (backend == null) backend = new FabricGpuBackend();
+        backend.runProbeOnce();
+        if (backend.state() != dev.chunkover.shandy.runtime.BackendState.READY) {
+            throw new IllegalStateException("Shandy GPU backend is not ready");
+        }
+        return backend;
+    }
+
     static void install() {
         LevelRenderEvents.AFTER_RENDER_PASS.register(context -> captureMainColorTarget());
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> shutdownClientResources());
