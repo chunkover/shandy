@@ -33,7 +33,9 @@ final class MinecraftUnifiedRenderGraphExecutor {
                         if (context.pass().texturePass().isEmpty()
                                 && context.pass().bufferPass().isPresent()
                                 && context.pass().bufferPass().get().kind()
-                                        == dev.chunkover.shandy.api.VersionedBufferGraph.PassKind.TRANSFER) {
+                                        == dev.chunkover.shandy.api.VersionedBufferGraph.PassKind.TRANSFER
+                                && context.pass().bufferPass().get().inputs().size() == 1
+                                && context.pass().bufferPass().get().outputs().size() == 1) {
                             UnifiedRenderGraphExecutor.recordBufferTransfer(context);
                         } else {
                             recorder.record(device, batch.commandEncoder(device), context);
