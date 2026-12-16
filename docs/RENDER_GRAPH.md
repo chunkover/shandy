@@ -289,3 +289,12 @@ or storage-image binding implementation yet. A graph containing compute
 storage resources can be validated and scheduled, but must not be passed to
 the current native allocation/execution path until a backend advertises and
 implements the required capability.
+
+The common runtime derives backend requirements from the compiled graph.
+Compute graphs require both `RenderCapability.COMPUTE_PASSES` and
+`RenderCapability.STORAGE_RESOURCES`; `PreparedGraph.allocate(backend, factory)`
+rejects a backend missing either capability before it starts allocation.
+Additional capability flags now reserve explicit contracts for multiple color
+attachments and GPU buffer resources. Fabric and NeoForge do not advertise
+compute or storage support at this stage, so the new declarations cannot
+accidentally be routed into the current fullscreen-only native executor.
