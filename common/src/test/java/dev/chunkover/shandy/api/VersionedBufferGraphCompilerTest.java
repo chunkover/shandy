@@ -67,11 +67,10 @@ class VersionedBufferGraphCompilerTest {
     void rejectsGraphicsStorageReadsAndInvalidTransferSlots() {
         var storage = descriptor("test:storage", BufferResourceDescriptor.Lifetime.PERSISTENT,
                 BufferResourceDescriptor.Usage.STORAGE);
-        var pass = new VersionedBufferGraph.Pass("test:graphics", VersionedBufferGraph.PassKind.GRAPHICS,
+        assertThrows(IllegalArgumentException.class, () -> new VersionedBufferGraph.Pass(
+                "test:graphics", VersionedBufferGraph.PassKind.GRAPHICS,
                 List.of(new VersionedBufferGraph.InputSlot("data",
                         new VersionedBufferGraph.BufferVersion("test:storage", 0),
-                        VersionedBufferGraph.ReadAccess.STORAGE)), List.of());
-        assertThrows(IllegalArgumentException.class, () -> VersionedBufferGraphCompiler.compile(
-                new VersionedBufferGraph(List.of(storage), List.of(pass))));
+                        VersionedBufferGraph.ReadAccess.STORAGE)), List.of()));
     }
 }
