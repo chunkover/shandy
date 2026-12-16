@@ -128,17 +128,25 @@ final class MinecraftFullscreenPass {
 
         RenderGraphExecutor.BoundResource<Object> colorOutput = null;
         RenderGraphExecutor.BoundResource<Object> depthOutput = null;
-        for (var output : context.outputs().values()) {
+        dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentOps colorOps = null;
+        dev.chunkover.shandy.api.VersionedRenderGraph.AttachmentOps depthOps = null;
+        for (var entry : context.outputs().entrySet()) {
+            var output = entry.getValue();
+            var outputSlot = context.pass().outputs().stream()
+                    .filter(slot -> slot.name().equals(entry.getKey()))
+                    .findFirst().orElseThrow();
             if (output.descriptor().format() == RenderResourceDescriptor.Format.DEPTH32F) {
                 if (depthOutput != null) {
                     throw new UnsupportedOperationException("A graph pass may bind at most one depth attachment");
                 }
                 depthOutput = output;
+                depthOps = outputSlot.attachmentOps();
             } else {
                 if (colorOutput != null) {
                     throw new UnsupportedOperationException("Native graph passes currently support one color attachment");
                 }
                 colorOutput = output;
+                colorOps = outputSlot.attachmentOps();
             }
         }
         if (colorOutput == null) {
@@ -174,8 +182,7 @@ final class MinecraftFullscreenPass {
             throw new UnsupportedOperationException("Native graph passes currently require single-sample attachments");
         }
         recordGraph(device, pipeline, inputView, colorView, depthView, sampler,
-                colorDescriptor.width(), colorDescriptor.height(), graphLayout,
-                colorOutput.passOutputOps(), depthOutput == null ? null : depthOutput.passOutputOps());
+                colorDescriptor.width(), colorDescriptor.height(), graphLayout, colorOps, depthOps);
     }
 
     private static void validateGraphAttachment(
