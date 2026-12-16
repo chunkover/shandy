@@ -55,7 +55,7 @@ class RenderTargetResourceBindingsTest {
         }
     }
 
-    @Test void depthRequiresAnAvailableViewAndHistoryAttachmentDescriptor() {
+    @Test void depthRequiresAnAvailableViewAndRejectsNonHistoryDescriptor() {
         var noDepth = new RenderTargetSnapshot<>(1, 1280, 720, new Object());
         assertThrows(IllegalArgumentException.class, () -> RenderTargetResourceBindings.colorAndDepth(
                 noDepth, "minecraft:main_color", "minecraft:main_depth"));
