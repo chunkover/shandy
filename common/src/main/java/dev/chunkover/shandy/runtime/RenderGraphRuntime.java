@@ -38,11 +38,24 @@ public final class RenderGraphRuntime {
         public VersionedRenderGraphCompiler.CompiledGraph compiled() { return compiled; }
         public TransientResourcePlanner.Plan allocationPlan() { return allocationPlan; }
 
-        /** Materializes this graph's transient resources through a platform factory. */
+        /** Materializes this graph's transient resources through a platform factory and registry. */
         public <T> AllocatedGraph<T> allocate(ResourceRegistry<T> registry,
                                                TransientResourceAllocator.ResourceFactory<T> factory) {
             TransientResourceAllocator.AllocationSet<T> allocations =
                     TransientResourceAllocator.allocate(allocationPlan, registry, factory);
+            return new AllocatedGraph<>(compiled, allocations);
+        }
+
+        /**
+         * Materializes resources through a ready loader backend. This is the
+         * normal Fabric/NeoForge integration path; backend thread and lifecycle
+         * checks are enforced by its implementation.
+         */
+        public AllocatedGraph<Object> allocate(RenderBackend backend,
+                TransientResourceAllocator.ResourceFactory<Object> factory) {
+            Objects.requireNonNull(backend, "backend");
+            TransientResourceAllocator.AllocationSet<Object> allocations =
+                    backend.allocateTransientResources(allocationPlan, factory);
             return new AllocatedGraph<>(compiled, allocations);
         }
     }
