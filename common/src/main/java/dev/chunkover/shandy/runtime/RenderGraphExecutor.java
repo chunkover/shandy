@@ -55,9 +55,11 @@ public final class RenderGraphExecutor {
                 }
                 passExecutor.execute(new PassContext<>(pass, inputs, outputs));
                 executed++;
-            } finally {
-                closeLeases(leases);
+            } catch (RuntimeException | Error passFailure) {
+                closeLeases(leases, passFailure);
+                throw passFailure;
             }
+            closeLeases(leases, null);
         }
         return new ExecutionResult(executed);
     }
@@ -87,17 +89,23 @@ public final class RenderGraphExecutor {
         return new BoundResource<>(version, descriptor, lease);
     }
 
-    private static <T> void closeLeases(List<ResourceLease<T>> leases) {
-        RuntimeException failure = null;
+    private static <T> void closeLeases(List<ResourceLease<T>> leases, Throwable primaryFailure) {
+        RuntimeException cleanupFailure = null;
         for (int index = leases.size() - 1; index >= 0; index--) {
             try {
                 leases.get(index).close();
             } catch (RuntimeException closeFailure) {
-                if (failure == null) failure = new IllegalStateException("Failed to close graph pass resource leases");
-                failure.addSuppressed(closeFailure);
+                if (primaryFailure != null) {
+                    primaryFailure.addSuppressed(closeFailure);
+                } else {
+                    if (cleanupFailure == null) {
+                        cleanupFailure = new IllegalStateException("Failed to close graph pass resource leases");
+                    }
+                    cleanupFailure.addSuppressed(closeFailure);
+                }
             }
         }
-        if (failure != null) throw failure;
+        if (cleanupFailure != null) throw cleanupFailure;
     }
 
     /** Resolves non-transient graph values, including imported and history resources. */
