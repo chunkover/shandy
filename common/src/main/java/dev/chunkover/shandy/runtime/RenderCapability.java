@@ -20,5 +20,17 @@ public enum RenderCapability {
     MULTISAMPLE_TARGETS,
 
     /** The backend can import a Minecraft-owned color target safely. */
-    IMPORTED_COLOR_TARGETS
+    IMPORTED_COLOR_TARGETS,
+
+    /** The backend can dispatch compute workloads. */
+    COMPUTE_PASSES,
+
+    /** The backend can allocate and bind shader storage resources. */
+    STORAGE_RESOURCES,
+
+    /** The backend can bind more than one color attachment in a render pass. */
+    MULTIPLE_COLOR_ATTACHMENTS,
+
+    /** The backend can allocate and bind GPU buffers as graph resources. */
+    BUFFER_RESOURCES
 }
