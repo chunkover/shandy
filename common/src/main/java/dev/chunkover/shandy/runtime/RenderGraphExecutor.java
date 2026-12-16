@@ -192,6 +192,11 @@ public final class RenderGraphExecutor {
         public VersionedRenderGraph.ResourceVersion version() { return version; }
         public RenderResourceDescriptor descriptor() { return descriptor; }
         public T value() { return lease.value(); }
+        /** Returns the native texture view, unwrapping backend-owned texture resources. */
+        public Object view() {
+            Object resource = lease.value();
+            return resource instanceof TextureResourceAccess access ? access.view() : resource;
+        }
     }
 
     /** Owns all resource leases used while recording one graph execution. */
