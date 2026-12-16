@@ -157,7 +157,9 @@ class TransientResourcePlannerTest {
                                         VersionedRenderGraph.AttachmentLoadOp.LOAD,
                                         VersionedRenderGraph.AttachmentStoreOp.STORE)))),
                 new VersionedRenderGraph.Pass("test:z_late_read",
-                        List.of(input("previous", "test:depth", 1)), List.of())));
+                        List.of(new VersionedRenderGraph.InputSlot("previous",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType,
+                                VersionedRenderGraph.InputAccess.SAMPLED)), List.of())));
         var compiled = VersionedRenderGraphCompiler.compile(graph);
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> TransientResourcePlanner.plan(compiled));
