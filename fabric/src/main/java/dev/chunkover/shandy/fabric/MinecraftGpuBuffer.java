@@ -3,6 +3,7 @@ package dev.chunkover.shandy.fabric;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
+import dev.chunkover.shandy.runtime.BufferResourceAccess;
 import dev.chunkover.shandy.runtime.NativeBufferResourceAccess;
 
 import java.nio.ByteBuffer;
