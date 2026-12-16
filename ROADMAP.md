@@ -36,6 +36,7 @@ Goal: execute one minimal, real rendering pass safely on both loaders.
 - [x] Define immutable backend capability reporting.
 - [x] Integrate the lease-aware resource registry into `AbstractRenderBackend`, including render-thread destruction dispatch, handle invalidation on shutdown, and cleanup-failure coverage.
 - [x] Import the Minecraft main color view as a frame-scoped borrowed input with explicit callback-only validity.
+- [x] Expose the optional validated Minecraft main depth view alongside the main color view in frame-scoped snapshots.
 - [x] Register Fabric API 0.169.3+26.4 `AFTER_RENDER_PASS` and expose the main color view synchronously.
 - [x] Register NeoForge 26.4.x `RenderLevelStageEvent.AfterLevel` and expose the main color view synchronously.
 - [x] Implement a one-time off-screen RenderPearl clear-pass probe on Fabric and NeoForge, using the backend-owned lease-aware resource registry (build verified; in-game smoke test pending).
