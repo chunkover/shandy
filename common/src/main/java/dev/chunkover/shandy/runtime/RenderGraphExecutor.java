@@ -118,7 +118,7 @@ public final class RenderGraphExecutor {
         for (int index = leases.size() - 1; index >= 0; index--) {
             try {
                 leases.get(index).close();
-            } catch (RuntimeException closeFailure) {
+            } catch (RuntimeException | Error closeFailure) {
                 if (primaryFailure != null) {
                     primaryFailure.addSuppressed(closeFailure);
                 } else {
