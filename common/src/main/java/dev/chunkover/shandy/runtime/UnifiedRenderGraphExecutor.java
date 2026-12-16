@@ -80,12 +80,10 @@ public final class UnifiedRenderGraphExecutor {
     }
 
     /**
-     * Records a full-buffer copy for a standalone TRANSFER pass.
-     *
-     * <p>The current graph contract models whole-buffer copies. A transfer
-     * pass must have exactly one COPY_SOURCE input and one COPY_DESTINATION
-     * output of equal size. Backend buffer access implementations decide how
-     * the copy is appended to the active command batch.</p>
+     * Records a whole-buffer or explicitly ranged copy for a standalone
+     * TRANSFER pass. Without a declared region, source and destination sizes
+     * must match and the entire resource is copied. Backend buffer access
+     * implementations decide how the copy is appended to the active batch.
      */
     public static void recordBufferTransfer(PassContext context) {
         Objects.requireNonNull(context, "context");
