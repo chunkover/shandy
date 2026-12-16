@@ -7,7 +7,7 @@ import dev.chunkover.shandy.api.ShaderBindingLayout;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,7 +18,7 @@ class ComputeShaderValidatorTest {
             new ComputePipelineDescriptor.WorkgroupSize(8, 4, 2));
 
     private static ShaderProgramPreprocessor.StageSource source(String text) {
-        return new ShaderProgramPreprocessor.StageSource(ShaderStage.COMPUTE, text, Map.of());
+        return new ShaderProgramPreprocessor.StageSource(ShaderStage.COMPUTE, text, List.of());
     }
 
     @Test
