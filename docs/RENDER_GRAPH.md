@@ -677,3 +677,21 @@ The equivalent NeoForge calls are named identically on
 `NeoForgeRenderGraphs`. Graph input slot names must match shader binding
 names (`scene_color` and `frame_data` above). For NeoForge, replace the
 facade class only; the common layout and resolver remain unchanged.
+
+
+### Native whole-buffer transfer passes
+
+A standalone buffer pass with `PassKind.TRANSFER` is now executed by the
+Fabric and NeoForge unified graph adapters without requiring a custom pass
+recorder. The currently supported operation is one full-buffer copy:
+exactly one `COPY_SOURCE` input and one `COPY_DESTINATION` output, with equal
+declared byte sizes. The executor records the copy through the resolved
+`BufferResourceAccess`; the Minecraft adapters append it to the active shared
+RenderPearl command encoder and submit it together with the rest of the graph.
+
+Transfer passes must use their own pass IDs rather than sharing an ID with a
+graphics or compute pass. Subrange copies and multi-buffer transfer passes are
+not part of this first native graph operation. A graph callback is invoked for
+graphics and compute passes; standalone transfer passes are handled
+automatically. Compute passes still require a backend implementation and are
+not executed by the stock Minecraft adapter.
