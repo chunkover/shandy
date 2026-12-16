@@ -1,0 +1,210 @@
+package dev.chunkover.shandy.runtime;
+
+import dev.chunkover.shandy.api.BufferResourceDescriptor;
+import dev.chunkover.shandy.api.RenderResourceDescriptor;
+import dev.chunkover.shandy.api.UnifiedRenderGraphCompiler;
+import dev.chunkover.shandy.api.VersionedBufferGraph;
+import dev.chunkover.shandy.api.VersionedRenderGraph;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/** Executes mixed texture/buffer passes in one shared dependency schedule and lease scope. */
+public final class UnifiedRenderGraphExecutor {
+    private UnifiedRenderGraphExecutor() {}
+
+    public static ExecutionScope executeScoped(
+            UnifiedRenderGraphCompiler.CompiledGraph graph,
+            RenderGraphRuntime.AllocatedGraph<Object> textureAllocations,
+            BufferGraphRuntime.AllocatedGraph bufferAllocations,
+            TextureResolver textures,
+            BufferResolver buffers,
+            PassExecutor executor) {
+        Objects.requireNonNull(graph, "graph");
+        Objects.requireNonNull(textures, "textures");
+        Objects.requireNonNull(buffers, "buffers");
+        Objects.requireNonNull(executor, "executor");
+
+        Map<String, RenderResourceDescriptor> textureDescriptors = new LinkedHashMap<>();
+        graph.textures().resources().forEach(d -> textureDescriptors.put(d.id(), d));
+        Map<String, BufferResourceDescriptor> bufferDescriptors = new LinkedHashMap<>();
+        graph.buffers().resources().forEach(d -> bufferDescriptors.put(d.id(), d));
+
+        List<ResourceLease<Object>> leases = new ArrayList<>();
+        int executed = 0;
+        try {
+            for (var pass : graph.orderedPasses()) {
+                Map<String, BoundTexture> textureInputs = new LinkedHashMap<>();
+                Map<String, BoundTexture> textureOutputs = new LinkedHashMap<>();
+                Map<String, BoundBuffer> bufferInputs = new LinkedHashMap<>();
+                Map<String, BoundBuffer> bufferOutputs = new LinkedHashMap<>();
+
+                if (pass.texturePass().isPresent()) {
+                    var typed = pass.texturePass().get();
+                    for (var slot : typed.inputs()) {
+                        var bound = acquireTexture(slot.resource(), textureDescriptors,
+                                textureAllocations, textures, leases);
+                        textureInputs.put(slot.name(), bound);
+                    }
+                    for (var slot : typed.outputs()) {
+                        var bound = acquireTexture(slot.resource(), textureDescriptors,
+                                textureAllocations, textures, leases);
+                        textureOutputs.put(slot.name(), bound);
+                    }
+                }
+                if (pass.bufferPass().isPresent()) {
+                    var typed = pass.bufferPass().get();
+                    for (var slot : typed.inputs()) {
+                        var bound = acquireBuffer(slot.resource(), bufferDescriptors,
+                                bufferAllocations, buffers, leases);
+                        bufferInputs.put(slot.name(), bound);
+                    }
+                    for (var slot : typed.outputs()) {
+                        var bound = acquireBuffer(slot.resource(), bufferDescriptors,
+                                bufferAllocations, buffers, leases);
+                        bufferOutputs.put(slot.name(), bound);
+                    }
+                }
+                executor.execute(new PassContext(pass, textureInputs, textureOutputs,
+                        bufferInputs, bufferOutputs));
+                executed++;
+            }
+            return new ExecutionScope(new ExecutionResult(executed), leases);
+        } catch (RuntimeException | Error failure) {
+            closeLeases(leases, failure);
+            throw failure;
+        }
+    }
+
+    private static BoundTexture acquireTexture(VersionedRenderGraph.ResourceVersion version,
+            Map<String, RenderResourceDescriptor> descriptors,
+            RenderGraphRuntime.AllocatedGraph<Object> allocations,
+            TextureResolver resolver, List<ResourceLease<Object>> leases) {
+        var descriptor = descriptors.get(version.resourceId());
+        if (descriptor == null) throw new IllegalArgumentException("Unknown texture resource: " + version);
+        ResourceLease<Object> lease;
+        if (descriptor.ownership() == RenderResourceDescriptor.Ownership.TRANSIENT) {
+            if (allocations == null) throw new IllegalStateException("Texture transient allocations missing: " + version);
+            lease = allocations.acquire(version);
+        } else {
+            lease = Objects.requireNonNull(resolver.acquire(version, descriptor), "Texture resolver returned null");
+        }
+        leases.add(lease);
+        return new BoundTexture(version, descriptor, lease);
+    }
+
+    private static BoundBuffer acquireBuffer(VersionedBufferGraph.BufferVersion version,
+            Map<String, BufferResourceDescriptor> descriptors,
+            BufferGraphRuntime.AllocatedGraph allocations,
+            BufferResolver resolver, List<ResourceLease<Object>> leases) {
+        var descriptor = descriptors.get(version.resourceId());
+        if (descriptor == null) throw new IllegalArgumentException("Unknown buffer resource: " + version);
+        ResourceLease<Object> lease;
+        if (descriptor.lifetime() == BufferResourceDescriptor.Lifetime.TRANSIENT) {
+            if (allocations == null) throw new IllegalStateException("Buffer transient allocations missing: " + version);
+            lease = allocations.acquire(version);
+        } else {
+            lease = Objects.requireNonNull(resolver.acquire(version, descriptor), "Buffer resolver returned null");
+        }
+        leases.add(lease);
+        return new BoundBuffer(version, descriptor, lease);
+    }
+
+    private static void closeLeases(List<ResourceLease<Object>> leases, Throwable primary) {
+        RuntimeException cleanup = null;
+        for (int i = leases.size() - 1; i >= 0; i--) {
+            try { leases.get(i).close(); }
+            catch (RuntimeException | Error failure) {
+                if (primary != null) primary.addSuppressed(failure);
+                else {
+                    if (cleanup == null) cleanup = new IllegalStateException("Failed to release unified graph leases");
+                    cleanup.addSuppressed(failure);
+                }
+            }
+        }
+        if (cleanup != null) throw cleanup;
+    }
+
+    @FunctionalInterface public interface TextureResolver {
+        ResourceLease<Object> acquire(VersionedRenderGraph.ResourceVersion version,
+                                      RenderResourceDescriptor descriptor);
+    }
+    @FunctionalInterface public interface BufferResolver {
+        ResourceLease<Object> acquire(VersionedBufferGraph.BufferVersion version,
+                                      BufferResourceDescriptor descriptor);
+    }
+    @FunctionalInterface public interface PassExecutor { void execute(PassContext context); }
+
+    public static final class PassContext {
+        private final UnifiedRenderGraphCompiler.Pass pass;
+        private final Map<String, BoundTexture> textureInputs, textureOutputs;
+        private final Map<String, BoundBuffer> bufferInputs, bufferOutputs;
+        private PassContext(UnifiedRenderGraphCompiler.Pass pass, Map<String, BoundTexture> ti,
+                Map<String, BoundTexture> to, Map<String, BoundBuffer> bi, Map<String, BoundBuffer> bo) {
+            this.pass = pass;
+            textureInputs = Map.copyOf(ti); textureOutputs = Map.copyOf(to);
+            bufferInputs = Map.copyOf(bi); bufferOutputs = Map.copyOf(bo);
+        }
+        public UnifiedRenderGraphCompiler.Pass pass() { return pass; }
+        public Map<String, BoundTexture> textureInputs() { return textureInputs; }
+        public Map<String, BoundTexture> textureOutputs() { return textureOutputs; }
+        public Map<String, BoundBuffer> bufferInputs() { return bufferInputs; }
+        public Map<String, BoundBuffer> bufferOutputs() { return bufferOutputs; }
+        public BoundTexture textureInput(String name) { return require(textureInputs, name); }
+        public BoundTexture textureOutput(String name) { return require(textureOutputs, name); }
+        public BoundBuffer bufferInput(String name) { return require(bufferInputs, name); }
+        public BoundBuffer bufferOutput(String name) { return require(bufferOutputs, name); }
+        private static <T> T require(Map<String,T> map, String name) {
+            T value = map.get(Objects.requireNonNull(name, "name"));
+            if (value == null) throw new IllegalArgumentException("Unknown graph slot: " + name);
+            return value;
+        }
+    }
+
+    public static final class BoundTexture {
+        private final VersionedRenderGraph.ResourceVersion version;
+        private final RenderResourceDescriptor descriptor;
+        private final ResourceLease<Object> lease;
+        private BoundTexture(VersionedRenderGraph.ResourceVersion v, RenderResourceDescriptor d,
+                ResourceLease<Object> l) { version=v; descriptor=d; lease=l; }
+        public VersionedRenderGraph.ResourceVersion version() { return version; }
+        public RenderResourceDescriptor descriptor() { return descriptor; }
+        public Object value() { return lease.value(); }
+    }
+    public static final class BoundBuffer {
+        private final VersionedBufferGraph.BufferVersion version;
+        private final BufferResourceDescriptor descriptor;
+        private final ResourceLease<Object> lease;
+        private BoundBuffer(VersionedBufferGraph.BufferVersion v, BufferResourceDescriptor d,
+                ResourceLease<Object> l) { version=v; descriptor=d; lease=l; }
+        public VersionedBufferGraph.BufferVersion version() { return version; }
+        public BufferResourceDescriptor descriptor() { return descriptor; }
+        public Object value() { return lease.value(); }
+    }
+
+    public static final class ExecutionScope implements AutoCloseable {
+        private final ExecutionResult result;
+        private final List<ResourceLease<Object>> leases;
+        private boolean closed;
+        private ExecutionScope(ExecutionResult result, List<ResourceLease<Object>> leases) {
+            this.result=result; this.leases=List.copyOf(leases);
+        }
+        public ExecutionResult result() {
+            if (closed) throw new IllegalStateException("Unified graph scope is closed");
+            return result;
+        }
+        @Override public void close() {
+            if (closed) return;
+            closed=true;
+            closeLeases(leases, null);
+        }
+    }
+    public record ExecutionResult(int executedPasses) {
+        public ExecutionResult {
+            if (executedPasses < 0) throw new IllegalArgumentException("Pass count cannot be negative");
+        }
+    }
+}
