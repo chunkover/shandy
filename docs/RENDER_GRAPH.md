@@ -474,3 +474,37 @@ The pass callback is still backend-supplied: this executor resolves ownership
 and lifetime, but does not itself issue native copy commands, bind shader
 resources, dispatch compute, or submit a command encoder. The caller must
 submit or discard recorded work before closing the scope.
+
+
+## Unified texture-and-buffer graph
+
+`UnifiedRenderGraph` now composes the existing `VersionedRenderGraph` and
+`VersionedBufferGraph` without weakening either resource type's validation.
+`UnifiedRenderGraphCompiler` compiles both typed subgraphs, merges passes
+sharing the same namespaced pass ID into one logical pass, and produces one
+deterministic topological schedule. Dependencies from both resource domains
+participate in the same schedule; a cycle introduced by joining otherwise
+valid typed schedules is rejected.
+
+`UnifiedRenderGraphRuntime.prepare` prepares both typed graphs and exposes
+the union of their backend capability requirements. Allocation remains
+type-specific because texture and buffer resources have different native
+creation contracts, but both allocations are owned by one
+`UnifiedRenderGraphRuntime.AllocatedGraph`. Allocation is transactional:
+if buffer allocation fails after texture allocation succeeds, the texture
+allocations are retired.
+
+`UnifiedRenderGraphExecutor.executeScoped` walks the merged pass order.
+A logical pass can expose texture inputs/outputs and buffer inputs/outputs
+through the same `PassContext`. Transient resources resolve through their
+respective allocated graphs; persistent, imported, history, and exported
+resources resolve through caller-supplied typed resolvers. All texture and
+buffer leases are retained in one execution scope and released in reverse
+acquisition order. Recording failures release all acquired leases while
+preserving the original exception.
+
+The unified executor provides a common scheduling and lifetime boundary; it
+does not yet create one native encoder or translate arbitrary pass declarations
+into GPU commands. Native pass recording, shader binding integration, storage
+buffer access, and a single cross-domain command submission remain backend
+work. Fabric and NeoForge still do not advertise compute/storage support.
