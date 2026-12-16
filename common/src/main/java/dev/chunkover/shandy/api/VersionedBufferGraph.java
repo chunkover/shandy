@@ -2,6 +2,7 @@ package dev.chunkover.shandy.api;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** SSA-style graph of typed buffer resources, kept distinct from texture resources. */
 public record VersionedBufferGraph(List<BufferResourceDescriptor> resources, List<Pass> passes) {
@@ -45,10 +46,24 @@ public record VersionedBufferGraph(List<BufferResourceDescriptor> resources, Lis
         }
     }
 
-    public record Pass(String id, PassKind kind, List<InputSlot> inputs, List<OutputSlot> outputs) {
+    public record TransferRegion(long sourceOffset, long destinationOffset, long length) {
+        public TransferRegion {
+            if (sourceOffset < 0 || destinationOffset < 0 || length <= 0) {
+                throw new IllegalArgumentException("Transfer offsets must be nonnegative and length must be positive");
+            }
+        }
+    }
+
+    public record Pass(String id, PassKind kind, List<InputSlot> inputs, List<OutputSlot> outputs,
+                       Optional<TransferRegion> transferRegion) {
+        public Pass(String id, PassKind kind, List<InputSlot> inputs, List<OutputSlot> outputs) {
+            this(id, kind, inputs, outputs, Optional.empty());
+        }
+
         public Pass {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(transferRegion, "transferRegion");
             inputs = List.copyOf(Objects.requireNonNull(inputs, "inputs"));
             outputs = List.copyOf(Objects.requireNonNull(outputs, "outputs"));
             if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
@@ -90,6 +105,13 @@ public record VersionedBufferGraph(List<BufferResourceDescriptor> resources, Lis
                     || kind == PassKind.TRANSFER && outputs.stream().anyMatch(s ->
                             s.access() != WriteAccess.COPY_DESTINATION)) {
                 throw new IllegalArgumentException("Transfer passes only support copy-source and copy-destination slots");
+            }
+            if (kind == PassKind.TRANSFER) {
+                if (inputs.size() != 1 || outputs.size() != 1) {
+                    throw new IllegalArgumentException("Transfer passes require exactly one source and one destination");
+                }
+            } else if (transferRegion.isPresent()) {
+                throw new IllegalArgumentException("Only TRANSFER passes may declare a transfer region");
             }
         }
     }
