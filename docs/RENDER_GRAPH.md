@@ -503,11 +503,11 @@ buffer leases are retained in one execution scope and released in reverse
 acquisition order. Recording failures release all acquired leases while
 preserving the original exception.
 
-The unified executor provides a common scheduling and lifetime boundary; it
-does not yet create one native encoder or translate arbitrary pass declarations
-into GPU commands. Native pass recording, shader binding integration, storage
-buffer access, and a single cross-domain command submission remain backend
-work. Fabric and NeoForge still do not advertise compute/storage support.
+The unified executor provides a common scheduling and lifetime boundary.
+Fabric and NeoForge record the merged pass sequence through one native encoder
+and one submission, while loader-side recorders translate declarations into
+RenderPearl commands. Native compute and storage execution remain unavailable
+and are not advertised by either backend.
 
 
 ### Native mixed-graph command submission
@@ -618,3 +618,28 @@ The result is an immutable ordered list of resolved declarations and borrowed
 graph resources. This is a validation/resolution layer, not a native bind
 group: RenderPearl pipeline layout compilation, resource binding commands,
 sampler/texture pairing, and storage bindings remain backend integration work.
+
+
+### RenderPearl shader binding adapter
+
+Both loader facades now expose matching
+`configurePipelineBindings(builder, layout)` and
+`bindShaderResources(pass, resolved, sampler)` methods. The layout adapter
+maps common uniform-buffer declarations to RenderPearl uniform buffers and
+sampled-texture declarations to combined image samplers. Binding groups and
+binding indices must be contiguous because the current RenderPearl layout
+builder assigns locations by declaration order.
+
+At pass-recording time, `ShaderBindingResolver.resolve(...)` validates the
+common graph slots first. The loader binding adapter then applies sampled
+texture views with the supplied sampler and uniform-buffer slices by binding
+name. This is actual pipeline-layout construction and per-pass resource
+binding for that supported subset, not merely metadata.
+
+The adapter deliberately rejects storage buffers, storage textures, and
+standalone sampler bindings. RenderPearl's public pipeline/pass surface used
+by this target does not expose those declarations as independently bindable
+resources. A sampled texture therefore uses a caller-supplied combined-image
+sampler. Native compute pipeline compilation/dispatch and storage access remain
+unimplemented; the common descriptors and resolver do not imply backend
+support for those features.
