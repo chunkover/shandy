@@ -1,10 +1,12 @@
-package dev.chunkover.shandy.fabric;
+package dev.chunkover.shandy.neoforge;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;\nimport com.mojang.renderpearl.api.buffers.GpuBufferSlice;\nimport com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
 
-import java.util.Objects;\nimport java.nio.ByteBuffer;
+import java.nio.ByteBuffer;
+import java.util.Objects;
 
 /** Owns a native RenderPearl buffer created from a common buffer descriptor. */
 final class MinecraftGpuBuffer implements AutoCloseable {
@@ -39,7 +41,6 @@ final class MinecraftGpuBuffer implements AutoCloseable {
         return new MinecraftGpuBuffer(device.createBuffer(
                 () -> "Shandy Buffer " + descriptor.id(), usage, descriptor.byteSize()));
     }
-
 
     void write(GpuDevice device, long offset, ByteBuffer data) {
         Objects.requireNonNull(device, "device");
@@ -83,7 +84,8 @@ final class MinecraftGpuBuffer implements AutoCloseable {
                     + " exceeds capacity " + capacity);
         }
     }
-\n    GpuBuffer buffer() {
+
+    GpuBuffer buffer() {
         if (closed || buffer.isClosed()) {
             throw new IllegalStateException("Shandy GPU buffer is closed");
         }
