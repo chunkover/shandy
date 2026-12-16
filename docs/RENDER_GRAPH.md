@@ -80,9 +80,12 @@ and a discarded exported resource. These are graph-level semantic checks;
 loader adapters must still map the declared operations to native attachment
 load/store behavior before claiming full support.
 
-A pass may read version N and write version N+1 without violating the
-no-read/write-same-version rule. A new version initialized with `CLEAR` or
-`DONT_CARE` does not need to preserve the previous version.
+Every produced version N greater than one must consume version N-1 in the
+same pass to preserve the SSA update chain. This predecessor dependency is
+required even when the attachment uses `CLEAR` or `DONT_CARE`; those load
+operations mean the prior pixel contents are not preserved, not that the
+resource-version lineage is skipped. A pass may read version N and write
+version N+1 without violating the no-read/write-same-version rule.
 
 The versioned compiler:
 1. validates unique resource, pass, and produced-version identities;
