@@ -45,17 +45,16 @@ class BufferResourceAllocatorTest {
     void destroysCreatedBufferWhenRegistryRegistrationFails() {
         var registry = new ResourceRegistry<String>();
         var destroyed = new ArrayList<String>();
-        BufferResourceAllocator.allocate(descriptor(), registry,
-                new BufferResourceAllocator.ResourceFactory<String>() {
-                    @Override public String create(BufferResourceDescriptor value) { return "existing"; }
-                    @Override public void destroy(String value) { destroyed.add(value); }
-                }).close();
+        var existing = registry.register("test:storage_buffer", ResourceOwner.SHANDY,
+                ResourceLifetime.TRANSIENT, "existing", () -> destroyed.add("existing"));
         assertThrows(IllegalArgumentException.class, () -> BufferResourceAllocator.allocate(
                 descriptor(), registry, new BufferResourceAllocator.ResourceFactory<String>() {
                     @Override public String create(BufferResourceDescriptor value) { return "rollback"; }
                     @Override public void destroy(String value) { destroyed.add(value); }
                 }));
-        assertEquals(List.of("existing", "rollback"), destroyed);
+        assertEquals(List.of("rollback"), destroyed);
+        registry.unregister(existing);
+        assertEquals(List.of("rollback", "existing"), destroyed);
         registry.close();
     }
 
