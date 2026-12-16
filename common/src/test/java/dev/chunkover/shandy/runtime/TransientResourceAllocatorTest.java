@@ -81,6 +81,48 @@ class TransientResourceAllocatorTest {
     }
 
     @Test
+    void mapsInPlaceAttachmentVersionsToOnePhysicalAllocation() {
+        var scene = resource("test:scene", RenderResourceDescriptor.Ownership.IMPORTED);
+        var depth = new RenderResourceDescriptor("test:depth",
+                RenderResourceDescriptor.Format.DEPTH32F, 1280, 720, 1,
+                Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.TRANSIENT);
+        var depthType = new VersionedRenderGraph.SlotType(
+                Set.of(RenderResourceDescriptor.Format.DEPTH32F), 1280, 720, 1);
+        var graph = new VersionedRenderGraph(List.of(scene, depth), List.of(
+                new VersionedRenderGraph.Pass("test:a_seed", List.of(input("test:scene", 0)),
+                        List.of(new VersionedRenderGraph.OutputSlot("depth",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType))),
+                new VersionedRenderGraph.Pass("test:b_load", List.of(
+                        input("test:scene", 0),
+                        new VersionedRenderGraph.InputSlot("previous",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 1), depthType,
+                                VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)),
+                        List.of(new VersionedRenderGraph.OutputSlot("depth",
+                                new VersionedRenderGraph.ResourceVersion("test:depth", 2), depthType,
+                                new VersionedRenderGraph.AttachmentOps(
+                                        VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                        VersionedRenderGraph.AttachmentStoreOp.STORE))))));
+        var plan = TransientResourcePlanner.plan(VersionedRenderGraphCompiler.compile(graph));
+        var registry = new ResourceRegistry<String>();
+        var allocations = TransientResourceAllocator.allocate(plan, registry,
+                new TransientResourceAllocator.ResourceFactory<>() {
+                    @Override public String create(RenderResourceDescriptor descriptor) {
+                        return new String("gpu:" + descriptor.id());
+                    }
+                    @Override public void destroy(String resource) {}
+                });
+        var previous = new VersionedRenderGraph.ResourceVersion("test:depth", 1);
+        var next = new VersionedRenderGraph.ResourceVersion("test:depth", 2);
+        try (var previousLease = allocations.acquire(previous);
+             var nextLease = allocations.acquire(next)) {
+            assertSame(previousLease.value(), nextLease.value());
+        }
+        allocations.close();
+        registry.close();
+    }
+
+    @Test
     void rollsBackEarlierAllocationsWhenALaterFactoryCreationFails() {
         var registry = new ResourceRegistry<String>();
         var destroyed = new ArrayList<String>();
