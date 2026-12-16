@@ -32,11 +32,23 @@ public final class VersionedRenderGraphCompiler {
             for (var input : pass.inputs()) {
                 var descriptor = requireResource(resources, pass.id(), input.resource());
                 requireSlotCompatibility(pass.id(), input.name(), input.type(), descriptor);
-                var requiredInputUsage = input.access() == VersionedRenderGraph.InputAccess.SAMPLED
-                        ? RenderResourceDescriptor.Usage.SAMPLED
-                        : descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
-                                ? RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT
-                                : RenderResourceDescriptor.Usage.COLOR_ATTACHMENT;
+                var requiredInputUsage = switch (input.access()) {
+                    case SAMPLED -> RenderResourceDescriptor.Usage.SAMPLED;
+                    case STORAGE_READ -> RenderResourceDescriptor.Usage.STORAGE;
+                    case ATTACHMENT_LOAD -> descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
+                            ? RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT
+                            : RenderResourceDescriptor.Usage.COLOR_ATTACHMENT;
+                };
+                if (pass.kind() == VersionedRenderGraph.PassKind.GRAPHICS
+                        && input.access() == VersionedRenderGraph.InputAccess.STORAGE_READ) {
+                    throw new IllegalArgumentException("Graphics pass cannot declare STORAGE_READ input: "
+                            + pass.id() + "." + input.name());
+                }
+                if (pass.kind() == VersionedRenderGraph.PassKind.COMPUTE
+                        && input.access() == VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD) {
+                    throw new IllegalArgumentException("Compute pass cannot declare attachment-load input: "
+                            + pass.id() + "." + input.name());
+                }
                 if (!descriptor.usages().contains(requiredInputUsage)) {
                     throw new IllegalArgumentException("Input slot " + pass.id() + "." + input.name()
                             + " requires " + requiredInputUsage + " usage on " + input.resource());
@@ -54,12 +66,24 @@ public final class VersionedRenderGraphCompiler {
                 if (descriptor.ownership() == RenderResourceDescriptor.Ownership.IMPORTED) {
                     throw new IllegalArgumentException("Imported resource cannot be written: " + output.resource());
                 }
-                var required = descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
-                        ? RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT
-                        : RenderResourceDescriptor.Usage.COLOR_ATTACHMENT;
+                var required = pass.kind() == VersionedRenderGraph.PassKind.COMPUTE
+                        ? RenderResourceDescriptor.Usage.STORAGE
+                        : descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
+                                ? RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT
+                                : RenderResourceDescriptor.Usage.COLOR_ATTACHMENT;
                 if (!descriptor.usages().contains(required)) {
                     throw new IllegalArgumentException("Output slot " + pass.id() + "." + output.name()
                             + " requires " + required + " usage on " + output.resource());
+                }
+                if (pass.kind() == VersionedRenderGraph.PassKind.COMPUTE
+                        && output.attachmentOps().load() != VersionedRenderGraph.AttachmentLoadOp.DONT_CARE) {
+                    throw new IllegalArgumentException("Compute storage outputs must use DONT_CARE attachment load semantics: "
+                            + pass.id() + "." + output.name());
+                }
+                if (pass.kind() == VersionedRenderGraph.PassKind.GRAPHICS
+                        && descriptor.usages().contains(RenderResourceDescriptor.Usage.STORAGE)
+                        && !descriptor.usages().contains(required)) {
+                    throw new IllegalArgumentException("Graphics output is not a render attachment: " + output.resource());
                 }
                 String previous = producers.putIfAbsent(output.resource(), pass.id());
                 if (previous != null) {
