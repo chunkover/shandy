@@ -149,13 +149,21 @@ public final class BufferGraphRuntime {
             if (!closed.compareAndSet(false, true)) return;
             List<BufferResourceAllocator.Allocation<Object>> owned = new ArrayList<>(allocations.values());
             RuntimeException failure = null;
+            Error fatalFailure = null;
             for (int i = owned.size() - 1; i >= 0; i--) {
                 try {
                     owned.get(i).close();
                 } catch (RuntimeException closeFailure) {
                     if (failure == null) failure = new IllegalStateException("Failed to retire buffer graph allocations");
                     failure.addSuppressed(closeFailure);
+                } catch (Error closeFailure) {
+                    if (fatalFailure == null) fatalFailure = closeFailure;
+                    else fatalFailure.addSuppressed(closeFailure);
                 }
+            }
+            if (fatalFailure != null) {
+                if (failure != null) fatalFailure.addSuppressed(failure);
+                throw fatalFailure;
             }
             if (failure != null) throw failure;
         }
