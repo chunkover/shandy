@@ -87,6 +87,12 @@ public final class FabricRenderGraphs {
      * Sampled textures use the supplied combined-image sampler.
      */
     public static void bindShaderResources(
+            RenderPass pass, ShaderBindingResolver.ResolvedBindings bindings) {
+        RenderSystem.assertOnRenderThread();
+        MinecraftShaderBindings.bind(pass, bindings);
+    }
+
+    public static void bindShaderResources(
             RenderPass pass, ShaderBindingResolver.ResolvedBindings bindings, GpuSampler sampler) {
         RenderSystem.assertOnRenderThread();
         MinecraftShaderBindings.bind(pass, bindings, sampler);
