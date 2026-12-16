@@ -10,6 +10,9 @@ import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
+import dev.chunkover.shandy.api.ShaderBindingLayout;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.resources.Identifier;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -43,6 +46,42 @@ final class MinecraftShaderApi {
         }
         builder.withBindGroupLayout(bindGroup.build());
         return builder.build();
+    }
+
+    static RenderPipeline.Builder withShaderBindings(
+            RenderPipeline.Builder builder, ShaderBindingLayout layout) {
+        Objects.requireNonNull(builder, "builder");
+        Objects.requireNonNull(layout, "layout");
+        MinecraftShaderBindings.validateSupported(layout);
+        int maximumGroup = layout.bindings().stream()
+                .mapToInt(ShaderBindingLayout.Binding::group).max().orElse(-1);
+        for (int group = 0; group <= maximumGroup; group++) {
+            final int groupIndex = group;
+            List<ShaderBindingLayout.Binding> groupBindings = layout.bindings().stream()
+                    .filter(binding -> binding.group() == groupIndex)
+                    .sorted(Comparator.comparingInt(ShaderBindingLayout.Binding::binding))
+                    .toList();
+            if (groupBindings.isEmpty()) {
+                throw new IllegalArgumentException("Shader binding groups must be contiguous from zero");
+            }
+            BindGroupLayout.Builder nativeGroup = BindGroupLayout.builder();
+            for (int index = 0; index < groupBindings.size(); index++) {
+                ShaderBindingLayout.Binding binding = groupBindings.get(index);
+                if (binding.binding() != index) {
+                    throw new IllegalArgumentException("RenderPearl requires contiguous binding indices in group "
+                            + groupIndex + "; expected " + index + " but found " + binding.binding());
+                }
+                UniformType type = switch (binding.kind()) {
+                    case UNIFORM_BUFFER -> UniformType.UNIFORM_BUFFER;
+                    case SAMPLED_TEXTURE -> UniformType.COMBINED_IMAGE_SAMPLER;
+                    case STORAGE_BUFFER, STORAGE_TEXTURE, SAMPLER -> throw new UnsupportedOperationException(
+                            "Unsupported RenderPearl binding kind: " + binding.kind());
+                };
+                nativeGroup.withUniform(binding.name(), type);
+            }
+            builder.withBindGroupLayout(nativeGroup.build());
+        }
+        return builder;
     }
 
     static String shader(ShaderSource source, Identifier id, ShaderType type) {
