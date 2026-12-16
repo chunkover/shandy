@@ -144,8 +144,10 @@ Acceptance criteria:
 - [x] Add explicit backend capability flags for compute, storage, multiple color attachments, and buffers; gate graph allocation on required compute/storage capabilities.
 - [x] Add a typed loader-neutral buffer descriptor, lease-aware allocation/retirement, and backend capability-gated buffer allocation entry point.
 - [x] Add Fabric and NeoForge RenderPearl native buffer allocation for uniform/vertex/index/indirect/copy usages.
-- [x] Expose lease-scoped backend-neutral buffer upload and buffer-to-buffer copy operations; graph buffer slots, readback, and unified frame-batch transfers remain pending.
-- [x] Define a common immutable shader binding layout for uniform/storage buffers, sampled/storage textures, samplers, access modes, visibility, and deterministic binding locations; native bind-group creation remains pending.
+- [x] Expose lease-scoped backend-neutral buffer upload and buffer-to-buffer copy operations, typed graph buffer slots, and unified frame-batch transfers; readback remains pending.
+- [x] Define a common immutable shader binding layout for uniform/storage buffers, sampled/storage textures, samplers, access modes, visibility, and deterministic binding locations.
+- [x] Resolve shader binding layouts against unified graph slots and validate stage visibility, access intent, resource usage, texture format, and minimum buffer size.
+- [x] Compile the RenderPearl-supported uniform-buffer and combined-image-sampler subset into matching Fabric/NeoForge pipeline layouts and bind graph resources by shader uniform name; storage bindings and independent samplers remain unsupported.
 - [x] Add compute-stage shader source ingestion and include preprocessing for `.csh` assets on Fabric and NeoForge; native compute compilation and dispatch remain pending.
 - [x] Define a loader-neutral compute pipeline descriptor with compute-only binding visibility and validated workgroup dimensions; native pipeline compilation and dispatch remain pending.
 - [x] Map graph color/depth attachment LOAD, CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors, with dedicated previous-version inputs for LOAD.
