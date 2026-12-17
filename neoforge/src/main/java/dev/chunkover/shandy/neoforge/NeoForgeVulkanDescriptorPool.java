@@ -266,6 +266,14 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             return NeoForgeVulkanDescriptorPool.this;
         }
 
+        NeoForgeVulkanDescriptorSetLayout layoutIdentity() {
+            return layout;
+        }
+
+        VulkanDevice deviceIdentity() {
+            return device;
+        }
+
         public long handle() {
             RenderSystem.assertOnRenderThread();
             ensureActive();
