@@ -146,6 +146,10 @@ does not implement texture creation, alias barriers, attachment transitions,
 subresource tracking, or runtime resize/reload invalidation. Those remain
 backend integration work rather than behavior implied by this CPU plan.
 
+## Native storage-buffer allocation capability
+
+`STORAGE_BUFFER_RESOURCES` is deliberately narrower than `STORAGE_RESOURCES`. It means a backend can allocate buffers with native shader-storage usage; it does not promise descriptor-set creation, shader binding, compute dispatch, or storage-image support. Fabric and NeoForge provide this capability only when the active native allocation path is Minecraft 26.4 RenderPearl Vulkan. The loader adapter tags the requested usage with a reserved Shandy marker, and a narrowly scoped `VulkanConst.bufferUsageToVk` Mixin translates that marker to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The marker is rejected on the OpenGL fallback and is never treated as a public RenderPearl usage flag. Compute graph execution remains unavailable until the broader compute and storage capabilities are implemented.
+
 ## Backend resource materialization
 
 `TransientResourceAllocator.allocate(plan, registry, factory)` bridges the
