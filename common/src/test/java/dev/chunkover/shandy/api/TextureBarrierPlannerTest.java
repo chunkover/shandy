@@ -138,6 +138,38 @@ class TextureBarrierPlannerTest {
     }
 
     @Test
+    void transitionsComputeWrittenStorageImageToSampledLayoutForGraphicsConsumer() {
+        var storage = new RenderResourceDescriptor("test:compute_output", RenderResourceDescriptor.Format.RGBA16F,
+                48, 48, 1,
+                Set.of(RenderResourceDescriptor.Usage.STORAGE, RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var computeWrite = new VersionedRenderGraph.Pass("test:compute_write", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("output",
+                        new VersionedRenderGraph.ResourceVersion("test:compute_output", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        VersionedRenderGraph.AttachmentOps.storageWrite())),
+                VersionedRenderGraph.PassKind.COMPUTE);
+        var graphicsRead = new VersionedRenderGraph.Pass("test:graphics_sample", List.of(
+                new VersionedRenderGraph.InputSlot("input",
+                        new VersionedRenderGraph.ResourceVersion("test:compute_output", 1),
+                        VersionedRenderGraph.SlotType.anyColor())), List.of());
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(storage), List.of(graphicsRead, computeWrite)));
+
+        var barrier = TextureBarrierPlanner.plan(compiled)
+                .beforePass("test:graphics_sample").getFirst();
+
+        assertEquals("test:compute_write", barrier.producerPass());
+        assertEquals(TextureBarrierPlanner.Layout.GENERAL, barrier.oldLayout());
+        assertEquals(TextureBarrierPlanner.Layout.SHADER_READ_ONLY_OPTIMAL, barrier.newLayout());
+        assertEquals(TextureBarrierPlanner.Access.SHADER_WRITE.bit(), barrier.sourceAccess());
+        assertEquals(TextureBarrierPlanner.Access.SHADER_READ.bit(), barrier.destinationAccess());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.COMPUTE_SHADER), barrier.sourceStages());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.VERTEX_SHADER,
+                TextureBarrierPlanner.PipelineStage.FRAGMENT_SHADER), barrier.destinationStages());
+    }
+
+    @Test
     void transitionsNewStorageImageFromUndefinedToGeneralBeforeFirstComputeWrite() {
         var storage = new RenderResourceDescriptor("test:new_storage", RenderResourceDescriptor.Format.RGBA16F,
                 32, 32, 1, Set.of(RenderResourceDescriptor.Usage.STORAGE),
