@@ -29,13 +29,16 @@ public final class FabricVulkanDescriptorSetLayout implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger poolReferences = new AtomicInteger();
     private final Map<Integer, Integer> descriptorCounts;
+    private final Map<Integer, ShaderBindingLayout.Binding> bindings;
 
     private FabricVulkanDescriptorSetLayout(VulkanDevice device, long handle, int group,
-            Map<Integer, Integer> descriptorCounts) {
+            Map<Integer, Integer> descriptorCounts,
+            Map<Integer, ShaderBindingLayout.Binding> bindings) {
         this.device = device;
         this.handle = handle;
         this.group = group;
         this.descriptorCounts = Map.copyOf(descriptorCounts);
+        this.bindings = Map.copyOf(bindings);
     }
 
     public static FabricVulkanDescriptorSetLayout create(ShaderBindingLayout layout, int group) {
@@ -49,7 +52,9 @@ public final class FabricVulkanDescriptorSetLayout implements AutoCloseable {
             throw new IllegalArgumentException("No shader bindings declared for descriptor group " + group);
         }
         Map<Integer, Integer> descriptorCounts = new LinkedHashMap<>();
+        Map<Integer, ShaderBindingLayout.Binding> bindingsByIndex = new LinkedHashMap<>();
         for (ShaderBindingLayout.Binding binding : bindings) {
+            bindingsByIndex.put(binding.binding(), binding);
             descriptorCounts.merge(descriptorType(binding.kind()), 1, Math::addExact);
         }
 
@@ -72,7 +77,7 @@ public final class FabricVulkanDescriptorSetLayout implements AutoCloseable {
             if (result != VK10.VK_SUCCESS) {
                 throw new IllegalStateException("vkCreateDescriptorSetLayout failed with VkResult " + result);
             }
-            return new FabricVulkanDescriptorSetLayout(device, output.get(0), group, descriptorCounts);
+            return new FabricVulkanDescriptorSetLayout(device, output.get(0), group, descriptorCounts, bindingsByIndex);
         }
     }
 
@@ -113,6 +118,12 @@ public final class FabricVulkanDescriptorSetLayout implements AutoCloseable {
 
     Map<Integer, Integer> descriptorCounts() {
         return descriptorCounts;
+    }
+
+    ShaderBindingLayout.Binding binding(int binding) {
+        ShaderBindingLayout.Binding result = bindings.get(binding);
+        if (result == null) throw new IllegalArgumentException("Binding " + binding + " is not in descriptor group " + group);
+        return result;
     }
 
     void retainPool() {
