@@ -222,3 +222,24 @@ Dispatch retirement attempts to release every retained descriptor set even if
 one cleanup operation throws, and then releases the pipeline reference. Both
 runtime exceptions and errors are preserved with later cleanup failures
 suppressed.
+
+
+## Descriptor-owned resource leases
+
+The Vulkan descriptor pools also accept Shandy `ResourceLease<?>` values for
+buffer, sampled-image, storage-image, and sampler writes. These overloads
+transfer ownership of the lease to the descriptor set after the native
+descriptor update succeeds. The descriptor set releases those leases only after
+its native set has been freed; if a dispatch is in flight, freeing is deferred
+until RenderPearl retires that dispatch.
+
+Use these overloads when the bound resource comes from a Shandy
+`ResourceRegistry` allocation. Keep using the raw RenderPearl-object overloads
+only when the caller independently guarantees that the native resource remains
+alive until all submitted GPU work has completed. A failed descriptor write
+does not transfer ownership, so the caller remains responsible for closing
+that lease.
+
+A descriptor set is the lifetime owner for its bound leases. When replacing
+bindings, allocate and populate a new set, then close the old set; its leases
+will be released after its last dispatch retires.
