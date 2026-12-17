@@ -59,6 +59,14 @@ class BufferResourceAllocatorTest {
     }
 
     @Test
+    void acceptsMappedWriteAsAnExplicitBufferUsage() {
+        var mapped = new BufferResourceDescriptor("test:mapped", 256, 16,
+                Set.of(BufferResourceDescriptor.Usage.STORAGE, BufferResourceDescriptor.Usage.MAP_WRITE),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        assertTrue(mapped.usages().contains(BufferResourceDescriptor.Usage.MAP_WRITE));
+    }
+
+    @Test
     void validatesSizeAlignmentAndUsage() {
         assertThrows(IllegalArgumentException.class, () -> new BufferResourceDescriptor(
                 "test:bad_size", 0, 64, Set.of(BufferResourceDescriptor.Usage.STORAGE),
