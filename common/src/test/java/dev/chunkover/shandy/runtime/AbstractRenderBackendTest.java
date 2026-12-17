@@ -202,7 +202,7 @@ class AbstractRenderBackendTest {
         unsupported.close();
 
         FakeBackend supported = new FakeBackend(true, BackendCapabilities.of(
-                RenderCapability.BUFFER_RESOURCES, RenderCapability.STORAGE_RESOURCES));
+                RenderCapability.BUFFER_RESOURCES, RenderCapability.STORAGE_BUFFER_RESOURCES));
         AtomicInteger destroyed = new AtomicInteger();
         supported.initialize();
         var allocation = supported.allocateBufferResource(descriptor,
