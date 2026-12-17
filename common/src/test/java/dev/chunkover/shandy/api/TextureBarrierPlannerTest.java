@@ -100,6 +100,44 @@ class TextureBarrierPlannerTest {
     }
 
     @Test
+    void tracksLayoutAcrossMultipleConsumersOfOneProducedVersion() {
+        var color = new RenderResourceDescriptor("test:shared", RenderResourceDescriptor.Format.RGBA8,
+                32, 32, 1,
+                Set.of(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT, RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var produce = new VersionedRenderGraph.Pass("test:produce", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("output",
+                        new VersionedRenderGraph.ResourceVersion("test:shared", 1),
+                        VersionedRenderGraph.SlotType.anyColor())));
+        var sample = new VersionedRenderGraph.Pass("test:a_sample", List.of(
+                new VersionedRenderGraph.InputSlot("input",
+                        new VersionedRenderGraph.ResourceVersion("test:shared", 1),
+                        VersionedRenderGraph.SlotType.anyColor())), List.of());
+        var load = new VersionedRenderGraph.Pass("test:b_load", List.of(
+                new VersionedRenderGraph.InputSlot("previous",
+                        new VersionedRenderGraph.ResourceVersion("test:shared", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)), List.of(
+                new VersionedRenderGraph.OutputSlot("next",
+                        new VersionedRenderGraph.ResourceVersion("test:shared", 2),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        new VersionedRenderGraph.AttachmentOps(VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                VersionedRenderGraph.AttachmentStoreOp.STORE))));
+
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(color), List.of(load, sample, produce)));
+        var plan = TextureBarrierPlanner.plan(compiled);
+        var sampleBarrier = plan.beforePass("test:a_sample").getFirst();
+        var loadBarrier = plan.beforePass("test:b_load").getFirst();
+
+        assertEquals(TextureBarrierPlanner.Layout.COLOR_ATTACHMENT_OPTIMAL, sampleBarrier.oldLayout());
+        assertEquals(TextureBarrierPlanner.Layout.SHADER_READ_ONLY_OPTIMAL, sampleBarrier.newLayout());
+        assertEquals(TextureBarrierPlanner.Layout.SHADER_READ_ONLY_OPTIMAL, loadBarrier.oldLayout(),
+                "The second consumer must transition from the layout established by the first consumer");
+        assertEquals(TextureBarrierPlanner.Layout.COLOR_ATTACHMENT_OPTIMAL, loadBarrier.newLayout());
+    }
+
+    @Test
     void leavesExternallySeededVersionZeroStateToImporter() {
         var imported = new RenderResourceDescriptor("test:external", RenderResourceDescriptor.Format.RGBA8,
                 32, 32, 1, Set.of(RenderResourceDescriptor.Usage.SAMPLED),
