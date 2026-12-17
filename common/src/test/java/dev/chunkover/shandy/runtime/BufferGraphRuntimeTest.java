@@ -27,6 +27,16 @@ class BufferGraphRuntimeTest {
     }
 
     @Test
+    void storageBufferAllocationDoesNotClaimComputeOrShaderBindingSupport() {
+        var storage = new BufferResourceDescriptor("test:storage", 1024, 16,
+                Set.of(BufferResourceDescriptor.Usage.STORAGE),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var prepared = BufferGraphRuntime.prepare(new VersionedBufferGraph(List.of(storage), List.of()));
+        assertEquals(Set.of(RenderCapability.BUFFER_RESOURCES, RenderCapability.STORAGE_BUFFER_RESOURCES),
+                prepared.requiredCapabilities());
+    }
+
+    @Test
     void computeGraphRequiresComputeAndStorageCapabilities() {
         var storage = new BufferResourceDescriptor("test:storage", 1024, 16,
                 Set.of(BufferResourceDescriptor.Usage.STORAGE),
@@ -40,7 +50,7 @@ class BufferGraphRuntimeTest {
                                 new VersionedBufferGraph.BufferVersion("test:storage", 1),
                                 VersionedBufferGraph.WriteAccess.STORAGE)))));
         var prepared = BufferGraphRuntime.prepare(graph);
-        assertEquals(Set.of(RenderCapability.BUFFER_RESOURCES, RenderCapability.STORAGE_RESOURCES,
-                RenderCapability.COMPUTE_PASSES), prepared.requiredCapabilities());
+        assertEquals(Set.of(RenderCapability.BUFFER_RESOURCES, RenderCapability.STORAGE_BUFFER_RESOURCES,
+                RenderCapability.STORAGE_RESOURCES, RenderCapability.COMPUTE_PASSES), prepared.requiredCapabilities());
     }
 }
