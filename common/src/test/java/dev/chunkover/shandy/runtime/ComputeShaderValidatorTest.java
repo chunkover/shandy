@@ -117,6 +117,17 @@ class ComputeShaderValidatorTest {
         assertTrue(result.successful(), () -> result.diagnostic().toString());
     }
 
+
+    @Test
+    void rejectsShiftCountsOutsideTheGlslIntegerWidth() {
+        assertCode("#define SIZE (1 << 32)\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+        assertCode("#define SIZE (8 >> 32)\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+    }
+
     @Test
     void joinsContinuedObjectLikeMacroDefinitions() {
         var result = ComputeShaderValidator.validate(source(
