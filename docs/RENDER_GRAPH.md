@@ -729,12 +729,7 @@ rejects workgroup or dispatch geometry that exceeds those limits before native
 command recording. `conservativeDefaults()` is only a planning/test baseline;
 it is not evidence of device support and must not replace backend limit queries.
 
-This closes the common dispatch-sizing and validation gap only. There is still
-no stock Fabric/NeoForge native compute pipeline, storage binding, or dispatch
-implementation, and the Minecraft backend does not advertise
-`COMPUTE_PASSES` or `STORAGE_RESOURCES`. A backend must query its real limits
-and provide native compilation, binding, synchronization, and dispatch before
-compute graphs can execute.
+This closes the common dispatch-sizing and validation gap only. Fabric and NeoForge now also expose a Vulkan-only low-level path for caller-supplied SPIR-V pipeline creation, descriptor-set binding, and dispatch recording through RenderPearl's device-owned command encoder when graphics and compute share a queue family. This path is not yet integrated with `ComputePipelineRuntime`, does not query/validate native workgroup limits, does not automatically bind graph resources, and does not emit memory barriers. The Minecraft backend therefore still does not advertise `COMPUTE_PASSES` or `STORAGE_RESOURCES`.
 
 
 ### Compute source validation and pipeline lifetime
@@ -785,11 +780,7 @@ those resources. The no-argument `submit()` overload is for batches whose
 resources are owned independently of a unified graph scope.
 
 This is a real, testable common execution contract and lifecycle integration,
-but it is not itself a native graphics implementation. The stock Fabric and
-NeoForge RenderPearl adapters still do not provide compute pipeline creation,
-storage bindings, compute dispatch, or GPU-completion fences, and they do not
-advertise `COMPUTE_PASSES` or `STORAGE_RESOURCES`. No native compute execution
-is claimed until a backend implements this contract against an actual GPU API.
+but it is not itself a native graphics implementation. Fabric and NeoForge now provide a constrained Vulkan-only path for native SPIR-V compute pipeline creation, uniform/storage-buffer and sampled-image/sampler descriptor writes, and dispatch recording on a shared graphics/compute queue family. Pipeline and descriptor-set objects are retained through RenderPearl's submission destruction queue. This low-level path is not yet an implementation of `ComputeExecutionBackend`: it does not integrate `ComputePipelineRuntime`, does not automatically bind graph resources, does not retain descriptor-referenced buffers/images/samplers, and does not generate native memory barriers. `BufferBarrierPlanner` now derives backend-neutral buffer write-to-read dependencies from the merged SSA graph schedule, but Vulkan barrier recording is still pending. Storage-image allocation/writes and GPU-completion-aware retirement for all bound resources are also pending. The Minecraft backend continues not to advertise `COMPUTE_PASSES` or `STORAGE_RESOURCES`; no in-game GPU correctness or performance claim is made.
 
 
 ### Minecraft 26.4 Vulkan compute integration status
@@ -805,3 +796,8 @@ implementation sequence are tracked in [VULKAN_COMPUTE.md](VULKAN_COMPUTE.md).
 In particular, do not treat queue submission as GPU completion, do not submit
 to a queue shared with RenderPearl without coordinated host synchronization,
 and do not release graph or pipeline leases until GPU completion is confirmed.
+
+
+### Buffer memory dependency planning
+
+`BufferBarrierPlanner` derives backend-neutral barriers for graph-produced buffer versions consumed by later passes. It currently models compute storage writes, transfer writes, and uniform, storage, vertex, index, indirect, and copy-source reads. Version-zero resources are externally seeded and require importer-managed synchronization. `UnifiedRenderGraphRuntime.PreparedGraph.bufferBarrierPlan()` and `AllocatedGraph.bufferBarrierPlan()` expose the plan generated against the merged unified pass order. Native Vulkan barrier command recording and texture/image layout transitions are not yet connected to this plan.
