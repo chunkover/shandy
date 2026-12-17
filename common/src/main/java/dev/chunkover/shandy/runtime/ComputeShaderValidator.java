@@ -264,7 +264,7 @@ public final class ComputeShaderValidator {
 
         private long bitwiseXor() {
             long value = bitwiseAnd();
-            while (take('^')) value ^= bitwiseAnd();
+            while (takeSingle('^')) value ^= bitwiseAnd();
             return value;
         }
 
