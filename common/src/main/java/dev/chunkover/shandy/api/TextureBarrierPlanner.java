@@ -28,6 +28,13 @@ public final class TextureBarrierPlanner {
             }
         }
 
+        Map<VersionedRenderGraph.ResourceVersion, Layout> currentLayouts = new LinkedHashMap<>();
+        for (var entry : producers.entrySet()) {
+            Producer producer = entry.getValue();
+            currentLayouts.put(entry.getKey(),
+                    sourceState(producer.pass(), producer.output(), producer.descriptor()).layout());
+        }
+
         List<Barrier> barriers = new ArrayList<>();
         for (var consumer : graph.orderedPasses()) {
             for (var input : consumer.inputs()) {
@@ -44,9 +51,15 @@ public final class TextureBarrierPlanner {
                 }
                 State source = sourceState(producer.pass(), producer.output(), producer.descriptor());
                 State destination = destinationState(consumer, input, producer.descriptor());
+                Layout oldLayout = currentLayouts.get(input.resource());
+                if (oldLayout == null) {
+                    throw new IllegalStateException("Missing tracked layout for produced texture version "
+                            + input.resource());
+                }
                 barriers.add(new Barrier(input.resource(), producer.pass().id(), consumer.id(),
-                        source.stages(), source.access(), source.layout(),
+                        source.stages(), source.access(), oldLayout,
                         destination.stages(), destination.access(), destination.layout()));
+                currentLayouts.put(input.resource(), destination.layout());
             }
         }
         return new Plan(barriers);
