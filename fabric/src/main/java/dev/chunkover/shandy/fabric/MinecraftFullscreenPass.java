@@ -34,6 +34,10 @@ import java.util.OptionalDouble;
 final class MinecraftFullscreenPass {
     private static final ThreadLocal<Batch> ACTIVE_BATCH = new ThreadLocal<>();
 
+    static boolean hasActiveBatch() {
+        return ACTIVE_BATCH.get() != null;
+    }
+
     static Batch beginBatch() {
         if (ACTIVE_BATCH.get() != null) {
             throw new IllegalStateException("A fullscreen command batch is already active on this thread");
