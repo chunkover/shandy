@@ -51,9 +51,12 @@ final class NeoForgeVulkanTextureBarriers {
                 var bound = context.textureInputs().values().stream()
                         .filter(input -> input.version().equals(barrier.resource()))
                         .findFirst()
-                        .orElseThrow(() -> new IllegalStateException(
-                                "Barrier image is not an input of pass " + context.pass().id()
-                                        + ": " + barrier.resource()));
+                        .orElseGet(() -> context.textureOutputs().values().stream()
+                                .filter(output -> output.version().equals(barrier.resource()))
+                                .findFirst()
+                                .orElseThrow(() -> new IllegalStateException(
+                                        "Barrier image is neither an input nor an output of pass "
+                                                + context.pass().id() + ": " + barrier.resource())));
                 Object value = bound.view();
                 if (!(value instanceof VulkanGpuTextureView nativeView)
                         || !(nativeView.texture() instanceof VulkanGpuTexture texture)) {
