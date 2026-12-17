@@ -2,6 +2,7 @@ package dev.chunkover.shandy.fabric;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.renderpearl.backend.vulkan.Destroyable;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
@@ -257,6 +258,8 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
     public final class SetHandle implements AutoCloseable {
         private final long set;
         private final AtomicBoolean setClosed = new AtomicBoolean();
+        private int dispatchReferences;
+        private boolean nativeFreed;
 
         private SetHandle(long set) {
             this.set = set;
@@ -281,21 +284,44 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
             return set;
         }
 
+        void retainForDispatch() {
+            RenderSystem.assertOnRenderThread();
+            handle();
+            dispatchReferences++;
+        }
+
+        void releaseFromDispatch() {
+            RenderSystem.assertOnRenderThread();
+            if (dispatchReferences <= 0) {
+                throw new IllegalStateException("Descriptor-set dispatch reference underflow");
+            }
+            dispatchReferences--;
+            if (dispatchReferences == 0 && setClosed.get()) {
+                freeNativeSet();
+            }
+        }
+
+        private void freeNativeSet() {
+            if (nativeFreed) return;
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                int result = VK10.vkFreeDescriptorSets(
+                        device.vkDevice(), handle, stack.longs(set));
+                if (result != VK10.VK_SUCCESS) {
+                    throw new IllegalStateException("vkFreeDescriptorSets failed with VkResult " + result);
+                }
+                nativeFreed = true;
+                allocatedSets--;
+            }
+        }
+
         @Override
         public void close() {
             RenderSystem.assertOnRenderThread();
-            if (setClosed.get()) return;
+            if (nativeFreed) return;
             ensureActive();
-            if (setClosed.compareAndSet(false, true)) {
-                try (MemoryStack stack = MemoryStack.stackPush()) {
-                    int result = VK10.vkFreeDescriptorSets(
-                            device.vkDevice(), handle, stack.longs(set));
-                    if (result != VK10.VK_SUCCESS) {
-                        setClosed.set(false);
-                        throw new IllegalStateException("vkFreeDescriptorSets failed with VkResult " + result);
-                    }
-                    allocatedSets--;
-                }
+            setClosed.set(true);
+            if (dispatchReferences == 0) {
+                freeNativeSet();
             }
         }
     }
