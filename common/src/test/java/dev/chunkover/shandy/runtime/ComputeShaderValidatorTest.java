@@ -111,7 +111,7 @@ class ComputeShaderValidatorTest {
                 "#define BASE 1\n"
                         + "#define LOCAL_X (BASE << 3)\n"
                         + "#define LOCAL_Y ((1 << 2) | 0)\n"
-                        + "#define LOCAL_Z (~0u & 2)\n"
+                        + "#define LOCAL_Z ((~0u & 6) ^ 4)\n"
                         + "layout(local_size_x=LOCAL_X, local_size_y=LOCAL_Y, local_size_z=LOCAL_Z) in;"),
                 DESCRIPTOR);
         assertTrue(result.successful(), () -> result.diagnostic().toString());
@@ -133,6 +133,9 @@ class ComputeShaderValidatorTest {
     @Test
     void rejectsLogicalOperatorsUntilTheirPrecedenceIsModeled() {
         assertCode("#define SIZE (1 && 8)\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+        assertCode("#define SIZE (1 || 8)\n"
                         + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
                 ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
     }
