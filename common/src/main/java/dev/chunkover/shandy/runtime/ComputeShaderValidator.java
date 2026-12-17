@@ -133,7 +133,7 @@ public final class ComputeShaderValidator {
         Map<String, String> definitions = new HashMap<>();
         Set<String> functionLike = new HashSet<>();
         Set<String> conditional = new HashSet<>();
-        Matcher directives = DIRECTIVE.matcher(source);
+        Matcher directives = DIRECTIVE.matcher(joinDirectiveContinuations(source));
         int conditionalDepth = 0;
         while (directives.find()) {
             String kind = directives.group(1);
@@ -171,6 +171,10 @@ public final class ComputeShaderValidator {
             }
         }
         return new MacroTable(Map.copyOf(definitions), Set.copyOf(functionLike), Set.copyOf(conditional));
+    }
+
+    private static String joinDirectiveContinuations(String source) {
+        return source.replaceAll("\\\\\r?\n[ \t]*", " ");
     }
 
     private static int dimensionIndex(String name) {
@@ -249,6 +253,44 @@ public final class ComputeShaderValidator {
         }
 
         private long expression() {
+            return bitwiseOr();
+        }
+
+        private long bitwiseOr() {
+            long value = bitwiseXor();
+            while (takeSingle('|')) value |= bitwiseXor();
+            return value;
+        }
+
+        private long bitwiseXor() {
+            long value = bitwiseAnd();
+            while (take('^')) value ^= bitwiseAnd();
+            return value;
+        }
+
+        private long bitwiseAnd() {
+            long value = shift();
+            while (takeSingle('&')) value &= shift();
+            return value;
+        }
+
+        private long shift() {
+            long value = additive();
+            while (true) {
+                whitespace();
+                if (takeOperator("<<")) {
+                    long distance = additive();
+                    if (distance < 0 || distance > 62) throw error("left shift distance is outside 0..62");
+                    value = Math.multiplyExact(value, 1L << distance);
+                } else if (takeOperator(">>")) {
+                    long distance = additive();
+                    if (distance < 0 || distance > 63) throw error("right shift distance is outside 0..63");
+                    value >>= (int) distance;
+                } else return value;
+            }
+        }
+
+        private long additive() {
             long value = term();
             while (true) {
                 whitespace();
@@ -280,6 +322,7 @@ public final class ComputeShaderValidator {
             whitespace();
             if (take('+')) return unary();
             if (take('-')) return Math.negateExact(unary());
+            if (take('~')) return ~unary();
             return primary();
         }
 
@@ -353,6 +396,21 @@ public final class ComputeShaderValidator {
 
         private void whitespace() {
             while (cursor < input.length() && Character.isWhitespace(input.charAt(cursor))) cursor++;
+        }
+
+        private boolean takeSingle(char expected) {
+            whitespace();
+            if (cursor >= input.length() || input.charAt(cursor) != expected) return false;
+            if (cursor + 1 < input.length() && input.charAt(cursor + 1) == expected) return false;
+            cursor++;
+            return true;
+        }
+
+        private boolean takeOperator(String operator) {
+            whitespace();
+            if (!input.startsWith(operator, cursor)) return false;
+            cursor += operator.length();
+            return true;
         }
 
         private boolean take(char expected) {
