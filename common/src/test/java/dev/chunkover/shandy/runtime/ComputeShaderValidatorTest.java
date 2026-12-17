@@ -91,6 +91,13 @@ class ComputeShaderValidatorTest {
     }
 
     @Test
+    void emptyObjectLikeRedefinitionDoesNotRetainThePreviousValue() {
+        assertCode("#define SIZE 8\\n#define SIZE\\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+    }
+
+    @Test
     void rejectsRecursiveFunctionLikeAndOverflowingMacros() {
         assertCode("#define SIZE OTHER\n#define OTHER SIZE\n"
                         + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
