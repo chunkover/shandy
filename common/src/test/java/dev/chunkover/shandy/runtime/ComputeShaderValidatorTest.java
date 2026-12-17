@@ -103,6 +103,17 @@ class ComputeShaderValidatorTest {
                 ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
     }
 
+
+    @Test
+    void rejectsMacrosChangedInsideConditionalPreprocessorBranches() {
+        assertCode("#if FEATURE_ENABLED\n#define SIZE 8\n#endif\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+        assertCode("#define SIZE 8\n#if FEATURE_ENABLED\n#undef SIZE\n#endif\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+    }
+
     @Test
     void rejectsZeroAndOutOfRangeResolvedDimensions() {
         assertCode("#define SIZE (4 - 4)\n"
