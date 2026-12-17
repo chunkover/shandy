@@ -67,3 +67,28 @@ Build checks are necessary but do not establish native GPU correctness. The prov
 - confirms the OpenGL fallback reports no compute capability.
 
 Until those checks pass, compute graph declarations and the common execution contract remain available for other backends, but Fabric and NeoForge must continue to reject native compute/storage graph allocation.
+
+
+## Queue topology diagnostics implemented
+
+The common runtime now contains an immutable `VulkanQueueTopology` value.
+Both `FabricRenderGraphs.activeVulkanQueueTopology()` and
+`NeoForgeRenderGraphs.activeVulkanQueueTopology()` expose it on the render
+thread when Minecraft is using RenderPearl's Vulkan backend.
+
+The snapshot reports:
+
+- graphics, compute, and transfer queue-family indexes;
+- whether each pair of roles shares the exact same native queue handle;
+- whether each pair belongs to the same queue family;
+- whether compute has a distinct queue handle or a distinct queue family.
+
+Queue-handle equality is determined from LWJGL's native pointer address, not
+Java wrapper-object identity. An empty result means the active RenderPearl
+backend is not Vulkan.
+
+This API is deliberately diagnostic. It does not expose raw queue handles,
+submit work, coordinate queue access with RenderPearl, or advertise compute
+capability. In particular, a distinct compute queue handle does not prove
+that independent submission is safe: host synchronization and GPU ordering
+with RenderPearl still have to be established.
