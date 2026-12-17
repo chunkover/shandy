@@ -11,6 +11,7 @@ import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkImageMemoryBarrier;
+import org.lwjgl.vulkan.VkImageSubresourceRange;
 
 import java.util.List;
 import java.util.Objects;
@@ -85,6 +86,12 @@ final class FabricVulkanTextureBarriers {
                 destinationStages |= stageMask(barrier.destinationStages());
                 int aspect = texture.getFormat() == com.mojang.renderpearl.api.GpuFormat.D32_FLOAT
                         ? VK10.VK_IMAGE_ASPECT_DEPTH_BIT : VK10.VK_IMAGE_ASPECT_COLOR_BIT;
+                VkImageSubresourceRange range = VkImageSubresourceRange.calloc(stack)
+                        .aspectMask(aspect)
+                        .baseMipLevel(nativeView.baseMipLevel())
+                        .levelCount(nativeView.mipLevels())
+                        .baseArrayLayer(0)
+                        .layerCount(texture.getDepthOrLayers());
                 nativeBarriers.get(index)
                         .sType$Default()
                         .srcAccessMask(accessMask(barrier.sourceAccess()))
@@ -94,12 +101,7 @@ final class FabricVulkanTextureBarriers {
                         .srcQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
                         .dstQueueFamilyIndex(VK10.VK_QUEUE_FAMILY_IGNORED)
                         .image(texture.vkImage())
-                        .subresourceRange(range -> range
-                                .aspectMask(aspect)
-                                .baseMipLevel(nativeView.baseMipLevel())
-                                .levelCount(nativeView.mipLevels())
-                                .baseArrayLayer(0)
-                                .layerCount(texture.getDepthOrLayers()));
+                        .subresourceRange(range);
             }
             var commandBuffer = encoder.allocateAndBeginTransientCommandBuffer();
             VK10.vkCmdPipelineBarrier(commandBuffer, sourceStages, destinationStages, 0,
