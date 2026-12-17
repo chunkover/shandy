@@ -50,7 +50,8 @@ final class FabricGpuBackend extends AbstractRenderBackend {
                         RenderCapability.CUSTOM_RENDER_PASSES,
                         RenderCapability.OFFSCREEN_RENDER_TARGETS,
                         RenderCapability.BUFFER_RESOURCES,
-                        RenderCapability.STORAGE_BUFFER_RESOURCES
+                        RenderCapability.STORAGE_BUFFER_RESOURCES,
+                        RenderCapability.STORAGE_BUFFER_BINDINGS
                 )
                 : base;
     }
