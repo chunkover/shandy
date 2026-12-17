@@ -2,6 +2,8 @@ package dev.chunkover.shandy.neoforge;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
+import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkComputePipelineCreateInfo;
@@ -152,6 +154,62 @@ public final class NeoForgeVulkanComputePipeline implements AutoCloseable {
                 VK10.vkDestroyShaderModule(device.vkDevice(), shaderModule, null);
             }
         }
+    }
+
+    /**
+     * Records this compute pipeline and its descriptor sets into RenderPearl's
+     * current graphics/compute-family submission. The caller still owns the
+     * frontend CommandEncoder and must submit it after all recording is done.
+     */
+    void recordDispatch(
+            VulkanCommandEncoder encoder,
+            List<NeoForgeVulkanDescriptorPool.SetHandle> descriptorSets,
+            int groupsX, int groupsY, int groupsZ) {
+        ensureActive();
+        Objects.requireNonNull(encoder, "encoder");
+        Objects.requireNonNull(descriptorSets, "descriptorSets");
+        if (groupsX <= 0 || groupsY <= 0 || groupsZ <= 0) {
+            throw new IllegalArgumentException("Compute workgroup counts must all be positive");
+        }
+        VulkanCommandEncoder activeEncoder = NeoForgeVulkanDeviceAccess
+                .activeSharedGraphicsComputeEncoder()
+                .orElseThrow(() -> new UnsupportedOperationException(
+                        "Compute recording requires a shared graphics/compute queue family"));
+        if (encoder != activeEncoder) {
+            throw new IllegalArgumentException("Command encoder is not the active RenderPearl device encoder");
+        }
+        if (descriptorSets.size() != setLayouts.size()) {
+            throw new IllegalArgumentException("Expected " + setLayouts.size()
+                    + " descriptor sets, got " + descriptorSets.size());
+        }
+
+        for (int group = 0; group < descriptorSets.size(); group++) {
+            NeoForgeVulkanDescriptorPool.SetHandle set =
+                    Objects.requireNonNull(descriptorSets.get(group), "descriptor set");
+            if (set.deviceIdentity() != device || set.layoutIdentity() != setLayouts.get(group)) {
+                throw new IllegalArgumentException("Descriptor set " + group
+                        + " does not match this pipeline's device and set layout");
+            }
+            set.handle();
+        }
+
+        // All Java-side validation is complete before allocating a command buffer.
+        VkCommandBuffer commandBuffer = encoder.allocateAndBeginTransientCommandBuffer();
+        VK10.vkCmdBindPipeline(commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        if (!descriptorSets.isEmpty()) {
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                LongBuffer handles = stack.mallocLong(descriptorSets.size());
+                for (NeoForgeVulkanDescriptorPool.SetHandle set : descriptorSets) {
+                    handles.put(set.handle());
+                }
+                handles.flip();
+                VK10.vkCmdBindDescriptorSets(
+                        commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE,
+                        pipelineLayout, 0, handles, null);
+            }
+        }
+        VK10.vkCmdDispatch(commandBuffer, groupsX, groupsY, groupsZ);
+        encoder.execute(commandBuffer);
     }
 
     public long handle() {
