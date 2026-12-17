@@ -3,6 +3,8 @@ package dev.chunkover.shandy.fabric;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
+import dev.chunkover.shandy.fabric.mixin.VulkanDeviceAccessor;
 import com.mojang.renderpearl.frontend.FrontendGpuDevice;
 import dev.chunkover.shandy.fabric.mixin.FrontendGpuDeviceAccessor;
 
@@ -42,6 +44,17 @@ final class FabricVulkanDeviceAccess {
                     compute.vkQueue().address() == transfer.vkQueue().address()
             );
         });
+    }
+
+    /**
+     * Returns RenderPearl's device-owned graphics command encoder only when
+     * its queue family is also the device's compute queue family.
+     */
+    static Optional<VulkanCommandEncoder> activeSharedGraphicsComputeEncoder() {
+        return activeDevice()
+                .filter(device -> device.graphicsQueue().queueFamilyIndex()
+                        == device.computeQueue().queueFamilyIndex())
+                .map(device -> ((dev.chunkover.shandy.fabric.mixin.VulkanDeviceAccessor) device).shandy$getCommandEncoder());
     }
 
 }
