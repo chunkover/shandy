@@ -280,11 +280,11 @@ public final class ComputeShaderValidator {
                 whitespace();
                 if (takeOperator("<<")) {
                     long distance = additive();
-                    if (distance < 0 || distance > 62) throw error("left shift distance is outside 0..62");
+                    if (distance < 0 || distance > 31) throw error("left shift distance is outside 0..31");
                     value = Math.multiplyExact(value, 1L << distance);
                 } else if (takeOperator(">>")) {
                     long distance = additive();
-                    if (distance < 0 || distance > 63) throw error("right shift distance is outside 0..63");
+                    if (distance < 0 || distance > 31) throw error("right shift distance is outside 0..31");
                     value >>= (int) distance;
                 } else return value;
             }
