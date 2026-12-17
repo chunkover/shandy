@@ -52,6 +52,21 @@ Until these checks and runtime tests are complete, do not issue independent
 vkQueueSubmit calls or VulkanQueue.beginSubmit() from Shandy, and do not claim
 native compute execution.
 
+## Compute source validation
+
+The common compute local-size validator now resolves object-like integer macros
+that are defined before the layout(in) declaration. It supports nested
+macro references, parentheses, unary signs, checked +, -, *, /, and %
+operations, decimal/octal/hexadecimal integer literals, and the GLSL unsigned
+integer suffix. The resolved values must be positive 32-bit integers and must
+match the ComputePipelineDescriptor.
+
+Function-like macros, recursive or undefined macros, specialization IDs,
+conditional-preprocessor evaluation, and compiler-specific expressions are
+still rejected. This is a narrow source-validation step, not macro expansion
+for a full GLSL compiler and not SPIR-V generation. A native provider must
+still compile and reflect the shader before creating a Vulkan pipeline.
+
 ## Required provider design
 
 A stock provider must satisfy all of these conditions before the loader backend advertises compute or storage capabilities:
