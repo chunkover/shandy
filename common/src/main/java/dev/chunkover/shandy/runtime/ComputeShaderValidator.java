@@ -4,27 +4,34 @@ import dev.chunkover.shandy.api.ComputePipelineDescriptor;
 import dev.chunkover.shandy.api.ShaderStage;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Validates the literal GLSL compute local-size declaration against Shandy's
- * pipeline descriptor.
+ * Validates the GLSL compute local-size declaration against Shandy's pipeline
+ * descriptor.
  *
- * <p>The validator intentionally accepts only explicit positive integer
- * literals for local_size_x/y/z. Macro expressions and specialization IDs
- * need a compiler/reflection-backed resolver and are reported as unsupported
- * rather than guessed.</p>
+ * <p>Literal values and preceding object-like integer macros are supported.
+ * Macro expressions are evaluated with checked integer arithmetic; function-like
+ * macros, specialization IDs, and unsupported preprocessor constructs fail
+ * closed rather than being guessed. This is deliberately not a GLSL compiler.</p>
  */
 public final class ComputeShaderValidator {
     private static final Pattern LOCAL_SIZE_LAYOUT = Pattern.compile(
             "\\blayout\\s*\\(([^)]*)\\)\\s*in\\s*;");
     private static final Pattern ASSIGNMENT = Pattern.compile(
-            "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*([A-Za-z0-9_]+)\\s*$");
-    private static final Pattern INTEGER_LITERAL = Pattern.compile("^[0-9]+[uU]?$");
+            "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(.*?)\\s*$");
+    private static final Pattern DIRECTIVE = Pattern.compile(
+            "(?m)^\\s*#\\s*(define|undef)\\b([^\\r\\n]*)");
+    private static final Pattern MACRO_NAME = Pattern.compile(
+            "^\\s*([A-Za-z_][A-Za-z0-9_]*)(.*)$");
 
     private ComputeShaderValidator() {}
 
@@ -40,8 +47,8 @@ public final class ComputeShaderValidator {
 
         String uncommented = stripComments(source.source());
         Matcher matcher = LOCAL_SIZE_LAYOUT.matcher(uncommented);
-        List<String> layouts = new ArrayList<>();
-        while (matcher.find()) layouts.add(matcher.group(1));
+        List<LayoutMatch> layouts = new ArrayList<>();
+        while (matcher.find()) layouts.add(new LayoutMatch(matcher.group(1), matcher.start()));
         if (layouts.isEmpty()) {
             return failure(Code.MISSING_LOCAL_SIZE, "No explicit compute local-size layout was found");
         }
@@ -50,9 +57,11 @@ public final class ComputeShaderValidator {
                     "Expected exactly one compute local-size layout, found " + layouts.size());
         }
 
+        LayoutMatch layout = layouts.getFirst();
+        MacroTable macros = macrosBefore(uncommented.substring(0, layout.start()));
         Integer[] dimensions = new Integer[3];
         String[] names = {"local_size_x", "local_size_y", "local_size_z"};
-        for (String entry : layouts.getFirst().split(",")) {
+        for (String entry : layout.body().split(",")) {
             Matcher assignment = ASSIGNMENT.matcher(entry);
             if (!assignment.matches()) {
                 return failure(Code.INVALID_LAYOUT_ENTRY, "Invalid compute layout entry: " + entry.trim());
@@ -63,19 +72,18 @@ public final class ComputeShaderValidator {
             if (dimensions[index] != null) {
                 return failure(Code.DUPLICATE_DIMENSION, "Duplicate " + name + " declaration");
             }
-            String value = assignment.group(2);
-            if (!INTEGER_LITERAL.matcher(value).matches()) {
-                return failure(Code.NON_LITERAL_DIMENSION,
-                        name + " must use a positive integer literal; expressions and specialization IDs are unsupported");
-            }
+
             try {
-                String digits = value.replaceFirst("[uU]$", "");
-                dimensions[index] = Integer.parseInt(digits);
-            } catch (NumberFormatException overflow) {
-                return failure(Code.INVALID_DIMENSION, name + " is outside the supported integer range");
-            }
-            if (dimensions[index] <= 0) {
-                return failure(Code.INVALID_DIMENSION, name + " must be positive");
+                long evaluated = new IntegerExpression(
+                        assignment.group(2), macros, new HashSet<>(), 0).evaluate();
+                if (evaluated <= 0 || evaluated > Integer.MAX_VALUE) {
+                    return failure(Code.INVALID_DIMENSION,
+                            name + " must resolve to a positive 32-bit integer");
+                }
+                dimensions[index] = (int) evaluated;
+            } catch (ExpressionException invalid) {
+                return failure(Code.NON_LITERAL_DIMENSION,
+                        name + " is not a supported integer constant expression: " + invalid.getMessage());
             }
         }
 
@@ -95,6 +103,32 @@ public final class ComputeShaderValidator {
         }
         return new Result(Optional.of(new WorkgroupSize(
                 dimensions[0], dimensions[1], dimensions[2])), Optional.empty());
+    }
+
+    private static MacroTable macrosBefore(String source) {
+        Map<String, String> definitions = new HashMap<>();
+        Set<String> functionLike = new HashSet<>();
+        Matcher directives = DIRECTIVE.matcher(source);
+        while (directives.find()) {
+            String kind = directives.group(1);
+            String payload = directives.group(2).trim();
+            Matcher name = MACRO_NAME.matcher(payload);
+            if (!name.matches()) continue;
+            String macroName = name.group(1);
+            String replacement = name.group(2);
+            if ("undef".equals(kind)) {
+                definitions.remove(macroName);
+                functionLike.remove(macroName);
+            } else if (replacement.startsWith("(")) {
+                // In C/GLSL preprocessing, no whitespace before '(' means a function-like macro.
+                definitions.remove(macroName);
+                functionLike.add(macroName);
+            } else {
+                functionLike.remove(macroName);
+                if (!replacement.isBlank()) definitions.put(macroName, replacement.trim());
+            }
+        }
+        return new MacroTable(Map.copyOf(definitions), Set.copyOf(functionLike));
     }
 
     private static int dimensionIndex(String name) {
@@ -141,6 +175,169 @@ public final class ComputeShaderValidator {
 
     private static Result failure(Code code, String message) {
         return new Result(Optional.empty(), Optional.of(new Diagnostic(code, message)));
+    }
+
+    private record LayoutMatch(String body, int start) {}
+    private record MacroTable(Map<String, String> definitions, Set<String> functionLike) {}
+
+    /**
+     * Small checked integer-expression evaluator for object-like GLSL macros.
+     * It intentionally supports arithmetic only, avoiding accidental acceptance
+     * of arbitrary preprocessor or compiler-specific expressions.
+     */
+    private static final class IntegerExpression {
+        private final String input;
+        private final MacroTable macros;
+        private final Set<String> expansionStack;
+        private final int depth;
+        private int cursor;
+
+        private IntegerExpression(String input, MacroTable macros, Set<String> expansionStack, int depth) {
+            this.input = input;
+            this.macros = macros;
+            this.expansionStack = expansionStack;
+            this.depth = depth;
+        }
+
+        long evaluate() {
+            long value = expression();
+            whitespace();
+            if (cursor != input.length()) throw error("unexpected token near '" + input.substring(cursor) + "'");
+            return value;
+        }
+
+        private long expression() {
+            long value = term();
+            while (true) {
+                whitespace();
+                if (take('+')) value = Math.addExact(value, term());
+                else if (take('-')) value = Math.subtractExact(value, term());
+                else return value;
+            }
+        }
+
+        private long term() {
+            long value = unary();
+            while (true) {
+                whitespace();
+                if (take('*')) value = Math.multiplyExact(value, unary());
+                else if (take('/')) {
+                    long divisor = unary();
+                    if (divisor == 0) throw error("division by zero");
+                    if (value == Long.MIN_VALUE && divisor == -1) throw error("integer overflow");
+                    value /= divisor;
+                } else if (take('%')) {
+                    long divisor = unary();
+                    if (divisor == 0) throw error("remainder by zero");
+                    value %= divisor;
+                } else return value;
+            }
+        }
+
+        private long unary() {
+            whitespace();
+            if (take('+')) return unary();
+            if (take('-')) return Math.negateExact(unary());
+            return primary();
+        }
+
+        private long primary() {
+            whitespace();
+            if (take('(')) {
+                long value = expression();
+                whitespace();
+                if (!take(')')) throw error("missing closing parenthesis");
+                return value;
+            }
+            if (cursor >= input.length()) throw error("expected an integer value");
+            char current = input.charAt(cursor);
+            if (Character.isDigit(current)) return number();
+            if (isIdentifierStart(current)) return identifier();
+            throw error("expected an integer literal, macro, or parenthesized expression");
+        }
+
+        private long number() {
+            int start = cursor;
+            if (cursor + 1 < input.length() && input.charAt(cursor) == '0'
+                    && (input.charAt(cursor + 1) == 'x' || input.charAt(cursor + 1) == 'X')) {
+                cursor += 2;
+                int digits = cursor;
+                while (cursor < input.length() && isHex(input.charAt(cursor))) cursor++;
+                if (cursor == digits) throw error("hexadecimal literal has no digits");
+                consumeUnsignedSuffix();
+                return parseLong(input.substring(digits - 2, cursor).replaceFirst("[uU]$", ""), 16);
+            }
+            while (cursor < input.length() && Character.isDigit(input.charAt(cursor))) cursor++;
+            int endDigits = cursor;
+            consumeUnsignedSuffix();
+            String literal = input.substring(start, endDigits);
+            int radix = literal.length() > 1 && literal.charAt(0) == '0' ? 8 : 10;
+            String digits = radix == 8 ? literal.substring(1) : literal;
+            if (digits.isEmpty()) return 0;
+            return parseLong(digits, radix);
+        }
+
+        private void consumeUnsignedSuffix() {
+            if (cursor < input.length() && (input.charAt(cursor) == 'u' || input.charAt(cursor) == 'U')) cursor++;
+        }
+
+        private long parseLong(String digits, int radix) {
+            try {
+                return Long.parseLong(digits, radix);
+            } catch (NumberFormatException invalid) {
+                throw error("integer literal is outside the supported 64-bit range");
+            }
+        }
+
+        private long identifier() {
+            int start = cursor++;
+            while (cursor < input.length() && isIdentifierPart(input.charAt(cursor))) cursor++;
+            String name = input.substring(start, cursor);
+            String replacement = macros.definitions().get(name);
+            if (replacement == null) {
+                if (macros.functionLike().contains(name)) throw error("function-like macro '" + name + "' is unsupported");
+                throw error("undefined integer macro '" + name + "'");
+            }
+            if (depth >= 64) throw error("macro expansion depth exceeded");
+            if (!expansionStack.add(name)) throw error("recursive macro expansion involving '" + name + "'");
+            try {
+                return new IntegerExpression(replacement, macros, expansionStack, depth + 1).evaluate();
+            } finally {
+                expansionStack.remove(name);
+            }
+        }
+
+        private void whitespace() {
+            while (cursor < input.length() && Character.isWhitespace(input.charAt(cursor))) cursor++;
+        }
+
+        private boolean take(char expected) {
+            if (cursor < input.length() && input.charAt(cursor) == expected) {
+                cursor++;
+                return true;
+            }
+            return false;
+        }
+
+        private ExpressionException error(String message) {
+            return new ExpressionException(message);
+        }
+
+        private static boolean isIdentifierStart(char value) {
+            return value == '_' || Character.isLetter(value);
+        }
+
+        private static boolean isIdentifierPart(char value) {
+            return value == '_' || Character.isLetterOrDigit(value);
+        }
+
+        private static boolean isHex(char value) {
+            return Character.digit(value, 16) >= 0;
+        }
+    }
+
+    private static final class ExpressionException extends RuntimeException {
+        private ExpressionException(String message) { super(message); }
     }
 
     public enum Code {
