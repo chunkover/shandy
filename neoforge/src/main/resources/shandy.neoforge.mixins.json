@@ -6,7 +6,9 @@
   "client": [
     "FrontendGpuDeviceAccessor",
     "VulkanDeviceAccessor",
-    "VulkanStorageBufferUsageMixin"
+    "VulkanStorageBufferUsageMixin",
+    "VulkanGpuTextureViewAccessor",
+    "VulkanGpuSamplerAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
