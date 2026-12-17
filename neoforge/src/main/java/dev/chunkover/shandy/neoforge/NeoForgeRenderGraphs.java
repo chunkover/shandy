@@ -17,6 +17,8 @@ import dev.chunkover.shandy.runtime.UnifiedRenderGraphRuntime;
 import dev.chunkover.shandy.runtime.VulkanQueueTopology;
 
 import java.util.Optional;
+import java.nio.ByteBuffer;
+import java.util.List;
 
 import java.util.Objects;
 
@@ -109,6 +111,13 @@ public final class NeoForgeRenderGraphs {
             NeoForgeVulkanDescriptorSetLayout layout, int maxSets) {
         RenderSystem.assertOnRenderThread();
         return NeoForgeVulkanDescriptorPool.create(layout, maxSets);
+    }
+
+    /** Creates a native Vulkan compute pipeline from SPIR-V supplied by the caller. */
+    public static NeoForgeVulkanComputePipeline createVulkanComputePipeline(
+            ByteBuffer spirv, List<NeoForgeVulkanDescriptorSetLayout> descriptorLayouts) {
+        RenderSystem.assertOnRenderThread();
+        return NeoForgeVulkanComputePipeline.create(spirv, descriptorLayouts);
     }
 
     /** Writes one uniform or storage buffer descriptor into a native Vulkan set. */
