@@ -66,7 +66,7 @@ class ComputePipelineRuntimeTest {
 
         repository.publish(ShaderSourceMap.builder()
                 .shader(ShaderResourceId.parse("example:compute/main"), ShaderStage.COMPUTE,
-                        "#version 450\\nlayout(local_size_x=1, local_size_y=1, local_size_z=1) in;\\nvoid main() {}")
+                        "#version 450\nlayout(local_size_x=1, local_size_y=1, local_size_z=1) in;\nvoid main() {}")
                 .build());
         var rejected = runtime.reload(descriptor()).join();
         assertFalse(rejected.published());
