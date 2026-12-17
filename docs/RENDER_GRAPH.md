@@ -286,22 +286,25 @@ mark that render-attachment load semantics do not apply.
 
 These declarations are a loader-neutral graph contract, not yet a native
 compute implementation. The current Fabric and NeoForge transient texture
-factories deliberately reject `STORAGE` usage, and the native graph executors
-still record fullscreen graphics passes only. There is no compute pipeline
-compiler, dispatch command, workgroup-size contract, storage-buffer binding,
-or storage-image binding implementation yet. A graph containing compute
-storage resources can be validated and scheduled, but must not be passed to
-the current native allocation/execution path until a backend advertises and
-implements the required capability.
+factories deliberately reject texture `STORAGE` usage, and the native graph
+executors still record fullscreen graphics passes only. Native Vulkan storage
+buffer allocation is available through the separate `STORAGE_BUFFER_RESOURCES`
+capability, but storage-buffer shader binding, storage-image allocation/binding,
+compute pipeline compilation, and dispatch remain unimplemented. A graph
+containing compute storage resources can be validated and scheduled, but must
+not be passed to the current native execution path until a backend advertises
+and implements the required capabilities.
 
 The common runtime derives backend requirements from the compiled graph.
-Compute graphs require both `RenderCapability.COMPUTE_PASSES` and
-`RenderCapability.STORAGE_RESOURCES`; `PreparedGraph.allocate(backend, factory)`
-rejects a backend missing either capability before it starts allocation.
-Additional capability flags now reserve explicit contracts for multiple color
-attachments and GPU buffer resources. Fabric and NeoForge do not advertise
-compute or storage support at this stage, so the new declarations cannot
-accidentally be routed into the current fullscreen-only native executor.
+Compute graphs require `RenderCapability.COMPUTE_PASSES` and
+`RenderCapability.STORAGE_RESOURCES`; buffer graphs containing storage buffers
+additionally require `RenderCapability.STORAGE_BUFFER_RESOURCES`.
+`PreparedGraph.allocate(backend, factory)` rejects a backend missing any
+required capability before it starts allocation.
+Additional capability flags reserve explicit contracts for multiple color
+attachments and GPU buffer resources. Fabric and NeoForge still do not advertise
+compute or general shader-storage binding support, so compute declarations
+cannot be routed into the current fullscreen-only native executor.
 
 ## Loader-neutral buffer resources
 
@@ -319,13 +322,14 @@ that can be leased and explicitly retired. Destruction is deferred until all
 leases close, and a failed registry registration destroys the just-created
 native value. `RenderBackend.allocateBufferResource` enforces render-thread
 and READY-state checks, requires `BUFFER_RESOURCES`, and additionally
-requires `STORAGE_RESOURCES` for storage buffers.
+requires `STORAGE_BUFFER_RESOURCES` for storage buffers.
 
-This is the common allocation/lifetime foundation only. Neither Fabric nor
-NeoForge currently advertises `BUFFER_RESOURCES`; no native GPU buffer
-factory, binding layout, shader binding, upload/copy command, or graph buffer
-slot integration is claimed yet. The standalone allocator must not be treated
-as proof that a native buffer can currently be created on either loader.
+This is the common allocation/lifetime foundation. Fabric and NeoForge
+advertise `BUFFER_RESOURCES`; they advertise `STORAGE_BUFFER_RESOURCES` only
+when Minecraft's active device is Vulkan. The native buffer adapter maps the
+common storage usage marker to Vulkan's storage-buffer usage bit. This is
+allocation and lifetime support only; storage descriptor binding and compute
+dispatch are still unavailable.
 
 ## Shader binding layout contract
 
@@ -389,11 +393,12 @@ retain the same epoch, lease, render-thread destruction, and deferred-retirement
 semantics as other Shandy resources.
 
 The current RenderPearl buffer contract for this Minecraft target does not
-expose a shader-storage usage flag. Requests containing `STORAGE` are rejected
-explicitly; neither loader advertises `STORAGE_RESOURCES`. This means the new
-native buffer adapter does not make compute or storage-buffer graph execution
-available. Buffer binding into a render pipeline and graph buffer-version slots
-are also still pending. The descriptor's alignment remains metadata for future
+expose a shader-storage usage flag. For Vulkan only, Shandy uses a reserved
+internal marker and a narrowly scoped `VulkanConst.bufferUsageToVk` Mixin to
+request `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The marker is rejected on the
+OpenGL fallback. This does not expose storage descriptors or enable compute
+dispatch. Buffer binding into a render pipeline and graph buffer-version slots
+are still pending. The descriptor's alignment remains metadata for future
 binding-offset validation; allocation size is not rounded or silently changed.
 
 
