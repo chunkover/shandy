@@ -28,4 +28,20 @@ final class FabricVulkanDeviceAccess {
                 ? Optional.of(vulkan)
                 : Optional.empty();
     }
+    static Optional<dev.chunkover.shandy.runtime.VulkanQueueTopology> activeQueueTopology() {
+        return activeDevice().map(device -> {
+            var graphics = device.graphicsQueue();
+            var compute = device.computeQueue();
+            var transfer = device.transferQueue();
+            return new dev.chunkover.shandy.runtime.VulkanQueueTopology(
+                    graphics.queueFamilyIndex(),
+                    compute.queueFamilyIndex(),
+                    transfer.queueFamilyIndex(),
+                    graphics.vkQueue().address() == compute.vkQueue().address(),
+                    graphics.vkQueue().address() == transfer.vkQueue().address(),
+                    compute.vkQueue().address() == transfer.vkQueue().address()
+            );
+        });
+    }
+
 }
