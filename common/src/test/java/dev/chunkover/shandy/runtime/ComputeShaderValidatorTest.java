@@ -104,6 +104,39 @@ class ComputeShaderValidatorTest {
     }
 
 
+
+    @Test
+    void evaluatesBitwiseAndShiftExpressionsWithGlSlPrecedence() {
+        var result = ComputeShaderValidator.validate(source(
+                "#define BASE 1\n"
+                        + "#define LOCAL_X (BASE << 3)\n"
+                        + "#define LOCAL_Y ((1 << 2) | 0)\n"
+                        + "#define LOCAL_Z (~0u & 2)\n"
+                        + "layout(local_size_x=LOCAL_X, local_size_y=LOCAL_Y, local_size_z=LOCAL_Z) in;"),
+                DESCRIPTOR);
+        assertTrue(result.successful(), () -> result.diagnostic().toString());
+    }
+
+    @Test
+    void joinsContinuedObjectLikeMacroDefinitions() {
+        var result = ComputeShaderValidator.validate(source(
+                "#define BASE 2\n"
+                        + "#define LOCAL_X (BASE * \\\n"
+                        + "    4)\n"
+                        + "#define LOCAL_Y (BASE << 1)\n"
+                        + "#define LOCAL_Z BASE\n"
+                        + "layout(local_size_x=LOCAL_X, local_size_y=LOCAL_Y, local_size_z=LOCAL_Z) in;"),
+                DESCRIPTOR);
+        assertTrue(result.successful(), () -> result.diagnostic().toString());
+    }
+
+    @Test
+    void rejectsLogicalOperatorsUntilTheirPrecedenceIsModeled() {
+        assertCode("#define SIZE (1 && 8)\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+    }
+
     @Test
     void rejectsMacrosChangedInsideConditionalPreprocessorBranches() {
         assertCode("#if FEATURE_ENABLED\n#define SIZE 8\n#endif\n"
