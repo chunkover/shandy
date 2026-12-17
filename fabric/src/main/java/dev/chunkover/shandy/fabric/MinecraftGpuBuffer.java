@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
 import dev.chunkover.shandy.runtime.BufferResourceAccess;
 import dev.chunkover.shandy.runtime.NativeBufferResourceAccess;
+import dev.chunkover.shandy.runtime.VulkanStorageBufferUsage;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
@@ -32,9 +33,13 @@ final class MinecraftGpuBuffer implements AutoCloseable, NativeBufferResourceAcc
                 case INDIRECT -> GpuBuffer.USAGE_INDIRECT_PARAMETERS;
                 case COPY_SOURCE -> GpuBuffer.USAGE_COPY_SRC;
                 case COPY_DESTINATION -> GpuBuffer.USAGE_COPY_DST;
-                case STORAGE -> throw new UnsupportedOperationException(
-                        "RenderPearl does not expose shader-storage buffer usage in this target: "
-                                + descriptor.id());
+                case STORAGE -> {
+                    if (FabricVulkanDeviceAccess.activeDevice().isEmpty()) {
+                        throw new UnsupportedOperationException(
+                                "Shader-storage buffers require the active Vulkan backend: " + descriptor.id());
+                    }
+                    yield VulkanStorageBufferUsage.MARKER;
+                }
             };
         }
         if (usage == 0) {
