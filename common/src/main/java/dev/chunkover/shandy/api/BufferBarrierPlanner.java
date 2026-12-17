@@ -39,7 +39,7 @@ public final class BufferBarrierPlanner {
                 DestinationState destination = destinationState(consumer, input);
                 if (source == null) continue;
                 barriers.add(new Barrier(input.resource(), producer.pass().id(), consumer.id(),
-                        source.stage(), source.access(), destination.stage(), destination.access()));
+                        source.stage(), source.access(), destination.stages(), destination.access()));
             }
         }
         return new Plan(barriers);
