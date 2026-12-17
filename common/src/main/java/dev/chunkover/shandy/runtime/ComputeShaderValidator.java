@@ -24,8 +24,7 @@ import java.util.regex.Pattern;
  * closed rather than being guessed. This is deliberately not a GLSL compiler.</p>
  */
 public final class ComputeShaderValidator {
-    private static final Pattern LOCAL_SIZE_LAYOUT = Pattern.compile(
-            "\\blayout\\s*\\(([^)]*)\\)\\s*in\\s*;");
+    private static final Pattern LAYOUT_START = Pattern.compile("\\blayout\\s*\\(");
     private static final Pattern ASSIGNMENT = Pattern.compile(
             "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(.*?)\\s*$");
     private static final Pattern DIRECTIVE = Pattern.compile(
@@ -46,9 +45,34 @@ public final class ComputeShaderValidator {
         }
 
         String uncommented = stripComments(source.source());
-        Matcher matcher = LOCAL_SIZE_LAYOUT.matcher(uncommented);
+        Matcher matcher = LAYOUT_START.matcher(uncommented);
         List<LayoutMatch> layouts = new ArrayList<>();
-        while (matcher.find()) layouts.add(new LayoutMatch(matcher.group(1), matcher.start()));
+        while (matcher.find()) {
+            int bodyStart = matcher.end();
+            int nesting = 1;
+            int closing = -1;
+            for (int index = bodyStart; index < uncommented.length(); index++) {
+                char current = uncommented.charAt(index);
+                if (current == '(') nesting++;
+                else if (current == ')' && --nesting == 0) {
+                    closing = index;
+                    break;
+                }
+            }
+            if (closing < 0) continue;
+            int suffix = closing + 1;
+            while (suffix < uncommented.length() && Character.isWhitespace(uncommented.charAt(suffix))) suffix++;
+            if (!uncommented.startsWith("in", suffix)) continue;
+            suffix += 2;
+            if (suffix < uncommented.length()
+                    && (Character.isLetterOrDigit(uncommented.charAt(suffix)) || uncommented.charAt(suffix) == '_')) {
+                continue;
+            }
+            while (suffix < uncommented.length() && Character.isWhitespace(uncommented.charAt(suffix))) suffix++;
+            if (suffix < uncommented.length() && uncommented.charAt(suffix) == ';') {
+                layouts.add(new LayoutMatch(uncommented.substring(bodyStart, closing), matcher.start()));
+            }
+        }
         if (layouts.isEmpty()) {
             return failure(Code.MISSING_LOCAL_SIZE, "No explicit compute local-size layout was found");
         }
