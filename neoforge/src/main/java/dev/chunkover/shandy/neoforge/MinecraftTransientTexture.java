@@ -5,6 +5,7 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.chunkover.shandy.api.RenderResourceDescriptor;
+import dev.chunkover.shandy.runtime.VulkanStorageTextureUsage;
 
 import java.util.Objects;
 
@@ -34,11 +35,14 @@ final class MinecraftTransientTexture implements AutoCloseable, dev.chunkover.sh
         if (descriptor.samples() != 1) {
             throw new UnsupportedOperationException("Multisampled graph resources are not supported yet: " + descriptor.id());
         }
-        if (descriptor.usages().contains(RenderResourceDescriptor.Usage.STORAGE)) {
-            throw new UnsupportedOperationException("Storage textures are not supported by this adapter: " + descriptor.id());
-        }
-
+        boolean storage = descriptor.usages().contains(RenderResourceDescriptor.Usage.STORAGE);
         boolean depthFormat = descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F;
+        if (storage && depthFormat) {
+            throw new UnsupportedOperationException("Depth storage images are not supported: " + descriptor.id());
+        }
+        if (storage && NeoForgeVulkanDeviceAccess.activeDevice().isEmpty()) {
+            throw new UnsupportedOperationException("Storage textures require the active Vulkan backend: " + descriptor.id());
+        }
         if (depthFormat && descriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)) {
             throw new IllegalArgumentException("Depth resources cannot declare COLOR_ATTACHMENT: " + descriptor.id());
         }
@@ -48,8 +52,8 @@ final class MinecraftTransientTexture implements AutoCloseable, dev.chunkover.sh
         if (depthFormat && !descriptor.usages().contains(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT)) {
             throw new IllegalArgumentException("DEPTH32F resources must declare DEPTH_ATTACHMENT: " + descriptor.id());
         }
-        if (!depthFormat && !descriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)) {
-            throw new IllegalArgumentException("Color resources must declare COLOR_ATTACHMENT: " + descriptor.id());
+        if (!depthFormat && !descriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT) && !storage) {
+            throw new IllegalArgumentException("Color resources must declare COLOR_ATTACHMENT or STORAGE: " + descriptor.id());
         }
 
         GpuFormat format = switch (descriptor.format()) {
@@ -64,6 +68,9 @@ final class MinecraftTransientTexture implements AutoCloseable, dev.chunkover.sh
         if (descriptor.usages().contains(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT)
                 || descriptor.usages().contains(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT)) {
             usage |= GpuTexture.USAGE_RENDER_ATTACHMENT;
+        }
+        if (storage) {
+            usage |= VulkanStorageTextureUsage.MARKER;
         }
 
         GpuTexture texture = device.createTexture(
