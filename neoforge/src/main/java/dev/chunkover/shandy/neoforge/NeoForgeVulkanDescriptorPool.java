@@ -2,6 +2,12 @@ package dev.chunkover.shandy.neoforge;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import dev.chunkover.shandy.api.ShaderBindingLayout;
+import dev.chunkover.shandy.runtime.VulkanStorageBufferUsage;
+import org.lwjgl.vulkan.VkDescriptorBufferInfo;
+import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkDescriptorPoolCreateInfo;
@@ -87,6 +93,52 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             }
             allocatedSets++;
             return new SetHandle(output.get(0));
+        }
+    }
+
+    /** Writes one uniform or storage buffer descriptor at array element zero. */
+    public void writeBuffer(SetHandle set, int binding, GpuBuffer buffer, long range) {
+        RenderSystem.assertOnRenderThread();
+        ensureActive();
+        Objects.requireNonNull(set, "set");
+        Objects.requireNonNull(buffer, "buffer");
+        long setHandle = set.handle();
+        ShaderBindingLayout.Binding declaration = layout.binding(binding);
+        int type = NeoForgeVulkanDescriptorSetLayout.descriptorType(declaration.kind());
+        if (type != VK10.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                && type != VK10.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+            throw new IllegalArgumentException("Binding " + binding + " is not a buffer descriptor");
+        }
+        if (!(buffer instanceof VulkanGpuBuffer nativeBuffer)) {
+            throw new IllegalArgumentException("Descriptor buffer must be a RenderPearl VulkanGpuBuffer");
+        }
+        if (buffer.isClosed()) throw new IllegalStateException("Cannot bind a closed GPU buffer");
+        if (range <= 0 || range > buffer.size() || range < declaration.minBindingSize()) {
+            throw new IllegalArgumentException("Descriptor range must be within buffer size and meet minBindingSize");
+        }
+        if (type == VK10.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+                && (buffer.usage() & GpuBuffer.USAGE_UNIFORM) == 0) {
+            throw new IllegalArgumentException("Uniform descriptor requires UNIFORM buffer usage");
+        }
+        if (type == VK10.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
+                && (buffer.usage() & VulkanStorageBufferUsage.MARKER) == 0) {
+            throw new IllegalArgumentException("Storage descriptor requires a Shandy Vulkan storage buffer");
+        }
+        // Offset zero is valid for every Vulkan buffer descriptor alignment.
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkDescriptorBufferInfo.Buffer bufferInfo = VkDescriptorBufferInfo.calloc(1, stack)
+                    .buffer(nativeBuffer.vkBuffer())
+                    .offset(0L)
+                    .range(range);
+            VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack)
+                    .sType$Default()
+                    .dstSet(setHandle)
+                    .dstBinding(binding)
+                    .dstArrayElement(0)
+                    .descriptorType(type)
+                    .descriptorCount(1)
+                    .pBufferInfo(bufferInfo);
+            VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
         }
     }
 
