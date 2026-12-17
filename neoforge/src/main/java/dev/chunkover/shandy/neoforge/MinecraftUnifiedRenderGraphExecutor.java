@@ -36,6 +36,12 @@ final class MinecraftUnifiedRenderGraphExecutor {
                                             "Graph buffer barriers require Vulkan with a shared graphics/compute queue family"));
                             NeoForgeVulkanBufferBarriers.recordBeforePass(vulkanEncoder, context, graph.bufferBarrierPlan());
                         }
+                        if (!graph.textureBarrierPlan().beforePass(context.pass().id()).isEmpty()) {
+                            var vulkanEncoder = NeoForgeVulkanDeviceAccess.activeGraphicsEncoder()
+                                    .orElseThrow(() -> new UnsupportedOperationException(
+                                            "Graph texture barriers require the active Vulkan graphics encoder"));
+                            NeoForgeVulkanTextureBarriers.recordBeforePass(vulkanEncoder, context, graph.textureBarrierPlan());
+                        }
                         if (context.pass().texturePass().isEmpty()
                                 && context.pass().bufferPass().isPresent()
                                 && context.pass().bufferPass().get().kind()
