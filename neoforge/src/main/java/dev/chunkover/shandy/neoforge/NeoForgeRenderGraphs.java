@@ -103,6 +103,13 @@ public final class NeoForgeRenderGraphs {
         return NeoForgeVulkanDescriptorSetLayout.create(layout, group);
     }
 
+    /** Creates a Vulkan descriptor pool for repeated allocations from one layout. */
+    public static NeoForgeVulkanDescriptorPool createVulkanDescriptorPool(
+            NeoForgeVulkanDescriptorSetLayout layout, int maxSets) {
+        RenderSystem.assertOnRenderThread();
+        return NeoForgeVulkanDescriptorPool.create(layout, maxSets);
+    }
+
     /**
      * Applies resolved graph resources to an active RenderPearl render pass.
      * Sampled textures use the supplied combined-image sampler.
