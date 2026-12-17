@@ -266,6 +266,14 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
             return FabricVulkanDescriptorPool.this;
         }
 
+        FabricVulkanDescriptorSetLayout layoutIdentity() {
+            return layout;
+        }
+
+        VulkanDevice deviceIdentity() {
+            return device;
+        }
+
         public long handle() {
             RenderSystem.assertOnRenderThread();
             ensureActive();
