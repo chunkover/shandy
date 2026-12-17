@@ -52,7 +52,8 @@ class ComputeExecutionBackendTest {
                     execution.memoryBarrier(Set.of(ComputeExecutionBackend.Barrier.STORAGE_TEXTURE));
                 });
 
-        var completion = execution.submit().toCompletableFuture();
+        var completion = backend.completion;
+        execution.submit();
         graphScope.close();
         runtime.close();
         assertFalse(pipeline.closed);
