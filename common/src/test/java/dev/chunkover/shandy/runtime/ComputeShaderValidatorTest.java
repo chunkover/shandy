@@ -73,6 +73,16 @@ class ComputeShaderValidatorTest {
                 result.workgroupSize().orElseThrow());
     }
 
+
+    @Test
+    void parsesParenthesizedExpressionsInsideTheLayoutDeclaration() {
+        var result = ComputeShaderValidator.validate(source(
+                "#define BASE 2\n"
+                        + "layout(local_size_x=((BASE * 4)), local_size_y=(BASE + 2), local_size_z=BASE) in;"),
+                DESCRIPTOR);
+        assertTrue(result.successful(), () -> result.diagnostic().toString());
+    }
+
     @Test
     void onlyUsesMacrosDefinedBeforeTheLayout() {
         assertCode("layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;\n"
