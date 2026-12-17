@@ -165,6 +165,12 @@ public final class NeoForgeRenderGraphs {
     }
 
     /** Writes a Vulkan sampler descriptor. */
+    public static void writeVulkanStorageImageDescriptor(
+            NeoForgeVulkanDescriptorPool pool, NeoForgeVulkanDescriptorPool.SetHandle set, int binding,
+            com.mojang.renderpearl.api.textures.GpuTextureView view) {
+        Objects.requireNonNull(pool, "pool").writeStorageImage(set, binding, view);
+    }
+
     public static void writeVulkanSamplerDescriptor(
             NeoForgeVulkanDescriptorPool pool,
             NeoForgeVulkanDescriptorPool.SetHandle set,
