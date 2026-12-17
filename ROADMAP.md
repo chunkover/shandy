@@ -144,6 +144,7 @@ Acceptance criteria:
 - [x] Add explicit backend capability flags for compute, general storage, storage-buffer allocation, multiple color attachments, and buffers; gate graph allocation on required capabilities.
 - [x] Add a typed loader-neutral buffer descriptor, lease-aware allocation/retirement, and backend capability-gated buffer allocation entry point.
 - [x] Add Fabric and NeoForge RenderPearl native buffer allocation for uniform/vertex/index/indirect/copy usages, plus Vulkan-only shader-storage buffer usage through a narrowly scoped RenderPearl usage translation.
+- [x] Add Vulkan-only RGBA8/RGBA16F storage-image allocation and native storage-image descriptor writes through a separate Shandy texture-usage marker.
 - [x] Expose lease-scoped backend-neutral buffer upload and buffer-to-buffer copy operations, typed graph buffer slots, and unified frame-batch transfers.
 - [x] Support explicit MAP_WRITE allocations through scoped RenderPearl mapped views; reject mapped writes during an active Shandy GPU batch to preserve command ordering.
 - [x] Execute standalone COPY_SOURCE → COPY_DESTINATION graph passes in the shared native command batch, including whole-buffer and explicitly bounded subrange copies with compile-time bounds validation; multi-buffer transfer passes remain pending.
@@ -154,7 +155,7 @@ Acceptance criteria:
 - [ ] Add queue-family ownership transfers and external-resource initial-layout declarations. Current native synchronization requires RenderPearl's graphics queue; compute-stage barriers require a shared graphics/compute queue family.
 - [x] Define a common immutable shader binding layout for uniform/storage buffers, sampled/storage textures, samplers, access modes, visibility, and deterministic binding locations.
 - [x] Resolve shader binding layouts against unified graph slots and validate stage visibility, access intent, resource usage, texture format, and minimum buffer size.
-- [x] Compile the RenderPearl-supported uniform-buffer and combined-image-sampler subset into matching Fabric/NeoForge pipeline layouts and bind graph resources by shader uniform name; storage bindings and independent samplers remain unsupported.
+- [x] Compile the RenderPearl-supported uniform-buffer and combined-image-sampler subset into matching Fabric/NeoForge pipeline layouts and bind graph resources by shader uniform name; storage bindings and independent samplers remain unsupported in this automatic adapter. The low-level Vulkan descriptor-pool facade separately supports explicit storage-buffer and storage-image writes.
 - [x] Add compute-stage shader source ingestion and include preprocessing for `.csh` assets on Fabric and NeoForge; native compute compilation and dispatch remain pending.
 - [x] Validate explicit GLSL compute local-size declarations against pipeline descriptors after include expansion, including continued object-like integer macros, nested arithmetic/bitwise expressions, and bounded shifts; specialization IDs and full GLSL constant-expression conformance remain unsupported.
 - [x] Define a loader-neutral compute pipeline descriptor with compute-only binding visibility and validated workgroup dimensions; native pipeline compilation and dispatch remain pending.
