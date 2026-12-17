@@ -58,6 +58,51 @@ class ComputeShaderValidatorTest {
                 ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
     }
 
+
+    @Test
+    void resolvesObjectLikeMacrosAndCheckedIntegerExpressions() {
+        var result = ComputeShaderValidator.validate(source(
+                "#define BASE 2\n"
+                        + "#define LOCAL_X (BASE * 4)\n"
+                        + "#define LOCAL_Y (0x2u + BASE)\n"
+                        + "#define LOCAL_Z BASE\n"
+                        + "layout(local_size_x=LOCAL_X, local_size_y=LOCAL_Y, local_size_z=LOCAL_Z) in;"),
+                DESCRIPTOR);
+        assertTrue(result.successful(), () -> result.diagnostic().toString());
+        assertEquals(new ComputeShaderValidator.WorkgroupSize(8, 4, 2),
+                result.workgroupSize().orElseThrow());
+    }
+
+    @Test
+    void onlyUsesMacrosDefinedBeforeTheLayout() {
+        assertCode("layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;\n"
+                        + "#define SIZE 8",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+    }
+
+    @Test
+    void rejectsRecursiveFunctionLikeAndOverflowingMacros() {
+        assertCode("#define SIZE OTHER\n#define OTHER SIZE\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+        assertCode("#define SIZE(x) (x)\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+        assertCode("#define SIZE (9223372036854775807 * 2)\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.NON_LITERAL_DIMENSION);
+    }
+
+    @Test
+    void rejectsZeroAndOutOfRangeResolvedDimensions() {
+        assertCode("#define SIZE (4 - 4)\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.INVALID_DIMENSION);
+        assertCode("#define SIZE 2147483648\n"
+                        + "layout(local_size_x=SIZE, local_size_y=4, local_size_z=2) in;",
+                ComputeShaderValidator.Code.INVALID_DIMENSION);
+    }
+
     @Test
     void rejectsMultipleLayoutsAndWrongShaderStage() {
         assertCode("layout(local_size_x=8, local_size_y=4, local_size_z=2) in;\n"
