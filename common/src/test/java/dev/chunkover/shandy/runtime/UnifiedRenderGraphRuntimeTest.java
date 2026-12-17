@@ -169,6 +169,12 @@ class UnifiedRenderGraphRuntimeTest {
                         .map(UnifiedRenderGraphCompiler.Pass::id).toList());
         assertEquals(2, prepared.textureAllocationPlan().allocations().size(),
                 "A and B overlap in the merged schedule and must not alias");
+        var barrier = prepared.bufferBarrierPlan().beforePass("test:b_consume_a").getFirst();
+        assertEquals("test:z_produce_b", barrier.producerPass());
+        assertEquals(dev.chunkover.shandy.api.BufferBarrierPlanner.Access.SHADER_WRITE,
+                barrier.sourceAccess());
+        assertEquals(dev.chunkover.shandy.api.BufferBarrierPlanner.Access.SHADER_READ,
+                barrier.destinationAccess());
     }
 
     @Test
