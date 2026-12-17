@@ -42,7 +42,13 @@ final class MinecraftUnifiedRenderGraphExecutor {
                                         == dev.chunkover.shandy.api.VersionedBufferGraph.PassKind.TRANSFER
                                 && context.pass().bufferPass().get().inputs().size() == 1
                                 && context.pass().bufferPass().get().outputs().size() == 1) {
-                            UnifiedRenderGraphExecutor.recordBufferTransfer(context);
+                            var vulkanDevice = NeoForgeVulkanDeviceAccess.activeDevice();
+                            if (vulkanDevice.isPresent()) {
+                                var vulkanEncoder = NeoForgeVulkanDeviceAccess.activeGraphicsEncoder().orElseThrow();
+                                NeoForgeVulkanBufferBarriers.recordTransfer(vulkanEncoder, context);
+                            } else {
+                                UnifiedRenderGraphExecutor.recordBufferTransfer(context);
+                            }
                         } else {
                             recorder.record(device, batch.commandEncoder(device), context);
                         }
