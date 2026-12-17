@@ -148,7 +148,7 @@ backend integration work rather than behavior implied by this CPU plan.
 
 ## Native storage-buffer allocation capability
 
-`STORAGE_BUFFER_RESOURCES` means a backend can allocate buffers with native shader-storage usage. The separate `STORAGE_BUFFER_BINDINGS` capability means it can bind those buffers to graphics shader stages. Fabric and NeoForge provide both capabilities only when the active native allocation path is Minecraft 26.4 RenderPearl Vulkan. The loader adapter tags storage allocations with a reserved Shandy marker, and a narrowly scoped `VulkanConst.bufferUsageToVk` Mixin translates that marker to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The marker is rejected on the OpenGL fallback and is never treated as a public RenderPearl usage flag. Neither capability implies compute pipeline compilation or dispatch, and neither enables storage images.
+`STORAGE_BUFFER_RESOURCES` means a backend can allocate buffers with native shader-storage usage; it does not imply shader descriptor binding or compute dispatch. Fabric and NeoForge provide this capability only when the active native allocation path is Minecraft 26.4 RenderPearl Vulkan. The loader adapter tags storage allocations with a reserved Shandy marker, and a narrowly scoped `VulkanConst.bufferUsageToVk` Mixin translates that marker to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The marker is rejected on the OpenGL fallback and is never treated as a public RenderPearl usage flag. Storage-buffer descriptor binding, storage images, and compute execution remain unsupported.
 
 ## Backend resource materialization
 
@@ -288,9 +288,9 @@ These declarations are a loader-neutral graph contract, not yet a native
 compute implementation. The current Fabric and NeoForge transient texture
 factories deliberately reject texture `STORAGE` usage, and the native graph
 executors still record fullscreen graphics passes only. Native Vulkan storage-buffer allocation is available through
-`STORAGE_BUFFER_RESOURCES`, and graphics-stage storage-buffer binding is
-available through `STORAGE_BUFFER_BINDINGS`. Storage-image allocation/binding,
-compute pipeline compilation, and dispatch remain unimplemented. A graph
+`STORAGE_BUFFER_RESOURCES`. Storage-buffer descriptor binding,
+storage-image allocation/binding, compute pipeline compilation, and dispatch
+remain unimplemented. A graph
 containing compute storage resources can be validated and scheduled, but must
 not be passed to the current native execution path until a backend advertises
 and implements the required capabilities.
@@ -325,12 +325,11 @@ and READY-state checks, requires `BUFFER_RESOURCES`, and additionally
 requires `STORAGE_BUFFER_RESOURCES` for storage buffers.
 
 This is the common allocation/lifetime foundation. Fabric and NeoForge
-advertise `BUFFER_RESOURCES`; they advertise `STORAGE_BUFFER_RESOURCES` and
-`STORAGE_BUFFER_BINDINGS` only when Minecraft's active device is Vulkan. The
-native buffer adapter maps the common storage usage marker to Vulkan's
-storage-buffer usage bit. Graphics pipelines can declare
-`UniformType.STORAGE_BUFFER` and bind graph storage buffers through
-`RenderPass.setUniform`. Compute dispatch remains unavailable.
+advertise `BUFFER_RESOURCES`; they advertise `STORAGE_BUFFER_RESOURCES` only
+when Minecraft's active device is Vulkan. The native buffer adapter maps the
+common storage usage marker to Vulkan's storage-buffer usage bit. This is
+allocation and lifetime support only; storage descriptor binding and compute
+dispatch remain unavailable.
 
 ## Shader binding layout contract
 
@@ -397,11 +396,9 @@ The current RenderPearl buffer contract for this Minecraft target does not
 expose a shader-storage usage flag. For Vulkan only, Shandy uses a reserved
 internal marker and a narrowly scoped `VulkanConst.bufferUsageToVk` Mixin to
 request `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The marker is rejected on the
-OpenGL fallback. RenderPearl's `UniformType.STORAGE_BUFFER` is used for
-graphics pipeline layouts, and `RenderPass.setUniform` binds the resolved
-graph buffer. Read/write SSA bindings require their input and output versions
-to resolve to the same native buffer. Compute dispatch and storage images are
-still unsupported. The descriptor's alignment remains metadata for future
+OpenGL fallback. This adds native allocation only; the public RenderPearl
+pipeline/pass APIs used by Shandy do not expose storage-buffer descriptors.
+Compute dispatch and storage images are still unsupported. The descriptor's alignment remains metadata for future
 binding-offset validation; allocation size is not rounded or silently changed.
 
 
