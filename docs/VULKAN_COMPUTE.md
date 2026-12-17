@@ -2,7 +2,7 @@
 
 ## Status
 
-Fabric and NeoForge expose a narrowly scoped RenderPearl bridge. Native storage-buffer allocation is supported on the active Vulkan backend through a Shandy-only usage marker translated to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. Both loaders can now create and destroy native Vulkan descriptor-set layouts from `ShaderBindingLayout`, mapping uniform/storage buffers, sampled/storage images, samplers, and shader-stage visibility. This is layout-object support only: descriptor pools/sets, descriptor writes, resource binding, compute pipeline compilation, dispatch, storage-image allocation, and GPU-completion tracking remain unavailable. `COMPUTE_PASSES` and the broader `STORAGE_RESOURCES` capability remain unadvertised.
+Fabric and NeoForge expose a narrowly scoped RenderPearl bridge. Native storage-buffer allocation is supported on the active Vulkan backend through a Shandy-only usage marker translated to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. Both loaders can now create and destroy native Vulkan descriptor-set layouts from `ShaderBindingLayout`, mapping uniform/storage buffers, sampled/storage images, samplers, and shader-stage visibility. They can also create descriptor pools sized from the selected group's descriptor counts, allocate individual descriptor sets, and free those sets. Pools retain their layout dependency and refuse to close while allocated sets remain alive. Descriptor writes, resource binding, compute pipeline compilation, dispatch, storage-image allocation, and GPU-completion tracking remain unavailable. `COMPUTE_PASSES` and the broader `STORAGE_RESOURCES` capability remain unadvertised.
 
 The implementation must remain unavailable when Minecraft selected its OpenGL fallback. Minecraft 26.4 uses Vulkan by default but can still fall back to OpenGL on systems that do not meet the Vulkan requirement.
 
@@ -18,7 +18,7 @@ The Minecraft 26.4 RenderPearl API exposes the following useful entry points on 
 
 VulkanQueue exposes its VkQueue and queue-family index. Its beginSubmit() API provides a RenderPearl-owned queue submission builder. VulkanCommandPool can allocate command buffers for a supplied queue. VulkanGpuBuffer exposes its native vkBuffer() handle. Its normal RenderPearl usage contract does not include storage buffers; Shandy adds that Vulkan usage only for explicitly marked allocations.
 
-These APIs are enough to discover the Vulkan device and inspect queue topology. The native descriptor-set-layout slice uses `vkCreateDescriptorSetLayout` and `vkDestroyDescriptorSetLayout` directly against the active `VulkanDevice`; it groups bindings by the requested descriptor-set index and rejects use after a device switch. It does not allocate descriptor sets or write descriptors. These pieces are not, by themselves, a complete compute integration.
+These APIs are enough to discover the Vulkan device and inspect queue topology. The native descriptor-set-layout slice uses `vkCreateDescriptorSetLayout` and `vkDestroyDescriptorSetLayout` directly against the active `VulkanDevice`; it groups bindings by the requested descriptor-set index and rejects use after a device switch. The descriptor-pool slice uses `vkCreateDescriptorPool`, `vkAllocateDescriptorSets`, `vkFreeDescriptorSets`, and `vkDestroyDescriptorPool`. Pool capacities are derived from the selected layout and the configured maximum set count. It does not write descriptors or bind sets to pipelines. These pieces are not, by themselves, a complete compute integration.
 
 ## Shared RenderPearl command encoder path
 
@@ -90,7 +90,7 @@ The native implementation should proceed in independently verifiable slices:
 
 1. **Queue and device diagnostics** — expose immutable device identity and queue topology from the loader bridge; validate that the active backend is still the same device at every use.
 2. **Submission interop** — establish a tested way to order compute work with the current RenderPearl encoder, including the shared-queue case. This is the critical blocker; do not substitute waitIdle() as a per-frame synchronization strategy.
-3. **Storage resources and descriptors** — extend the Vulkan-only storage-buffer allocation and descriptor-set-layout slices with descriptor-pool/set allocation, descriptor writes, storage-image allocation, and explicit device/epoch ownership. Descriptor layouts must outlive every set allocated from them.
+3. **Storage resources and descriptors** — extend the Vulkan-only storage-buffer allocation, descriptor-set-layout, and descriptor-pool/set slices with descriptor writes, storage-image allocation, and explicit device/epoch ownership. Descriptor layouts must outlive every set allocated from them.
 4. **SPIR-V and compute pipeline compilation** — compile or load SPIR-V, reflect/validate bindings and local size, and create native compute pipelines.
 5. **Dispatch and barriers** — record dispatches and barriers in one batch, then attach GPU-completion tracking to all pipeline and graph-resource leases.
 6. **Capability publication** — advertise compute/storage only after the complete path passes runtime tests on Vulkan. OpenGL fallback remains unsupported until it has its own provider.
