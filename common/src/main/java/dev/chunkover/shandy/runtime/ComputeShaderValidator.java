@@ -167,7 +167,9 @@ public final class ComputeShaderValidator {
             } else {
                 functionLike.remove(macroName);
                 conditional.remove(macroName);
-                if (!replacement.isBlank()) definitions.put(macroName, replacement.trim());
+                // An empty object-like redefinition replaces any previous value too.
+                // Keep it as an empty expansion so stale earlier values cannot leak through.
+                definitions.put(macroName, replacement.trim());
             }
         }
         return new MacroTable(Map.copyOf(definitions), Set.copyOf(functionLike), Set.copyOf(conditional));
