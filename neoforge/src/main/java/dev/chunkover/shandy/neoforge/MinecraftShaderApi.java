@@ -75,7 +75,8 @@ final class MinecraftShaderApi {
                 UniformType type = switch (binding.kind()) {
                     case UNIFORM_BUFFER -> UniformType.UNIFORM_BUFFER;
                     case SAMPLED_TEXTURE -> UniformType.COMBINED_IMAGE_SAMPLER;
-                    case STORAGE_BUFFER, STORAGE_TEXTURE, SAMPLER -> throw new UnsupportedOperationException(
+                    case STORAGE_BUFFER -> UniformType.STORAGE_BUFFER;
+                    case STORAGE_TEXTURE, SAMPLER -> throw new UnsupportedOperationException(
                             "Unsupported RenderPearl binding kind: " + binding.kind());
                 };
                 nativeGroup.withUniform(binding.name(), type);
