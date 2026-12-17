@@ -2,6 +2,9 @@ modLoader="javafml"
 loaderVersion="[1,)"
 license = "${mod_license}"
 
+[[mixins]]
+config="shandy.neoforge.mixins.json"
+
 [[mods]]
 modId="shandy"
 version="${mod_version}"
