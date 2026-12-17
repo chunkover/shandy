@@ -207,3 +207,18 @@ submit work, coordinate queue access with RenderPearl, or advertise compute
 capability. In particular, a distinct compute queue handle does not prove
 that independent submission is safe: host synchronization and GPU ordering
 with RenderPearl still have to be established.
+
+
+## Descriptor set mutation during dispatch
+
+Descriptor sets are treated as immutable while any recorded dispatch retains
+them. Fabric and NeoForge reject writes to buffer, sampled-image, storage-image,
+or sampler bindings until every in-flight dispatch reference has retired. This
+avoids updating a descriptor set that may already be consumed by submitted GPU
+work. Build a replacement set when bindings need to change, then retire the old
+set through its normal dispatch-aware lifetime.
+
+Dispatch retirement attempts to release every retained descriptor set even if
+one cleanup operation throws, and then releases the pipeline reference. Both
+runtime exceptions and errors are preserved with later cleanup failures
+suppressed.
