@@ -29,7 +29,8 @@ public final class UnifiedRenderGraphRuntime {
         var texturePrepared = RenderGraphRuntime.prepareCompiled(textureCompiled);
         var bufferPrepared = BufferGraphRuntime.prepareCompiled(bufferCompiled);
         var bufferBarriers = dev.chunkover.shandy.api.BufferBarrierPlanner.plan(bufferCompiled);
-        return new PreparedGraph(compiled, texturePrepared, bufferPrepared, bufferBarriers);
+        var textureBarriers = dev.chunkover.shandy.api.TextureBarrierPlanner.plan(textureCompiled);
+        return new PreparedGraph(compiled, texturePrepared, bufferPrepared, bufferBarriers, textureBarriers);
     }
 
     public static final class PreparedGraph {
@@ -37,14 +38,17 @@ public final class UnifiedRenderGraphRuntime {
         private final RenderGraphRuntime.PreparedGraph textures;
         private final BufferGraphRuntime.PreparedGraph buffers;
         private final dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers;
+        private final dev.chunkover.shandy.api.TextureBarrierPlanner.Plan textureBarriers;
 
         private PreparedGraph(UnifiedRenderGraphCompiler.CompiledGraph compiled,
                 RenderGraphRuntime.PreparedGraph textures, BufferGraphRuntime.PreparedGraph buffers,
-                dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers) {
+                dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers,
+                dev.chunkover.shandy.api.TextureBarrierPlanner.Plan textureBarriers) {
             this.compiled = compiled;
             this.textures = textures;
             this.buffers = buffers;
             this.bufferBarriers = bufferBarriers;
+            this.textureBarriers = textureBarriers;
         }
 
         public UnifiedRenderGraphCompiler.CompiledGraph compiled() { return compiled; }
@@ -62,6 +66,11 @@ public final class UnifiedRenderGraphRuntime {
         /** Buffer memory dependencies derived from the merged graph pass order. */
         public dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarrierPlan() {
             return bufferBarriers;
+        }
+
+        /** Texture memory dependencies and layout transitions derived from the merged pass order. */
+        public dev.chunkover.shandy.api.TextureBarrierPlanner.Plan textureBarrierPlan() {
+            return textureBarriers;
         }
 
         public Set<RenderCapability> requiredCapabilities() {
@@ -90,7 +99,7 @@ public final class UnifiedRenderGraphRuntime {
             try {
                 BufferGraphRuntime.AllocatedGraph allocatedBuffers =
                         buffers.allocate(backend, bufferFactory);
-                return new AllocatedGraph(compiled, allocatedTextures, allocatedBuffers, bufferBarriers);
+                return new AllocatedGraph(compiled, allocatedTextures, allocatedBuffers, bufferBarriers, textureBarriers);
             } catch (RuntimeException | Error failure) {
                 try {
                     allocatedTextures.close();
@@ -107,16 +116,19 @@ public final class UnifiedRenderGraphRuntime {
         private final RenderGraphRuntime.AllocatedGraph<Object> textures;
         private final BufferGraphRuntime.AllocatedGraph buffers;
         private final dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers;
+        private final dev.chunkover.shandy.api.TextureBarrierPlanner.Plan textureBarriers;
         private final AtomicBoolean closed = new AtomicBoolean();
 
         private AllocatedGraph(UnifiedRenderGraphCompiler.CompiledGraph compiled,
                 RenderGraphRuntime.AllocatedGraph<Object> textures,
                 BufferGraphRuntime.AllocatedGraph buffers,
-                dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers) {
+                dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers,
+                dev.chunkover.shandy.api.TextureBarrierPlanner.Plan textureBarriers) {
             this.compiled = compiled;
             this.textures = textures;
             this.buffers = buffers;
             this.bufferBarriers = bufferBarriers;
+            this.textureBarriers = textureBarriers;
         }
 
         public UnifiedRenderGraphCompiler.CompiledGraph compiled() {
@@ -138,6 +150,12 @@ public final class UnifiedRenderGraphRuntime {
         public dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarrierPlan() {
             ensureOpen();
             return bufferBarriers;
+        }
+
+        /** Texture memory dependencies and layout transitions for the executed merged schedule. */
+        public dev.chunkover.shandy.api.TextureBarrierPlanner.Plan textureBarrierPlan() {
+            ensureOpen();
+            return textureBarriers;
         }
 
         public UnifiedRenderGraphExecutor.ExecutionScope executeScoped(
