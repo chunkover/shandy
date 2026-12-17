@@ -100,6 +100,29 @@ public final class NeoForgeRenderGraphs {
         return MinecraftShaderApi.withShaderBindings(builder, layout);
     }
 
+    /**
+     * Records a compute dispatch into the active RenderPearl device submission.
+     * Submit the supplied frontend encoder only after all recording is complete.
+     */
+    public static void recordVulkanComputeDispatch(
+            GpuDevice device,
+            CommandEncoder commandEncoder,
+            NeoForgeVulkanComputePipeline pipeline,
+            List<NeoForgeVulkanDescriptorPool.SetHandle> descriptorSets,
+            int groupsX, int groupsY, int groupsZ) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(device, "device");
+        Objects.requireNonNull(commandEncoder, "commandEncoder");
+        Objects.requireNonNull(pipeline, "pipeline");
+        if (device.createCommandEncoder() != commandEncoder) {
+            throw new IllegalArgumentException("Command encoder does not belong to the supplied active device");
+        }
+        var backendEncoder = NeoForgeVulkanDeviceAccess.activeSharedGraphicsComputeEncoder()
+                .orElseThrow(() -> new UnsupportedOperationException(
+                        "Compute dispatch requires Vulkan with a shared graphics/compute queue family"));
+        pipeline.recordDispatch(backendEncoder, descriptorSets, groupsX, groupsY, groupsZ);
+    }
+
     /** Creates a native Vulkan descriptor-set layout for one shader binding group. */
     public static NeoForgeVulkanDescriptorSetLayout createVulkanDescriptorSetLayout(
             ShaderBindingLayout layout, int group) {
