@@ -2,6 +2,7 @@ package dev.chunkover.shandy.neoforge;
 
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.chunkover.shandy.api.BufferResourceDescriptor;
 import dev.chunkover.shandy.runtime.BufferResourceAccess;
 import dev.chunkover.shandy.runtime.NativeBufferResourceAccess;
@@ -34,7 +35,8 @@ final class MinecraftGpuBuffer implements AutoCloseable, NativeBufferResourceAcc
                 case COPY_SOURCE -> GpuBuffer.USAGE_COPY_SRC;
                 case COPY_DESTINATION -> GpuBuffer.USAGE_COPY_DST;
                 case STORAGE -> {
-                    if (NeoForgeVulkanDeviceAccess.activeDevice().isEmpty()) {
+                    if (device != RenderSystem.getDevice()
+                            || NeoForgeVulkanDeviceAccess.activeDevice().isEmpty()) {
                         throw new UnsupportedOperationException(
                                 "Shader-storage buffers require the active Vulkan backend: " + descriptor.id());
                     }
