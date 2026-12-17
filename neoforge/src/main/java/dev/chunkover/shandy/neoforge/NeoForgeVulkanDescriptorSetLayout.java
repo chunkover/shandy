@@ -119,6 +119,11 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
 
     VulkanDevice deviceIdentity() { return device; }
 
+    boolean supportsComputeStage() {
+        return bindings.values().stream()
+                .allMatch(binding -> binding.visibility().contains(ShaderStage.COMPUTE));
+    }
+
     void retainPipeline() {
         RenderSystem.assertOnRenderThread();
         handle();
