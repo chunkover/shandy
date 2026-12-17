@@ -122,6 +122,26 @@ public final class NeoForgeRenderGraphs {
         Objects.requireNonNull(pool, "pool").writeBuffer(set, binding, buffer, range);
     }
 
+    /** Writes a Vulkan sampled-image descriptor. */
+    public static void writeVulkanSampledImageDescriptor(
+            NeoForgeVulkanDescriptorPool pool,
+            NeoForgeVulkanDescriptorPool.SetHandle set,
+            int binding,
+            com.mojang.renderpearl.api.textures.GpuTextureView view) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(pool, "pool").writeSampledImage(set, binding, view);
+    }
+
+    /** Writes a Vulkan sampler descriptor. */
+    public static void writeVulkanSamplerDescriptor(
+            NeoForgeVulkanDescriptorPool pool,
+            NeoForgeVulkanDescriptorPool.SetHandle set,
+            int binding,
+            GpuSampler sampler) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(pool, "pool").writeSampler(set, binding, sampler);
+    }
+
     /**
      * Applies resolved graph resources to an active RenderPearl render pass.
      * Sampled textures use the supplied combined-image sampler.
