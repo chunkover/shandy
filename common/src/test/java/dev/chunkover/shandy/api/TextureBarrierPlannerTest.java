@@ -138,6 +138,32 @@ class TextureBarrierPlannerTest {
     }
 
     @Test
+    void transitionsNewStorageImageFromUndefinedToGeneralBeforeFirstComputeWrite() {
+        var storage = new RenderResourceDescriptor("test:new_storage", RenderResourceDescriptor.Format.RGBA16F,
+                32, 32, 1, Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var write = new VersionedRenderGraph.Pass("test:first_compute_write", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("output",
+                        new VersionedRenderGraph.ResourceVersion("test:new_storage", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        VersionedRenderGraph.AttachmentOps.storageWrite())),
+                VersionedRenderGraph.PassKind.COMPUTE);
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(storage), List.of(write)));
+
+        var barrier = TextureBarrierPlanner.plan(compiled)
+                .beforePass("test:first_compute_write").getFirst();
+
+        assertEquals("shandy:initial", barrier.producerPass());
+        assertEquals(TextureBarrierPlanner.Layout.UNDEFINED, barrier.oldLayout());
+        assertEquals(TextureBarrierPlanner.Layout.GENERAL, barrier.newLayout());
+        assertEquals(0, barrier.sourceAccess());
+        assertEquals(TextureBarrierPlanner.Access.SHADER_WRITE.bit(), barrier.destinationAccess());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.TOP_OF_PIPE), barrier.sourceStages());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.COMPUTE_SHADER), barrier.destinationStages());
+    }
+
+    @Test
     void leavesExternallySeededVersionZeroStateToImporter() {
         var imported = new RenderResourceDescriptor("test:external", RenderResourceDescriptor.Format.RGBA8,
                 32, 32, 1, Set.of(RenderResourceDescriptor.Usage.SAMPLED),
