@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.chunkover.shandy.api.BufferBarrierPlanner;
 import dev.chunkover.shandy.neoforge.mixin.VulkanGpuBufferDirectAccessor;
 import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
@@ -117,6 +118,13 @@ final class NeoForgeVulkanBufferBarriers {
         }
         if (source.isClosed() || destination.isClosed()) {
             throw new IllegalStateException("Cannot transfer using a closed Vulkan buffer");
+        }
+        if (source.vkBuffer() == destination.vkBuffer()) {
+            throw new IllegalArgumentException("A graph transfer cannot copy a buffer onto itself");
+        }
+        if ((source.usage() & GpuBuffer.USAGE_COPY_SRC) == 0
+                || (destination.usage() & GpuBuffer.USAGE_COPY_DST) == 0) {
+            throw new IllegalArgumentException("Native transfer buffers lack COPY_SOURCE/COPY_DESTINATION usage");
         }
         long sourceOffset = 0L;
         long destinationOffset = 0L;
