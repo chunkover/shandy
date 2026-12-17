@@ -28,6 +28,7 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
     private final int group;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger poolReferences = new AtomicInteger();
+    private final AtomicInteger pipelineReferences = new AtomicInteger();
     private final Map<Integer, Integer> descriptorCounts;
     private final Map<Integer, ShaderBindingLayout.Binding> bindings;
 
@@ -116,6 +117,20 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
         return group;
     }
 
+    VulkanDevice deviceIdentity() { return device; }
+
+    void retainPipeline() {
+        RenderSystem.assertOnRenderThread();
+        handle();
+        pipelineReferences.incrementAndGet();
+    }
+
+    void releasePipeline() {
+        RenderSystem.assertOnRenderThread();
+        int remaining = pipelineReferences.decrementAndGet();
+        if (remaining < 0) throw new IllegalStateException("Descriptor layout pipeline reference underflow");
+    }
+
     Map<Integer, Integer> descriptorCounts() {
         return descriptorCounts;
     }
@@ -142,8 +157,8 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
     public void close() {
         RenderSystem.assertOnRenderThread();
         if (closed.get()) return;
-        if (poolReferences.get() != 0) {
-            throw new IllegalStateException("Cannot close descriptor-set layout while descriptor pools are alive");
+        if (poolReferences.get() != 0 || pipelineReferences.get() != 0) {
+            throw new IllegalStateException("Cannot close descriptor-set layout while descriptor pools or compute pipelines are alive");
         }
         if (NeoForgeVulkanDeviceAccess.activeDevice().orElse(null) != device) {
             throw new IllegalStateException(
