@@ -763,6 +763,15 @@ and records dispatches into the same batch. It rejects non-COMPUTE graph passes.
 The pipeline lease remains alive until the backend's GPU-completion stage
 finishes, not merely until CPU-side command submission.
 
+When dispatches use resources resolved from `UnifiedRenderGraphExecutor.executeScoped`,
+pass that returned scope to `ExecutionScope.submit(graphScope)`. The compute
+runtime then retains both the compute pipeline lease and every graph resource
+lease until the backend completion stage settles (successfully or exceptionally),
+and closes the graph scope automatically. Do not close that graph scope
+immediately after queue submission: GPU work may still be reading or writing
+those resources. The no-argument `submit()` overload is for batches whose
+resources are owned independently of a unified graph scope.
+
 This is a real, testable common execution contract and lifecycle integration,
 but it is not itself a native graphics implementation. The stock Fabric and
 NeoForge RenderPearl adapters still do not provide compute pipeline creation,
