@@ -13,6 +13,9 @@ import dev.chunkover.shandy.runtime.BufferResourceAllocator;
 import dev.chunkover.shandy.runtime.TransientResourceAllocator;
 import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
 import dev.chunkover.shandy.runtime.UnifiedRenderGraphRuntime;
+import dev.chunkover.shandy.runtime.VulkanQueueTopology;
+
+import java.util.Optional;
 
 import java.util.Objects;
 
@@ -22,6 +25,18 @@ import java.util.Objects;
  */
 public final class NeoForgeRenderGraphs {
     private NeoForgeRenderGraphs() {}
+
+    /**
+     * Returns the active Vulkan queue arrangement when Minecraft is using
+     * RenderPearl's Vulkan backend. An empty result means Vulkan is not active.
+     *
+     * <p>This is diagnostic information only. It does not expose queue handles,
+     * authorize submissions, or imply compute capability.</p>
+     */
+    public static Optional<VulkanQueueTopology> activeVulkanQueueTopology() {
+        RenderSystem.assertOnRenderThread();
+        return NeoForgeVulkanDeviceAccess.activeQueueTopology();
+    }
 
     /** Compiles both typed resource graphs and merges their pass schedule. */
     public static UnifiedRenderGraphRuntime.PreparedGraph prepare(UnifiedRenderGraph graph) {
