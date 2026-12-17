@@ -34,6 +34,7 @@ final class MinecraftGpuBuffer implements AutoCloseable, NativeBufferResourceAcc
                 case INDIRECT -> GpuBuffer.USAGE_INDIRECT_PARAMETERS;
                 case COPY_SOURCE -> GpuBuffer.USAGE_COPY_SRC;
                 case COPY_DESTINATION -> GpuBuffer.USAGE_COPY_DST;
+                case MAP_WRITE -> GpuBuffer.USAGE_MAP_WRITE;
                 case STORAGE -> {
                     if (device != RenderSystem.getDevice()
                             || FabricVulkanDeviceAccess.activeDevice().isEmpty()) {
@@ -59,11 +60,23 @@ final class MinecraftGpuBuffer implements AutoCloseable, NativeBufferResourceAcc
         ByteBuffer source = data.slice();
         int length = source.remaining();
         requireRange(offset, length, target.size());
-        if ((target.usage() & GpuBuffer.USAGE_COPY_DST) == 0) {
-            throw new UnsupportedOperationException("GPU buffer was not allocated for copy destination usage");
-        }
         if (length == 0) return;
-        MinecraftFullscreenPass.recordBufferWrite(device, target, offset, source);
+        if ((target.usage() & GpuBuffer.USAGE_COPY_DST) != 0) {
+            MinecraftFullscreenPass.recordBufferWrite(device, target, offset, source);
+            return;
+        }
+        if ((target.usage() & GpuBuffer.USAGE_MAP_WRITE) != 0) {
+            if (MinecraftFullscreenPass.hasActiveBatch()) {
+                throw new IllegalStateException(
+                        "Mapped buffer writes cannot be interleaved with an active GPU command batch");
+            }
+            try (var mapped = target.map(offset, length, false, true)) {
+                mapped.data().put(source);
+            }
+            return;
+        }
+        throw new UnsupportedOperationException(
+                "GPU buffer requires COPY_DESTINATION or MAP_WRITE usage for uploads");
     }
 
     @Override
