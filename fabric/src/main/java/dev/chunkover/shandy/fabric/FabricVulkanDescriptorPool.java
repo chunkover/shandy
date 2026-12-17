@@ -16,6 +16,7 @@ import dev.chunkover.shandy.fabric.mixin.VulkanGpuSamplerAccessor;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.chunkover.shandy.api.ShaderBindingLayout;
 import dev.chunkover.shandy.runtime.VulkanStorageBufferUsage;
+import dev.chunkover.shandy.runtime.VulkanStorageTextureUsage;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
@@ -192,6 +193,52 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
             VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack)
                     .sType$Default().dstSet(setHandle).dstBinding(binding).dstArrayElement(0)
                     .descriptorType(VK10.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).descriptorCount(1)
+                    .pImageInfo(image);
+            VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
+        }
+    }
+
+    /** Writes one storage-image descriptor in GENERAL layout. */
+    public void writeStorageImage(SetHandle set, int binding, GpuTextureView view) {
+        RenderSystem.assertOnRenderThread();
+        ensureActive();
+        Objects.requireNonNull(set, "set");
+        Objects.requireNonNull(view, "view");
+        if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
+        long setHandle = set.handle();
+        ShaderBindingLayout.Binding declaration = layout.binding(binding);
+        if (declaration.kind() != ShaderBindingLayout.Kind.STORAGE_TEXTURE) {
+            throw new IllegalArgumentException("Binding " + binding + " is not a storage texture");
+        }
+        if (!(view instanceof VulkanGpuTextureView nativeView)) {
+            throw new IllegalArgumentException("Storage image must be a RenderPearl VulkanGpuTextureView");
+        }
+        VulkanDevice viewDevice = ((VulkanGpuTextureViewAccessor) nativeView).shandy$getDevice();
+        if (viewDevice != device) throw new IllegalArgumentException("Storage image belongs to a different Vulkan device");
+        if (view.isClosed() || view.texture().isClosed()) {
+            throw new IllegalStateException("Cannot bind a closed storage image view");
+        }
+        if ((view.texture().usage() & VulkanStorageTextureUsage.MARKER) == 0) {
+            throw new IllegalArgumentException("Storage image requires Shandy Vulkan STORAGE usage");
+        }
+        RenderResourceDescriptor.Format format = switch (view.texture().getFormat()) {
+            case RGBA8_UNORM -> RenderResourceDescriptor.Format.RGBA8;
+            case RGBA16_FLOAT -> RenderResourceDescriptor.Format.RGBA16F;
+            default -> throw new UnsupportedOperationException(
+                    "Unsupported storage image format: " + view.texture().getFormat());
+        };
+        if (!declaration.textureFormats().contains(format)) {
+            throw new IllegalArgumentException("Storage image format " + format
+                    + " is not accepted by binding " + binding);
+        }
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkDescriptorImageInfo.Buffer image = VkDescriptorImageInfo.calloc(1, stack)
+                    .sampler(VK10.VK_NULL_HANDLE)
+                    .imageView(nativeView.vkImageView())
+                    .imageLayout(VK10.VK_IMAGE_LAYOUT_GENERAL);
+            VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack)
+                    .sType$Default().dstSet(setHandle).dstBinding(binding).dstArrayElement(0)
+                    .descriptorType(VK10.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(1)
                     .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
         }
