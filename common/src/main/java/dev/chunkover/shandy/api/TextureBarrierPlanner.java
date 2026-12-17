@@ -29,13 +29,21 @@ public final class TextureBarrierPlanner {
         }
 
         Map<VersionedRenderGraph.ResourceVersion, Layout> currentLayouts = new LinkedHashMap<>();
+        List<Barrier> barriers = new ArrayList<>();
         for (var entry : producers.entrySet()) {
             Producer producer = entry.getValue();
-            currentLayouts.put(entry.getKey(),
-                    sourceState(producer.pass(), producer.output(), producer.descriptor()).layout());
+            if (producer.pass().kind() == VersionedRenderGraph.PassKind.COMPUTE) {
+                // Storage images are not implicitly transitioned by a render pass.
+                // Establish GENERAL before the first compute shader access.
+                barriers.add(new Barrier(entry.getKey(), "shandy:initial", producer.pass().id(),
+                        List.of(PipelineStage.TOP_OF_PIPE), 0, Layout.UNDEFINED,
+                        List.of(PipelineStage.COMPUTE_SHADER), Access.SHADER_WRITE.bit(), Layout.GENERAL));
+                currentLayouts.put(entry.getKey(), Layout.GENERAL);
+            } else {
+                currentLayouts.put(entry.getKey(),
+                        sourceState(producer.pass(), producer.output(), producer.descriptor()).layout());
+            }
         }
-
-        List<Barrier> barriers = new ArrayList<>();
         for (var consumer : graph.orderedPasses()) {
             for (var input : consumer.inputs()) {
                 Producer producer = producers.get(input.resource());
@@ -157,8 +165,11 @@ public final class TextureBarrierPlanner {
             if (sourceStages.isEmpty() || destinationStages.isEmpty()) {
                 throw new IllegalArgumentException("Image barrier needs source and destination stages");
             }
-            if (sourceAccess == 0 || destinationAccess == 0) {
-                throw new IllegalArgumentException("Image barrier needs source and destination access masks");
+            boolean initialTransition = oldLayout == Layout.UNDEFINED
+                    && sourceAccess == 0
+                    && sourceStages.equals(List.of(PipelineStage.TOP_OF_PIPE));
+            if ((!initialTransition && sourceAccess == 0) || destinationAccess == 0) {
+                throw new IllegalArgumentException("Image barrier needs valid source and destination access masks");
             }
         }
 
