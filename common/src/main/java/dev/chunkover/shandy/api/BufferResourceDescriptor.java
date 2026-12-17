@@ -38,7 +38,8 @@ public record BufferResourceDescriptor(
         INDEX,
         INDIRECT,
         COPY_SOURCE,
-        COPY_DESTINATION
+        COPY_DESTINATION,
+        MAP_WRITE
     }
 
     public enum Lifetime {
