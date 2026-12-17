@@ -243,3 +243,10 @@ that lease.
 A descriptor set is the lifetime owner for its bound leases. When replacing
 bindings, allocate and populate a new set, then close the old set; its leases
 will be released after its last dispatch retires.
+
+
+For Shandy-managed graph allocations, the lease overloads unwrap the backend
+resource's native view through `NativeBufferResourceAccess` or
+`TextureResourceAccess`; callers do not need to extract or retain the underlying
+RenderPearl object themselves. This keeps the graph allocation registered and
+alive for as long as the descriptor set may reference it.
