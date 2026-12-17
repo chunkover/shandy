@@ -178,6 +178,38 @@ class UnifiedRenderGraphRuntimeTest {
     }
 
     @Test
+    void derivesTextureBarrierPlanFromMergedUnifiedPassOrder() {
+        var color = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1,
+                Set.of(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT, RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var write = new VersionedRenderGraph.Pass("test:write_color", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor())));
+        var read = new VersionedRenderGraph.Pass("test:read_color", List.of(
+                new VersionedRenderGraph.InputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor())), List.of());
+        var signal = new BufferResourceDescriptor("test:signal", 128, 16,
+                Set.of(BufferResourceDescriptor.Usage.STORAGE),
+                BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var bridge = new VersionedBufferGraph.Pass("test:read_color",
+                VersionedBufferGraph.PassKind.GRAPHICS,
+                List.of(new VersionedBufferGraph.InputSlot("signal",
+                        new VersionedBufferGraph.BufferVersion("test:signal", 0),
+                        VersionedBufferGraph.ReadAccess.STORAGE)), List.of());
+
+        var prepared = UnifiedRenderGraphRuntime.prepare(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(color), List.of(read, write)),
+                new VersionedBufferGraph(List.of(signal), List.of(bridge))));
+        var barrier = prepared.textureBarrierPlan().beforePass("test:read_color").getFirst();
+        assertEquals("test:write_color", barrier.producerPass());
+        assertEquals(TextureBarrierPlanner.Layout.COLOR_ATTACHMENT_OPTIMAL, barrier.oldLayout());
+        assertEquals(TextureBarrierPlanner.Layout.SHADER_READ_ONLY_OPTIMAL, barrier.newLayout());
+    }
+
+    @Test
     void textureOnlyUnifiedGraphDoesNotRequireBufferBackendCapability() {
         var texture = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
         var pass = textureOutput("test:render", "test:color", 1);
