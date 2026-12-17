@@ -31,8 +31,6 @@ public enum RenderCapability {
     /** The backend can allocate native buffers with shader-storage usage. */
     STORAGE_BUFFER_RESOURCES,
 
-    /** The backend can bind allocated storage buffers to graphics shader stages. */
-    STORAGE_BUFFER_BINDINGS,
 
     /** The backend can bind more than one color attachment in a render pass. */
     MULTIPLE_COLOR_ATTACHMENTS,
