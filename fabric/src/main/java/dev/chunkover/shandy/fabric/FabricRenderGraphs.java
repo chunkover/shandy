@@ -97,6 +97,12 @@ public final class FabricRenderGraphs {
         return MinecraftShaderApi.withShaderBindings(builder, layout);
     }
 
+    /** Creates a native Vulkan descriptor-set layout for one shader binding group. */
+    public static FabricVulkanDescriptorSetLayout createVulkanDescriptorSetLayout(
+            ShaderBindingLayout layout, int group) {
+        return FabricVulkanDescriptorSetLayout.create(layout, group);
+    }
+
     /**
      * Applies resolved graph resources to an active RenderPearl render pass.
      * Sampled textures use the supplied combined-image sampler.
