@@ -30,6 +30,12 @@ final class MinecraftUnifiedRenderGraphExecutor {
             try (UnifiedRenderGraphExecutor.ExecutionScope scope = graph.executeScoped(
                     textureResolver, bufferResolver,
                     context -> {
+                        if (!graph.bufferBarrierPlan().beforePass(context.pass().id()).isEmpty()) {
+                            var vulkanEncoder = FabricVulkanDeviceAccess.activeSharedGraphicsComputeEncoder()
+                                    .orElseThrow(() -> new UnsupportedOperationException(
+                                            "Graph buffer barriers require Vulkan with a shared graphics/compute queue family"));
+                            FabricVulkanBufferBarriers.recordBeforePass(vulkanEncoder, context, graph.bufferBarrierPlan());
+                        }
                         if (context.pass().texturePass().isEmpty()
                                 && context.pass().bufferPass().isPresent()
                                 && context.pass().bufferPass().get().kind()
