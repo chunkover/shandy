@@ -17,6 +17,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.chunkover.shandy.api.ShaderBindingLayout;
 import dev.chunkover.shandy.runtime.VulkanStorageBufferUsage;
 import dev.chunkover.shandy.runtime.VulkanStorageTextureUsage;
+import dev.chunkover.shandy.runtime.ResourceLease;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
@@ -279,6 +280,58 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         }
     }
 
+    /**
+     * Writes a descriptor and transfers ownership of the supplied Shandy resource
+     * lease to this descriptor set. The lease is released only after the set is
+     * freed, including any in-flight dispatch references.
+     */
+    public void writeBuffer(SetHandle set, int binding, ResourceLease<?> resourceLease, long range) {
+        Objects.requireNonNull(resourceLease, "resourceLease");
+        Object value = resourceLease.value();
+        if (!(value instanceof GpuBuffer buffer)) {
+            throw new IllegalArgumentException("Resource lease does not contain a GPU buffer");
+        }
+        try {
+            writeBuffer(set, binding, buffer, range);
+            set.retainResourceLease(resourceLease);
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        }
+    }
+
+    /** Transfers a Shandy resource lease to the descriptor set after writing a sampled image. */
+    public void writeSampledImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
+        Objects.requireNonNull(resourceLease, "resourceLease");
+        Object value = resourceLease.value();
+        if (!(value instanceof GpuTextureView view)) {
+            throw new IllegalArgumentException("Resource lease does not contain a GPU texture view");
+        }
+        writeSampledImage(set, binding, view);
+        set.retainResourceLease(resourceLease);
+    }
+
+    /** Transfers a Shandy resource lease to the descriptor set after writing a storage image. */
+    public void writeStorageImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
+        Objects.requireNonNull(resourceLease, "resourceLease");
+        Object value = resourceLease.value();
+        if (!(value instanceof GpuTextureView view)) {
+            throw new IllegalArgumentException("Resource lease does not contain a GPU texture view");
+        }
+        writeStorageImage(set, binding, view);
+        set.retainResourceLease(resourceLease);
+    }
+
+    /** Transfers a Shandy resource lease to the descriptor set after writing a sampler. */
+    public void writeSampler(SetHandle set, int binding, ResourceLease<?> resourceLease) {
+        Objects.requireNonNull(resourceLease, "resourceLease");
+        Object value = resourceLease.value();
+        if (!(value instanceof GpuSampler sampler)) {
+            throw new IllegalArgumentException("Resource lease does not contain a GPU sampler");
+        }
+        writeSampler(set, binding, sampler);
+        set.retainResourceLease(resourceLease);
+    }
+
     public int allocatedSetCount() {
         RenderSystem.assertOnRenderThread();
         ensureActive();
@@ -311,6 +364,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         private final AtomicBoolean setClosed = new AtomicBoolean();
         private int dispatchReferences;
         private boolean nativeFreed;
+        private final java.util.List<AutoCloseable> resourceLeases = new java.util.ArrayList<>();
 
         private SetHandle(long set) {
             this.set = set;
@@ -371,6 +425,33 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                 nativeFreed = true;
                 allocatedSets--;
             }
+            Throwable failure = null;
+            for (int i = resourceLeases.size() - 1; i >= 0; i--) {
+                try {
+                    resourceLeases.get(i).close();
+                } catch (Exception | Error cleanupFailure) {
+                    if (failure == null) failure = cleanupFailure;
+                    else if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
+                }
+            }
+            resourceLeases.clear();
+            if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+            if (failure instanceof Error errorFailure) throw errorFailure;
+            if (failure instanceof Exception exceptionFailure) {
+                throw new IllegalStateException("Failed to release descriptor resource lease", exceptionFailure);
+            }
+        }
+
+        void retainResourceLease(AutoCloseable lease) {
+            RenderSystem.assertOnRenderThread();
+            ensureActive();
+            if (nativeFreed || setClosed.get()) {
+                throw new IllegalStateException("Cannot attach a resource lease to a closed descriptor set");
+            }
+            if (dispatchReferences != 0) {
+                throw new IllegalStateException("Cannot attach a resource lease while dispatch is in flight");
+            }
+            resourceLeases.add(Objects.requireNonNull(lease, "lease"));
         }
 
         @Override
