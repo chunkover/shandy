@@ -148,7 +148,7 @@ backend integration work rather than behavior implied by this CPU plan.
 
 ## Native storage-buffer allocation capability
 
-`STORAGE_BUFFER_RESOURCES` means a backend can allocate buffers with native shader-storage usage; it does not imply shader descriptor binding or compute dispatch. Fabric and NeoForge provide this capability only when the active native allocation path is Minecraft 26.4 RenderPearl Vulkan. The loader adapter tags storage allocations with a reserved Shandy marker, and a narrowly scoped `VulkanConst.bufferUsageToVk` Mixin translates that marker to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The marker is rejected on the OpenGL fallback and is never treated as a public RenderPearl usage flag. Storage-buffer descriptor binding, storage images, and compute execution remain unsupported.
+`STORAGE_BUFFER_RESOURCES` means a backend can allocate buffers with native shader-storage usage; it does not imply shader descriptor binding or compute dispatch. Fabric and NeoForge also provide a constrained Vulkan-only storage-image path for RGBA8 and RGBA16F. Shandy tags those textures with a reserved marker, and a narrowly scoped `VulkanConst.textureUsageToVk` Mixin translates it to `VK_IMAGE_USAGE_STORAGE_BIT`. Storage-image descriptor writes use `GENERAL` layout and validate device identity, marker usage, lifetime, and declared format. These low-level operations do not enable compute graph execution or automatic graph binding; the markers are rejected on OpenGL and are never public RenderPearl usage flags.
 
 ## Backend resource materialization
 
@@ -287,10 +287,7 @@ mark that render-attachment load semantics do not apply.
 These declarations are a loader-neutral graph contract, not yet a native
 compute implementation. The current Fabric and NeoForge transient texture
 factories deliberately reject texture `STORAGE` usage, and the native graph
-executors still record fullscreen graphics passes only. Native Vulkan storage-buffer allocation is available through
-`STORAGE_BUFFER_RESOURCES`. Storage-buffer descriptor binding,
-storage-image allocation/binding, compute pipeline compilation, and dispatch
-remain unimplemented. A graph
+executors still record fullscreen graphics passes only. Native Vulkan storage-buffer and storage-image allocation paths are available through explicit loader adapters. Storage-image descriptor writes are available through the Vulkan descriptor-pool facade. These low-level APIs do not enable compute graph allocation, automatic graph binding, or ComputeExecutionBackend integration; compute pipeline compilation/dispatch remain separate constrained APIs. A graph
 containing compute storage resources can be validated and scheduled, but must
 not be passed to the current native execution path until a backend advertises
 and implements the required capabilities.
@@ -398,7 +395,7 @@ internal marker and a narrowly scoped `VulkanConst.bufferUsageToVk` Mixin to
 request `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The marker is rejected on the
 OpenGL fallback. This adds native allocation only; the public RenderPearl
 pipeline/pass APIs used by Shandy do not expose storage-buffer descriptors.
-Compute dispatch and storage images are still unsupported. The descriptor's alignment remains metadata for future
+Compute graph dispatch remains unsupported by the general backend capability contract. Vulkan storage-image allocation and descriptor writes are available through the low-level loader bridge, but automatic graph binding and ComputeExecutionBackend integration are not. The descriptor's alignment remains metadata for future
 binding-offset validation; allocation size is not rounded or silently changed.
 
 
@@ -648,8 +645,8 @@ texture views with the supplied sampler and uniform-buffer slices by binding
 name. This is actual pipeline-layout construction and per-pass resource
 binding for that supported subset, not merely metadata.
 
-The adapter deliberately rejects storage buffers, storage textures, and
-standalone sampler bindings. RenderPearl's public pipeline/pass surface used
+The automatic RenderPearl pipeline-binding adapter deliberately rejects storage buffers, storage textures, and
+standalone sampler bindings. The low-level Vulkan descriptor-pool facade can write storage-image descriptors, but graph-resource-to-descriptor binding is not yet integrated. RenderPearl's public pipeline/pass surface used
 by this target does not expose those declarations as independently bindable
 resources. A sampled texture therefore uses a caller-supplied combined-image
 sampler. Native compute pipeline compilation/dispatch and storage access remain
@@ -780,7 +777,7 @@ those resources. The no-argument `submit()` overload is for batches whose
 resources are owned independently of a unified graph scope.
 
 This is a real, testable common execution contract and lifecycle integration,
-but it is not itself a native graphics implementation. Fabric and NeoForge now provide a constrained Vulkan-only path for native SPIR-V compute pipeline creation, uniform/storage-buffer and sampled-image/sampler descriptor writes, and dispatch recording on a shared graphics/compute queue family. Pipeline and descriptor-set objects are retained through RenderPearl's submission destruction queue. This low-level path is not yet an implementation of `ComputeExecutionBackend`: it does not integrate `ComputePipelineRuntime`, does not automatically bind graph resources, does not retain descriptor-referenced buffers/images/samplers, and does not generate native memory barriers. `BufferBarrierPlanner` now derives backend-neutral buffer write-to-read dependencies from the merged SSA graph schedule, but Vulkan barrier recording is still pending. Storage-image allocation/writes and GPU-completion-aware retirement for all bound resources are also pending. The Minecraft backend continues not to advertise `COMPUTE_PASSES` or `STORAGE_RESOURCES`; no in-game GPU correctness or performance claim is made.
+but it is not itself a complete compute graph implementation. Fabric and NeoForge provide a constrained Vulkan-only path for native SPIR-V compute pipeline creation, uniform/storage-buffer and sampled/storage-image/sampler descriptor writes, and dispatch recording on a shared graphics/compute queue family. Pipeline and descriptor-set objects are retained through RenderPearl's submission destruction queue. Storage images are allocated with a Shandy-only usage marker translated to `VK_IMAGE_USAGE_STORAGE_BIT`; native image creation is the final format/usage compatibility check. This low-level path is not yet an implementation of `ComputeExecutionBackend`: it does not integrate `ComputePipelineRuntime`, does not automatically bind graph resources, and does not retain descriptor-referenced buffers/images/samplers through GPU completion. `BufferBarrierPlanner` and `TextureBarrierPlanner` derive graph dependencies, and Fabric/NeoForge record the supported native buffer/image barriers. Queue-family ownership transfer, external initial image layout declarations, and GPU-completion-aware retirement for all bound resources remain outstanding. The Minecraft backend continues not to advertise `COMPUTE_PASSES` or `STORAGE_RESOURCES`; no in-game GPU correctness or performance claim is made.
 
 
 ### Minecraft 26.4 Vulkan compute integration status
