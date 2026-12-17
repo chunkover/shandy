@@ -46,6 +46,13 @@ final class NeoForgeVulkanDeviceAccess {
         });
     }
 
+    /** Returns RenderPearl's device-owned graphics command encoder. */
+    static Optional<VulkanCommandEncoder> activeGraphicsEncoder() {
+        return activeDevice().map(device ->
+                ((dev.chunkover.shandy.neoforge.mixin.VulkanDeviceAccessor) device)
+                        .shandy$getCommandEncoder());
+    }
+
     /**
      * Returns RenderPearl's device-owned graphics command encoder only when
      * its queue family is also the device's compute queue family.
