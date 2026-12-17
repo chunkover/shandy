@@ -778,3 +778,18 @@ NeoForge RenderPearl adapters still do not provide compute pipeline creation,
 storage bindings, compute dispatch, or GPU-completion fences, and they do not
 advertise `COMPUTE_PASSES` or `STORAGE_RESOURCES`. No native compute execution
 is claimed until a backend implements this contract against an actual GPU API.
+
+
+### Minecraft 26.4 Vulkan compute integration status
+
+Fabric and NeoForge now have a client-side Mixin bridge that can identify
+whether the active RenderPearl backend is a VulkanDevice. This is device
+discovery only: neither loader advertises compute or storage capability, and
+the existing fullscreen command batch does not expose the synchronization
+state required to safely submit independent compute work.
+
+The native integration constraints, required synchronization model, and
+implementation sequence are tracked in [VULKAN_COMPUTE.md](VULKAN_COMPUTE.md).
+In particular, do not treat queue submission as GPU completion, do not submit
+to a queue shared with RenderPearl without coordinated host synchronization,
+and do not release graph or pipeline leases until GPU completion is confirmed.
