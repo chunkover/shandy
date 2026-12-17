@@ -6,6 +6,7 @@ import dev.chunkover.shandy.api.UnifiedRenderGraph;
 import dev.chunkover.shandy.api.UnifiedRenderGraphCompiler;
 import dev.chunkover.shandy.api.VersionedBufferGraph;
 import dev.chunkover.shandy.api.VersionedRenderGraph;
+import dev.chunkover.shandy.api.TextureBarrierPlanner;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
