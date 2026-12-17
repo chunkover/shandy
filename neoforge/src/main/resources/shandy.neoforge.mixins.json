@@ -8,7 +8,8 @@
     "VulkanDeviceAccessor",
     "VulkanStorageBufferUsageMixin",
     "VulkanGpuTextureViewAccessor",
-    "VulkanGpuSamplerAccessor"
+    "VulkanGpuSamplerAccessor",
+    "VulkanGpuBufferDirectAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
