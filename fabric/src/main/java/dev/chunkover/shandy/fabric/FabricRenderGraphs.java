@@ -103,6 +103,13 @@ public final class FabricRenderGraphs {
         return FabricVulkanDescriptorSetLayout.create(layout, group);
     }
 
+    /** Creates a Vulkan descriptor pool for repeated allocations from one layout. */
+    public static FabricVulkanDescriptorPool createVulkanDescriptorPool(
+            FabricVulkanDescriptorSetLayout layout, int maxSets) {
+        RenderSystem.assertOnRenderThread();
+        return FabricVulkanDescriptorPool.create(layout, maxSets);
+    }
+
     /**
      * Applies resolved graph resources to an active RenderPearl render pass.
      * Sampled textures use the supplied combined-image sampler.
