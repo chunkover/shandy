@@ -2,7 +2,7 @@
 
 ## Status
 
-The Fabric and NeoForge modules can now identify the active Minecraft 26.4 RenderPearl VulkanDevice through a narrowly scoped Mixin accessor on FrontendGpuDevice.backend. The bridge is discovery only. It does not create Vulkan objects, compile compute shaders, submit compute work, or advertise COMPUTE_PASSES / STORAGE_RESOURCES.
+Fabric and NeoForge now expose a narrowly scoped RenderPearl bridge. Native storage-buffer allocation is supported on the active Vulkan backend through a Shandy-only usage marker translated to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The separate `STORAGE_BUFFER_RESOURCES` capability means allocation only: storage descriptor binding, compute pipeline compilation, dispatch, and GPU-completion tracking are still unavailable. `COMPUTE_PASSES` and the broader `STORAGE_RESOURCES` capability remain unadvertised.
 
 The implementation must remain unavailable when Minecraft selected its OpenGL fallback. Minecraft 26.4 uses Vulkan by default but can still fall back to OpenGL on systems that do not meet the Vulkan requirement.
 
@@ -16,7 +16,7 @@ The Minecraft 26.4 RenderPearl API exposes the following useful entry points on 
 - getDeviceInfo() for RenderPearl's device information;
 - createCommandEncoder() for RenderPearl-managed graphics/transfer command recording.
 
-VulkanQueue exposes its VkQueue and queue-family index. Its beginSubmit() API provides a RenderPearl-owned queue submission builder. VulkanCommandPool can allocate command buffers for a supplied queue. VulkanGpuBuffer exposes its native vkBuffer() handle, but the normal RenderPearl buffer usage contract does not include storage buffers.
+VulkanQueue exposes its VkQueue and queue-family index. Its beginSubmit() API provides a RenderPearl-owned queue submission builder. VulkanCommandPool can allocate command buffers for a supplied queue. VulkanGpuBuffer exposes its native vkBuffer() handle. Its normal RenderPearl usage contract does not include storage buffers; Shandy adds that Vulkan usage only for explicitly marked allocations.
 
 These APIs are enough to discover the Vulkan device and inspect queue topology. They are not, by themselves, a complete compute integration.
 
@@ -80,7 +80,7 @@ A stock provider must satisfy all of these conditions before the loader backend 
 5. **Completion** — return a CompletionStage<Void> that settles only after a Vulkan fence or equivalent completion signal confirms the GPU has finished using every bound pipeline and resource. Queue submission alone does not meet the common ComputeExecutionBackend contract.
 6. **Shader compilation** — produce validated SPIR-V for the selected device. The current .csh preprocessor and local-size validator only prepare and validate source text; they are not a GLSL-to-SPIR-V compiler.
 7. **Pipeline and descriptors** — create and retire compute shader modules, descriptor-set layouts, descriptor pools/sets, pipeline layouts, and compute pipelines transactionally.
-8. **Storage allocations** — allocate buffers and images with the Vulkan storage usage flags and memory properties required by the binding layout. The current RenderPearl GpuBuffer adapter deliberately supports uniform/vertex/index/indirect/copy usages only.
+8. **Storage allocations** — allocate buffers and images with the Vulkan storage usage flags and memory properties required by the binding layout. The RenderPearl GpuBuffer adapter supports uniform/vertex/index/indirect/copy usages through the public contract. Shandy additionally allocates storage buffers on Vulkan by marking the usage before RenderPearl maps it to Vulkan flags; this does not make those buffers bindable through RenderPearl render passes.
 9. **Barriers** — map Shandy's storage, texture-fetch, and transfer barrier declarations to correct Vulkan stage/access masks and image layouts.
 10. **Failure handling** — if recording or submission fails, discard unsubmitted work and keep all leases alive until any already-submitted work has completed or been safely retired.
 
@@ -90,7 +90,7 @@ The native implementation should proceed in independently verifiable slices:
 
 1. **Queue and device diagnostics** — expose immutable device identity and queue topology from the loader bridge; validate that the active backend is still the same device at every use.
 2. **Submission interop** — establish a tested way to order compute work with the current RenderPearl encoder, including the shared-queue case. This is the critical blocker; do not substitute waitIdle() as a per-frame synchronization strategy.
-3. **Storage resources** — add Vulkan-owned storage buffers and images with lease-aware destruction and explicit device/epoch ownership.
+3. **Storage resources** — extend the current Vulkan-only storage-buffer allocation slice with shader descriptor binding and storage-image allocation, preserving lease-aware destruction and explicit device/epoch ownership.
 4. **SPIR-V and compute pipeline compilation** — compile or load SPIR-V, reflect/validate bindings and local size, and create native compute pipelines.
 5. **Dispatch and barriers** — record dispatches and barriers in one batch, then attach GPU-completion tracking to all pipeline and graph-resource leases.
 6. **Capability publication** — advertise compute/storage only after the complete path passes runtime tests on Vulkan. OpenGL fallback remains unsupported until it has its own provider.
