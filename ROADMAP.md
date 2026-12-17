@@ -155,6 +155,7 @@ Acceptance criteria:
 - [x] Add a common compute pipeline runtime with source-generation leases, newest-request-wins compilation publication, and dispatch-scoped pipeline lifetime.
 - [x] Resolve logical compute workload extents into backend-limit-checked workgroup counts, including rounded-up edge groups; native pipeline compilation, binding, synchronization, and dispatch remain pending.
 - [x] Define an optional native compute execution-provider contract with device limits, batched dispatch/barriers, and GPU-completion-based pipeline retention; no stock Fabric/NeoForge provider exists yet.
+- [x] Retain unified graph texture/buffer leases alongside compute pipeline leases until the native backend's GPU-completion stage settles; release on both successful and failed completion.
 - [x] Map graph color/depth attachment LOAD, CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors, with dedicated previous-version inputs for LOAD.
 - [x] Add loader-neutral configurable color/depth/stencil attachment clear values and map them to RenderPearl clear descriptors.
 - [x] Support in-place transient SSA version storage for attachment LOAD when the previous version has no later readers; reject unsafe overwrites.
