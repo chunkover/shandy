@@ -199,7 +199,7 @@ public abstract class AbstractRenderBackend implements RenderBackend {
         }
         if (descriptor.usages().contains(
                 dev.chunkover.shandy.api.BufferResourceDescriptor.Usage.STORAGE)
-                && !capabilities.supports(RenderCapability.STORAGE_RESOURCES)) {
+                && !capabilities.supports(RenderCapability.STORAGE_BUFFER_RESOURCES)) {
             throw new UnsupportedOperationException("Backend does not support storage buffers");
         }
         return BufferResourceAllocator.allocate(descriptor, resources, factory);
