@@ -18,6 +18,8 @@ import dev.chunkover.shandy.api.ShaderBindingLayout;
 import dev.chunkover.shandy.runtime.VulkanStorageBufferUsage;
 import dev.chunkover.shandy.runtime.VulkanStorageTextureUsage;
 import dev.chunkover.shandy.runtime.ResourceLease;
+import dev.chunkover.shandy.runtime.NativeBufferResourceAccess;
+import dev.chunkover.shandy.runtime.TextureResourceAccess;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
@@ -288,23 +290,22 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     public void writeBuffer(SetHandle set, int binding, ResourceLease<?> resourceLease, long range) {
         Objects.requireNonNull(resourceLease, "resourceLease");
         Object value = resourceLease.value();
-        if (!(value instanceof GpuBuffer buffer)) {
-            throw new IllegalArgumentException("Resource lease does not contain a GPU buffer");
+        Object nativeValue = value instanceof NativeBufferResourceAccess access
+                ? access.nativeBuffer() : value;
+        if (!(nativeValue instanceof GpuBuffer buffer)) {
+            throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU buffer");
         }
-        try {
-            writeBuffer(set, binding, buffer, range);
-            set.retainResourceLease(resourceLease);
-        } catch (RuntimeException | Error failure) {
-            throw failure;
-        }
+        writeBuffer(set, binding, buffer, range);
+        set.retainResourceLease(resourceLease);
     }
 
     /** Transfers a Shandy resource lease to the descriptor set after writing a sampled image. */
     public void writeSampledImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
         Object value = resourceLease.value();
-        if (!(value instanceof GpuTextureView view)) {
-            throw new IllegalArgumentException("Resource lease does not contain a GPU texture view");
+        Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
+        if (!(nativeValue instanceof GpuTextureView view)) {
+            throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
         }
         writeSampledImage(set, binding, view);
         set.retainResourceLease(resourceLease);
@@ -314,8 +315,9 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     public void writeStorageImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
         Object value = resourceLease.value();
-        if (!(value instanceof GpuTextureView view)) {
-            throw new IllegalArgumentException("Resource lease does not contain a GPU texture view");
+        Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
+        if (!(nativeValue instanceof GpuTextureView view)) {
+            throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
         }
         writeStorageImage(set, binding, view);
         set.retainResourceLease(resourceLease);
