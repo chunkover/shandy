@@ -449,8 +449,9 @@ encoded as texture dimensions or texture formats:
   and complete usage sets.
 - `BufferGraphRuntime.prepare` combines compilation and lifetime planning.
   Its capability requirements are explicit: all buffer graphs require
-  `BUFFER_RESOURCES`; compute/storage graphs additionally require
-  `COMPUTE_PASSES` and/or `STORAGE_RESOURCES`.
+  `BUFFER_RESOURCES`; graphs containing storage buffers require
+  `STORAGE_BUFFER_RESOURCES`; compute graphs additionally require
+  `COMPUTE_PASSES` and `STORAGE_RESOURCES`.
 
 `PreparedGraph.allocate(RenderBackend, factory)` materializes each transient
 physical alias slot once through the backend's lease-aware buffer allocator.
