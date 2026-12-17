@@ -116,6 +116,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         Objects.requireNonNull(buffer, "buffer");
         if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
         long setHandle = set.handle();
+        set.ensureWritable();
         ShaderBindingLayout.Binding declaration = layout.binding(binding);
         int type = FabricVulkanDescriptorSetLayout.descriptorType(declaration.kind());
         if (type != VK10.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
@@ -163,6 +164,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         Objects.requireNonNull(view, "view");
         if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
         long setHandle = set.handle();
+        set.ensureWritable();
         ShaderBindingLayout.Binding declaration = layout.binding(binding);
         if (declaration.kind() != ShaderBindingLayout.Kind.SAMPLED_TEXTURE) {
             throw new IllegalArgumentException("Binding " + binding + " is not a sampled texture");
@@ -206,6 +208,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         Objects.requireNonNull(view, "view");
         if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
         long setHandle = set.handle();
+        set.ensureWritable();
         ShaderBindingLayout.Binding declaration = layout.binding(binding);
         if (declaration.kind() != ShaderBindingLayout.Kind.STORAGE_TEXTURE) {
             throw new IllegalArgumentException("Binding " + binding + " is not a storage texture");
@@ -252,6 +255,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         Objects.requireNonNull(sampler, "sampler");
         if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
         long setHandle = set.handle();
+        set.ensureWritable();
         ShaderBindingLayout.Binding declaration = layout.binding(binding);
         if (declaration.kind() != ShaderBindingLayout.Kind.SAMPLER) {
             throw new IllegalArgumentException("Binding " + binding + " is not a sampler");
@@ -331,10 +335,18 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
             return set;
         }
 
+        void ensureWritable() {
+            RenderSystem.assertOnRenderThread();
+            handle();
+            if (dispatchReferences != 0) {
+                throw new IllegalStateException("Cannot update a descriptor set while it is referenced by an in-flight dispatch");
+            }
+        }
+
         void retainForDispatch() {
             RenderSystem.assertOnRenderThread();
             handle();
-            dispatchReferences++;
+            dispatchReferences = Math.incrementExact(dispatchReferences);
         }
 
         void releaseFromDispatch() {
