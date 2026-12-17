@@ -2,7 +2,7 @@
 
 ## Status
 
-Fabric and NeoForge now expose a narrowly scoped RenderPearl bridge. Native storage-buffer allocation is supported on the active Vulkan backend through a Shandy-only usage marker translated to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. The separate `STORAGE_BUFFER_RESOURCES` capability means allocation only: storage descriptor binding, compute pipeline compilation, dispatch, and GPU-completion tracking are still unavailable. `COMPUTE_PASSES` and the broader `STORAGE_RESOURCES` capability remain unadvertised.
+Fabric and NeoForge expose a narrowly scoped RenderPearl bridge. Native storage-buffer allocation is supported on the active Vulkan backend through a Shandy-only usage marker translated to `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`. Graphics pipelines can declare `UniformType.STORAGE_BUFFER` and bind graph storage buffers through `RenderPass.setUniform`; this is represented by the separate `STORAGE_BUFFER_BINDINGS` capability. Compute pipeline compilation, dispatch, storage-image binding, and GPU-completion tracking are still unavailable. `COMPUTE_PASSES` and the broader `STORAGE_RESOURCES` capability remain unadvertised.
 
 The implementation must remain unavailable when Minecraft selected its OpenGL fallback. Minecraft 26.4 uses Vulkan by default but can still fall back to OpenGL on systems that do not meet the Vulkan requirement.
 
