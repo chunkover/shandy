@@ -1,6 +1,7 @@
 package dev.chunkover.shandy.fabric;
 
 import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -108,6 +109,17 @@ public final class FabricRenderGraphs {
             FabricVulkanDescriptorSetLayout layout, int maxSets) {
         RenderSystem.assertOnRenderThread();
         return FabricVulkanDescriptorPool.create(layout, maxSets);
+    }
+
+    /** Writes one uniform or storage buffer descriptor into a native Vulkan set. */
+    public static void writeVulkanBufferDescriptor(
+            FabricVulkanDescriptorPool pool,
+            FabricVulkanDescriptorPool.SetHandle set,
+            int binding,
+            GpuBuffer buffer,
+            long range) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(pool, "pool").writeBuffer(set, binding, buffer, range);
     }
 
     /**
