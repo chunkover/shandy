@@ -28,7 +28,7 @@ public final class ComputeShaderValidator {
     private static final Pattern ASSIGNMENT = Pattern.compile(
             "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(.*?)\\s*$");
     private static final Pattern DIRECTIVE = Pattern.compile(
-            "(?m)^\\s*#\\s*(define|undef)\\b([^\\r\\n]*)");
+            "(?m)^\\s*#\\s*([A-Za-z_][A-Za-z0-9_]*)\\b([^\\r\\n]*)");
     private static final Pattern MACRO_NAME = Pattern.compile(
             "^\\s*([A-Za-z_][A-Za-z0-9_]*)(.*)$");
 
@@ -132,27 +132,45 @@ public final class ComputeShaderValidator {
     private static MacroTable macrosBefore(String source) {
         Map<String, String> definitions = new HashMap<>();
         Set<String> functionLike = new HashSet<>();
+        Set<String> conditional = new HashSet<>();
         Matcher directives = DIRECTIVE.matcher(source);
+        int conditionalDepth = 0;
         while (directives.find()) {
             String kind = directives.group(1);
             String payload = directives.group(2).trim();
+            if ("if".equals(kind) || "ifdef".equals(kind) || "ifndef".equals(kind)) {
+                conditionalDepth++;
+                continue;
+            }
+            if ("endif".equals(kind)) {
+                conditionalDepth = Math.max(0, conditionalDepth - 1);
+                continue;
+            }
+            if (!"define".equals(kind) && !"undef".equals(kind)) continue;
             Matcher name = MACRO_NAME.matcher(payload);
             if (!name.matches()) continue;
             String macroName = name.group(1);
             String replacement = name.group(2);
-            if ("undef".equals(kind)) {
+            if (conditionalDepth > 0) {
                 definitions.remove(macroName);
                 functionLike.remove(macroName);
+                conditional.add(macroName);
+            } else if ("undef".equals(kind)) {
+                definitions.remove(macroName);
+                functionLike.remove(macroName);
+                conditional.remove(macroName);
             } else if (replacement.startsWith("(")) {
                 // In C/GLSL preprocessing, no whitespace before '(' means a function-like macro.
                 definitions.remove(macroName);
                 functionLike.add(macroName);
+                conditional.remove(macroName);
             } else {
                 functionLike.remove(macroName);
+                conditional.remove(macroName);
                 if (!replacement.isBlank()) definitions.put(macroName, replacement.trim());
             }
         }
-        return new MacroTable(Map.copyOf(definitions), Set.copyOf(functionLike));
+        return new MacroTable(Map.copyOf(definitions), Set.copyOf(functionLike), Set.copyOf(conditional));
     }
 
     private static int dimensionIndex(String name) {
@@ -202,7 +220,7 @@ public final class ComputeShaderValidator {
     }
 
     private record LayoutMatch(String body, int start) {}
-    private record MacroTable(Map<String, String> definitions, Set<String> functionLike) {}
+    private record MacroTable(Map<String, String> definitions, Set<String> functionLike, Set<String> conditional) {}
 
     /**
      * Small checked integer-expression evaluator for object-like GLSL macros.
@@ -320,6 +338,7 @@ public final class ComputeShaderValidator {
             String name = input.substring(start, cursor);
             String replacement = macros.definitions().get(name);
             if (replacement == null) {
+                if (macros.conditional().contains(name)) throw error("macro '" + name + "' is conditionally defined");
                 if (macros.functionLike().contains(name)) throw error("function-like macro '" + name + "' is unsupported");
                 throw error("undefined integer macro '" + name + "'");
             }
