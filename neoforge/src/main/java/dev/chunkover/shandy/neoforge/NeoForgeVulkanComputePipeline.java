@@ -273,20 +273,23 @@ public final class NeoForgeVulkanComputePipeline implements AutoCloseable {
             RenderSystem.assertOnRenderThread();
             if (retired) return;
             retired = true;
-            RuntimeException failure = null;
+            Throwable failure = null;
             for (int i = sets.size() - 1; i >= 0; i--) {
-                try { sets.get(i).releaseFromDispatch(); }
-                catch (RuntimeException exception) {
-                    if (failure == null) failure = exception;
-                    else failure.addSuppressed(exception);
+                try {
+                    sets.get(i).releaseFromDispatch();
+                } catch (RuntimeException | Error cleanupFailure) {
+                    if (failure == null) failure = cleanupFailure;
+                    else if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
                 }
             }
-            try { pipeline.releaseFromDispatch(); }
-            catch (RuntimeException exception) {
-                if (failure == null) failure = exception;
-                else failure.addSuppressed(exception);
+            try {
+                pipeline.releaseFromDispatch();
+            } catch (RuntimeException | Error cleanupFailure) {
+                if (failure == null) failure = cleanupFailure;
+                else if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
             }
-            if (failure != null) throw failure;
+            if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+            if (failure instanceof Error errorFailure) throw errorFailure;
         }
     }
 
