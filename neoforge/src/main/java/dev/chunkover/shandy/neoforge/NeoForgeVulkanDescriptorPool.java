@@ -3,11 +3,21 @@ package dev.chunkover.shandy.neoforge;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuBuffer;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
+import com.mojang.renderpearl.backend.vulkan.VulkanGpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.GpuFormat;
+import dev.chunkover.shandy.api.RenderResourceDescriptor;
+import dev.chunkover.shandy.neoforge.mixin.VulkanGpuTextureViewAccessor;
+import dev.chunkover.shandy.neoforge.mixin.VulkanGpuSamplerAccessor;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import dev.chunkover.shandy.api.ShaderBindingLayout;
 import dev.chunkover.shandy.runtime.VulkanStorageBufferUsage;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkWriteDescriptorSet;
+import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkDescriptorPoolCreateInfo;
@@ -139,6 +149,80 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     .descriptorType(type)
                     .descriptorCount(1)
                     .pBufferInfo(bufferInfo);
+            VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
+        }
+    }
+
+    /** Writes a sampled-image descriptor (sampler is a separate binding). */
+    public void writeSampledImage(SetHandle set, int binding, GpuTextureView view) {
+        RenderSystem.assertOnRenderThread();
+        ensureActive();
+        Objects.requireNonNull(set, "set");
+        Objects.requireNonNull(view, "view");
+        if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
+        long setHandle = set.handle();
+        ShaderBindingLayout.Binding declaration = layout.binding(binding);
+        if (declaration.kind() != ShaderBindingLayout.Kind.SAMPLED_TEXTURE) {
+            throw new IllegalArgumentException("Binding " + binding + " is not a sampled texture");
+        }
+        if (!(view instanceof VulkanGpuTextureView nativeView)) {
+            throw new IllegalArgumentException("Sampled image must be a RenderPearl VulkanGpuTextureView");
+        }
+        VulkanDevice viewDevice = ((VulkanGpuTextureViewAccessor) nativeView).shandy$getDevice();
+        if (viewDevice != device) throw new IllegalArgumentException("Sampled image belongs to a different Vulkan device");
+        if (view.isClosed() || view.texture().isClosed()) throw new IllegalStateException("Cannot bind a closed texture view");
+        if ((view.texture().usage() & GpuTexture.USAGE_TEXTURE_BINDING) == 0) {
+            throw new IllegalArgumentException("Sampled image requires TEXTURE_BINDING usage");
+        }
+        RenderResourceDescriptor.Format format = switch (view.texture().getFormat()) {
+            case RGBA8_UNORM -> RenderResourceDescriptor.Format.RGBA8;
+            case RGBA16_FLOAT -> RenderResourceDescriptor.Format.RGBA16F;
+            case D32_FLOAT -> RenderResourceDescriptor.Format.DEPTH32F;
+            default -> throw new UnsupportedOperationException("Unsupported sampled image format: " + view.texture().getFormat());
+        };
+        if (!declaration.textureFormats().contains(format)) {
+            throw new IllegalArgumentException("Sampled image format " + format + " is not accepted by binding " + binding);
+        }
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkDescriptorImageInfo.Buffer image = VkDescriptorImageInfo.calloc(1, stack)
+                    .sampler(0L)
+                    .imageView(nativeView.vkImageView())
+                    .imageLayout(VK10.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack)
+                    .sType$Default().dstSet(setHandle).dstBinding(binding).dstArrayElement(0)
+                    .descriptorType(VK10.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).descriptorCount(1)
+                    .pImageInfo(image);
+            VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
+        }
+    }
+
+    /** Writes one sampler descriptor. */
+    public void writeSampler(SetHandle set, int binding, GpuSampler sampler) {
+        RenderSystem.assertOnRenderThread();
+        ensureActive();
+        Objects.requireNonNull(set, "set");
+        Objects.requireNonNull(sampler, "sampler");
+        if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
+        long setHandle = set.handle();
+        ShaderBindingLayout.Binding declaration = layout.binding(binding);
+        if (declaration.kind() != ShaderBindingLayout.Kind.SAMPLER) {
+            throw new IllegalArgumentException("Binding " + binding + " is not a sampler");
+        }
+        if (!(sampler instanceof VulkanGpuSampler nativeSampler)) {
+            throw new IllegalArgumentException("Sampler must be a RenderPearl VulkanGpuSampler");
+        }
+        VulkanDevice samplerDevice = ((VulkanGpuSamplerAccessor) nativeSampler).shandy$getDevice();
+        if (samplerDevice != device) throw new IllegalArgumentException("Sampler belongs to a different Vulkan device");
+        if (sampler.isClosed()) throw new IllegalStateException("Cannot bind a closed sampler");
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            VkDescriptorImageInfo.Buffer image = VkDescriptorImageInfo.calloc(1, stack)
+                    .sampler(nativeSampler.vkSampler())
+                    .imageView(0L)
+                    .imageLayout(VK10.VK_IMAGE_LAYOUT_UNDEFINED);
+            VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack)
+                    .sType$Default().dstSet(setHandle).dstBinding(binding).dstArrayElement(0)
+                    .descriptorType(VK10.VK_DESCRIPTOR_TYPE_SAMPLER).descriptorCount(1)
+                    .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
         }
     }
