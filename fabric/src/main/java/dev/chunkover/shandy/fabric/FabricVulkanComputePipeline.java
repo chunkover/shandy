@@ -3,6 +3,7 @@ package dev.chunkover.shandy.fabric;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
+import com.mojang.renderpearl.backend.vulkan.Destroyable;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
@@ -34,6 +35,8 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
     private final long pipeline;
     private final List<FabricVulkanDescriptorSetLayout> setLayouts;
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicInteger dispatchReferences = new java.util.concurrent.atomic.AtomicInteger();
+    private boolean nativeDestroyed;
 
     private FabricVulkanComputePipeline(VulkanDevice device, long pipelineLayout,
             long pipeline, List<FabricVulkanDescriptorSetLayout> setLayouts) {
@@ -193,7 +196,27 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
             set.handle();
         }
 
-        // All Java-side validation is complete before allocating a command buffer.
+        // Retain native pipeline and descriptor sets until RenderPearl reports
+        // completion of the submission that contains this dispatch.
+        retainForDispatch();
+        List<FabricVulkanDescriptorPool.SetHandle> retainedSets = new ArrayList<>();
+        try {
+            for (FabricVulkanDescriptorPool.SetHandle set : descriptorSets) {
+                set.retainForDispatch();
+                retainedSets.add(set);
+            }
+            encoder.queueForDestroy(new DispatchRetirement(this, retainedSets));
+        } catch (RuntimeException | Error failure) {
+            for (int i = retainedSets.size() - 1; i >= 0; i--) {
+                try { retainedSets.get(i).releaseFromDispatch(); }
+                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            }
+            try { releaseFromDispatch(); }
+            catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
+
+        // All Java-side validation and retirement registration are complete.
         VkCommandBuffer commandBuffer = encoder.allocateAndBeginTransientCommandBuffer();
         VK10.vkCmdBindPipeline(commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         if (!descriptorSets.isEmpty()) {
@@ -210,6 +233,61 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
         }
         VK10.vkCmdDispatch(commandBuffer, groupsX, groupsY, groupsZ);
         encoder.execute(commandBuffer);
+    }
+
+    private void retainForDispatch() {
+        ensureActive();
+        dispatchReferences.incrementAndGet();
+    }
+
+    private void releaseFromDispatch() {
+        RenderSystem.assertOnRenderThread();
+        int remaining = dispatchReferences.decrementAndGet();
+        if (remaining < 0) throw new IllegalStateException("Compute pipeline dispatch reference underflow");
+        if (remaining == 0 && closed.get()) destroyNative();
+    }
+
+    private void destroyNative() {
+        if (nativeDestroyed) return;
+        VK10.vkDestroyPipeline(device.vkDevice(), pipeline, null);
+        VK10.vkDestroyPipelineLayout(device.vkDevice(), pipelineLayout, null);
+        for (int i = setLayouts.size() - 1; i >= 0; i--) {
+            setLayouts.get(i).releasePipeline();
+        }
+        nativeDestroyed = true;
+    }
+
+    private static final class DispatchRetirement implements Destroyable {
+        private final FabricVulkanComputePipeline pipeline;
+        private final List<FabricVulkanDescriptorPool.SetHandle> sets;
+        private boolean retired;
+
+        private DispatchRetirement(FabricVulkanComputePipeline pipeline,
+                List<FabricVulkanDescriptorPool.SetHandle> sets) {
+            this.pipeline = pipeline;
+            this.sets = List.copyOf(sets);
+        }
+
+        @Override
+        public void destroy() {
+            RenderSystem.assertOnRenderThread();
+            if (retired) return;
+            retired = true;
+            RuntimeException failure = null;
+            for (int i = sets.size() - 1; i >= 0; i--) {
+                try { sets.get(i).releaseFromDispatch(); }
+                catch (RuntimeException exception) {
+                    if (failure == null) failure = exception;
+                    else failure.addSuppressed(exception);
+                }
+            }
+            try { pipeline.releaseFromDispatch(); }
+            catch (RuntimeException exception) {
+                if (failure == null) failure = exception;
+                else failure.addSuppressed(exception);
+            }
+            if (failure != null) throw failure;
+        }
     }
 
     public long handle() {
@@ -233,14 +311,10 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
     @Override
     public void close() {
         RenderSystem.assertOnRenderThread();
-        if (closed.get()) return;
+        if (nativeDestroyed || closed.get()) return;
         ensureActive();
-        if (closed.compareAndSet(false, true)) {
-            VK10.vkDestroyPipeline(device.vkDevice(), pipeline, null);
-            VK10.vkDestroyPipelineLayout(device.vkDevice(), pipelineLayout, null);
-            for (int i = setLayouts.size() - 1; i >= 0; i--) {
-                setLayouts.get(i).releasePipeline();
-            }
+        if (closed.compareAndSet(false, true) && dispatchReferences.get() == 0) {
+            destroyNative();
         }
     }
 }
