@@ -4,7 +4,8 @@
   "package": "dev.chunkover.shandy.fabric.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "FrontendGpuDeviceAccessor"
+    "FrontendGpuDeviceAccessor",
+    "VulkanDeviceAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
