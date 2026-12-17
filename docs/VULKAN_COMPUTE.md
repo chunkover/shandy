@@ -20,6 +20,41 @@ VulkanQueue exposes its VkQueue and queue-family index. Its beginSubmit() API pr
 
 These APIs are enough to discover the Vulkan device and inspect queue topology. The native descriptor-set-layout slice uses `vkCreateDescriptorSetLayout` and `vkDestroyDescriptorSetLayout` directly against the active `VulkanDevice`; it groups bindings by the requested descriptor-set index and rejects use after a device switch. The descriptor-pool slice uses `vkCreateDescriptorPool`, `vkAllocateDescriptorSets`, `vkFreeDescriptorSets`, and `vkDestroyDescriptorPool`. Pool capacities are derived from the selected layout and the configured maximum set count. It can write uniform/storage buffer descriptors through `vkUpdateDescriptorSets`, using the public `VulkanGpuBuffer.vkBuffer()` handle. Sampled-image and sampler descriptors are also writable using `VulkanGpuTextureView.vkImageView()` and `VulkanGpuSampler.vkSampler()`. The image and sampler adapters verify owning-device identity through narrow Mixin accessors. Storage-image descriptors and descriptor-set binding to command buffers are still unavailable. These pieces are not, by themselves, a complete compute integration.
 
+## Native descriptor write API
+
+The Fabric and NeoForge facades expose matching methods for native Vulkan
+descriptor resources. A descriptor group is created from the common
+`ShaderBindingLayout`, then a pool allocates sets for that layout:
+
+```java
+var layout = FabricRenderGraphs.createVulkanDescriptorSetLayout(bindingLayout, 0);
+var pool = FabricRenderGraphs.createVulkanDescriptorPool(layout, 4);
+var set = pool.allocateSet();
+
+FabricRenderGraphs.writeVulkanBufferDescriptor(pool, set, 0, uniformBuffer, uniformBuffer.size());
+FabricRenderGraphs.writeVulkanSampledImageDescriptor(pool, set, 1, textureView);
+FabricRenderGraphs.writeVulkanSamplerDescriptor(pool, set, 2, sampler);
+```
+
+The NeoForge facade uses the same calls with `NeoForgeRenderGraphs` and
+`NeoForgeVulkanDescriptorPool`. The sample is illustrative: the binding
+numbers and resource kinds must exactly match the selected group in the
+`ShaderBindingLayout`.
+
+Buffer descriptors currently bind the full buffer from offset zero (with an
+explicit range), avoiding dynamic-offset and non-zero-offset alignment
+ambiguity. Sampled images and samplers are separate Vulkan descriptor types;
+the sampler is not implicitly combined with the image. The write methods
+reject foreign-device resources, closed resources, incompatible usages, and
+formats not accepted by the binding declaration. Descriptor sets must be
+closed before their pool, and pools before their layout. Keep every referenced
+GPU resource alive until submitted GPU work has completed; descriptor writes
+do not establish that lifetime automatically.
+
+These methods only populate descriptor sets. They do not bind the sets to a
+pipeline or command buffer, and they do not provide a compute pipeline or
+dispatch path.
+
 ## Shared RenderPearl command encoder path
 
 The existing MinecraftFullscreenPass.Batch owns the stable frontend
