@@ -147,6 +147,8 @@ Acceptance criteria:
 - [x] Expose lease-scoped backend-neutral buffer upload and buffer-to-buffer copy operations, typed graph buffer slots, and unified frame-batch transfers.
 - [x] Support explicit MAP_WRITE allocations through scoped RenderPearl mapped views; reject mapped writes during an active Shandy GPU batch to preserve command ordering.
 - [x] Execute standalone COPY_SOURCE → COPY_DESTINATION graph passes in the shared native command batch, including whole-buffer and explicitly bounded subrange copies with compile-time bounds validation; multi-buffer transfer passes remain pending.
+- [x] Derive backend-neutral buffer write-to-read barrier plans from the SSA producer/consumer schedule and expose them through the unified prepared/allocated graph.
+- [ ] Translate graph-derived buffer barrier plans into native Vulkan command-buffer barriers; add queue-family ownership transfers and texture layout transitions only when supported by the actual execution path.
 - [x] Define a common immutable shader binding layout for uniform/storage buffers, sampled/storage textures, samplers, access modes, visibility, and deterministic binding locations.
 - [x] Resolve shader binding layouts against unified graph slots and validate stage visibility, access intent, resource usage, texture format, and minimum buffer size.
 - [x] Compile the RenderPearl-supported uniform-buffer and combined-image-sampler subset into matching Fabric/NeoForge pipeline layouts and bind graph resources by shader uniform name; storage bindings and independent samplers remain unsupported.
@@ -155,7 +157,9 @@ Acceptance criteria:
 - [x] Define a loader-neutral compute pipeline descriptor with compute-only binding visibility and validated workgroup dimensions; native pipeline compilation and dispatch remain pending.
 - [x] Add a common compute pipeline runtime with source-generation leases, newest-request-wins compilation publication, and dispatch-scoped pipeline lifetime.
 - [x] Resolve logical compute workload extents into backend-limit-checked workgroup counts, including rounded-up edge groups; native pipeline compilation, binding, synchronization, and dispatch remain pending.
-- [x] Define an optional native compute execution-provider contract with device limits, batched dispatch/barriers, and GPU-completion-based pipeline retention; no stock Fabric/NeoForge provider exists yet.
+- [x] Define an optional native compute execution-provider contract with device limits, batched dispatch/barriers, and GPU-completion-based pipeline retention.
+- [x] Add a constrained Fabric/NeoForge Vulkan path for caller-supplied SPIR-V pipeline creation, descriptor-set binding, and dispatch recording through RenderPearl's active encoder when graphics and compute share a queue family.
+- [ ] Integrate the Vulkan path with `ComputePipelineRuntime`, native device-limit queries, graph resource binding, graph-derived barriers, and completion-aware retention of all descriptor-referenced resources; keep compute capabilities disabled until verified.
 - [x] Retain unified graph texture/buffer leases alongside compute pipeline leases until the native backend's GPU-completion stage settles; release on both successful and failed completion.
 - [x] Map graph color/depth attachment LOAD, CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors, with dedicated previous-version inputs for LOAD.
 - [x] Add loader-neutral configurable color/depth/stencil attachment clear values and map them to RenderPearl clear descriptors.
