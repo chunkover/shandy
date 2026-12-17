@@ -39,7 +39,7 @@ final class FabricGpuBackend extends AbstractRenderBackend {
     private boolean probeExecuted;
     private boolean probeFailed;
 
-    private static BackendCapabilities capabilities() {
+    private static BackendCapabilities initialCapabilities() {
         BackendCapabilities base = BackendCapabilities.of(
                 RenderCapability.CUSTOM_RENDER_PASSES,
                 RenderCapability.OFFSCREEN_RENDER_TARGETS,
@@ -56,7 +56,7 @@ final class FabricGpuBackend extends AbstractRenderBackend {
     }
 
     FabricGpuBackend() {
-        super(capabilities(),
+        super(initialCapabilities(),
                 new FabricRenderThreadExecutor(Minecraft.getInstance())
         );
     }
