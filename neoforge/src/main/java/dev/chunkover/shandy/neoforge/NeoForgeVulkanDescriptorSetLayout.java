@@ -11,6 +11,9 @@ import org.lwjgl.vulkan.VkDescriptorSetLayoutCreateInfo;
 
 import java.nio.LongBuffer;
 import java.util.Objects;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -24,11 +27,15 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
     private final long handle;
     private final int group;
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicInteger poolReferences = new AtomicInteger();
+    private final Map<Integer, Integer> descriptorCounts;
 
-    private NeoForgeVulkanDescriptorSetLayout(VulkanDevice device, long handle, int group) {
+    private NeoForgeVulkanDescriptorSetLayout(VulkanDevice device, long handle, int group,
+            Map<Integer, Integer> descriptorCounts) {
         this.device = device;
         this.handle = handle;
         this.group = group;
+        this.descriptorCounts = Map.copyOf(descriptorCounts);
     }
 
     public static NeoForgeVulkanDescriptorSetLayout create(ShaderBindingLayout layout, int group) {
@@ -38,6 +45,10 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
         VulkanDevice device = NeoForgeVulkanDeviceAccess.activeDevice().orElseThrow(
                 () -> new UnsupportedOperationException("Native descriptor layouts require active Vulkan"));
         var bindings = layout.bindings().stream().filter(binding -> binding.group() == group).toList();
+        Map<Integer, Integer> descriptorCounts = new LinkedHashMap<>();
+        for (ShaderBindingLayout.Binding binding : bindings) {
+            descriptorCounts.merge(descriptorType(binding.kind()), 1, Math::addExact);
+        }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDescriptorSetLayoutBinding.Buffer nativeBindings =
@@ -58,11 +69,11 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
             if (result != VK10.VK_SUCCESS) {
                 throw new IllegalStateException("vkCreateDescriptorSetLayout failed with VkResult " + result);
             }
-            return new NeoForgeVulkanDescriptorSetLayout(device, output.get(0), group);
+            return new NeoForgeVulkanDescriptorSetLayout(device, output.get(0), group, descriptorCounts);
         }
     }
 
-    private static int descriptorType(ShaderBindingLayout.Kind kind) {
+    static int descriptorType(ShaderBindingLayout.Kind kind) {
         return switch (kind) {
             case UNIFORM_BUFFER -> VK10.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
             case STORAGE_BUFFER -> VK10.VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -97,10 +108,29 @@ public final class NeoForgeVulkanDescriptorSetLayout implements AutoCloseable {
         return group;
     }
 
+    Map<Integer, Integer> descriptorCounts() {
+        return descriptorCounts;
+    }
+
+    void retainPool() {
+        RenderSystem.assertOnRenderThread();
+        if (closed.get()) throw new IllegalStateException("Vulkan descriptor-set layout is closed");
+        poolReferences.incrementAndGet();
+    }
+
+    void releasePool() {
+        RenderSystem.assertOnRenderThread();
+        int remaining = poolReferences.decrementAndGet();
+        if (remaining < 0) throw new IllegalStateException("Descriptor layout pool reference underflow");
+    }
+
     @Override
     public void close() {
         RenderSystem.assertOnRenderThread();
         if (closed.get()) return;
+        if (poolReferences.get() != 0) {
+            throw new IllegalStateException("Cannot close descriptor-set layout while descriptor pools are alive");
+        }
         if (NeoForgeVulkanDeviceAccess.activeDevice().orElse(null) != device) {
             throw new IllegalStateException(
                     "Cannot destroy Vulkan descriptor-set layout after its owning device became inactive");
