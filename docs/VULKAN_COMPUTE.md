@@ -33,6 +33,7 @@ var set = pool.allocateSet();
 
 FabricRenderGraphs.writeVulkanBufferDescriptor(pool, set, 0, uniformBuffer, uniformBuffer.size());
 FabricRenderGraphs.writeVulkanSampledImageDescriptor(pool, set, 1, textureView);
+FabricRenderGraphs.writeVulkanStorageImageDescriptor(pool, set, 3, storageImageView);
 FabricRenderGraphs.writeVulkanSamplerDescriptor(pool, set, 2, sampler);
 ```
 
@@ -40,6 +41,24 @@ The NeoForge facade uses the same calls with `NeoForgeRenderGraphs` and
 `NeoForgeVulkanDescriptorPool`. The sample is illustrative: the binding
 numbers and resource kinds must exactly match the selected group in the
 `ShaderBindingLayout`.
+
+A storage image can be allocated on the active Vulkan device with the
+Shandy-only marker and then viewed normally:
+
+```java
+GpuTexture storageTexture = device.createTexture(
+    "example storage image",
+    VulkanStorageTextureUsage.MARKER,
+    GpuFormat.RGBA16_FLOAT,
+    width, height, 1, 1
+);
+GpuTextureView storageImageView = device.createTextureView(storageTexture);
+```
+
+The marker is translated to `VK_IMAGE_USAGE_STORAGE_BIT` by the loader's
+Vulkan-only mixin. The current adapter supports RGBA8 and RGBA16F storage
+images; depth storage images and OpenGL fallback are rejected. Keep both the
+texture and its view alive until GPU work has completed.
 
 Buffer descriptors currently bind the full buffer from offset zero (with an
 explicit range), avoiding dynamic-offset and non-zero-offset alignment
@@ -51,13 +70,15 @@ closed before their pool, and pools before their layout. Keep every referenced
 GPU resource alive until submitted GPU work has completed; descriptor writes
 do not establish that lifetime automatically.
 
-These methods only populate descriptor sets. They do not bind the sets to a
-pipeline or command buffer, and they do not provide a compute pipeline or
-dispatch path.
+The descriptor write methods only populate descriptor sets. The separate
+`recordVulkanComputeDispatch` API binds a supplied compute pipeline and its
+descriptor sets into a command buffer and records dispatch. Neither API
+integrates the common `ComputePipelineRuntime` or automatically retains
+descriptor-referenced resources through GPU completion.
 
 ## Buffer memory dependency planning
 
-`BufferBarrierPlanner.plan(compiledBufferGraph)` derives barriers between graph-produced buffer versions and their consumers. It currently covers compute storage writes, transfer writes, and consumers declared as storage, uniform, vertex, index, indirect, or copy-source reads. Version-zero imported resources have no graph producer state, so their importers remain responsible for external synchronization. The plan is backend-neutral and can be inspected before allocation; `UnifiedRenderGraphRuntime.PreparedGraph.bufferBarrierPlan()` and the corresponding allocated-graph accessor return the plan derived from the merged unified pass schedule. This is planning only: Vulkan `vkCmdPipelineBarrier` recording, queue ownership transfers, and texture/image layout transitions are not yet generated automatically.
+`BufferBarrierPlanner.plan(compiledBufferGraph)` derives barriers between graph-produced buffer versions and their consumers. It currently covers compute storage writes, transfer writes, and consumers declared as storage, uniform, vertex, index, indirect, or copy-source reads. Version-zero imported resources have no graph producer state, so their importers remain responsible for external synchronization. The plan is backend-neutral and can be inspected before allocation; `UnifiedRenderGraphRuntime.PreparedGraph.bufferBarrierPlan()` and the corresponding allocated-graph accessor return the plan derived from the merged unified pass schedule. Fabric and NeoForge record supported native Vulkan `VkBufferMemoryBarrier` and `VkImageMemoryBarrier` commands from these plans in the unified graph submission. Texture plans include initial storage-image layout transitions and track layouts across ordered consumers. Queue ownership transfers and external version-zero image initial-layout declarations remain importer responsibilities.
 
 ## Compute dispatch recording
 
