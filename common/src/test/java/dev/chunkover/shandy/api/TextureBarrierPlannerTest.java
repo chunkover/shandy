@@ -1,0 +1,136 @@
+package dev.chunkover.shandy.api;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TextureBarrierPlannerTest {
+    @Test
+    void plansColorAttachmentWriteToSampledReadAndLayoutTransition() {
+        var color = new RenderResourceDescriptor("test:color", RenderResourceDescriptor.Format.RGBA8,
+                64, 64, 1,
+                Set.of(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT, RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var write = new VersionedRenderGraph.Pass("test:write", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor())));
+        var read = new VersionedRenderGraph.Pass("test:read", List.of(
+                new VersionedRenderGraph.InputSlot("color",
+                        new VersionedRenderGraph.ResourceVersion("test:color", 1),
+                        VersionedRenderGraph.SlotType.anyColor())), List.of());
+
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(color), List.of(read, write)));
+        var barrier = TextureBarrierPlanner.plan(compiled).beforePass("test:read").getFirst();
+
+        assertEquals("test:write", barrier.producerPass());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.COLOR_ATTACHMENT_OUTPUT),
+                barrier.sourceStages());
+        assertEquals(TextureBarrierPlanner.Access.COLOR_ATTACHMENT_WRITE.bit(), barrier.sourceAccess());
+        assertEquals(TextureBarrierPlanner.Layout.COLOR_ATTACHMENT_OPTIMAL, barrier.oldLayout());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.VERTEX_SHADER,
+                TextureBarrierPlanner.PipelineStage.FRAGMENT_SHADER), barrier.destinationStages());
+        assertEquals(TextureBarrierPlanner.Access.SHADER_READ.bit(), barrier.destinationAccess());
+        assertEquals(TextureBarrierPlanner.Layout.SHADER_READ_ONLY_OPTIMAL, barrier.newLayout());
+        assertTrue(barrier.changesLayout());
+    }
+
+    @Test
+    void plansDepthAttachmentLoadDependencyWithoutChangingLayout() {
+        var depth = new RenderResourceDescriptor("test:depth", RenderResourceDescriptor.Format.DEPTH32F,
+                64, 64, 1, Set.of(RenderResourceDescriptor.Usage.DEPTH_ATTACHMENT),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var produce = new VersionedRenderGraph.Pass("test:produce_depth", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("depth",
+                        new VersionedRenderGraph.ResourceVersion("test:depth", 1),
+                        new VersionedRenderGraph.SlotType(Set.of(RenderResourceDescriptor.Format.DEPTH32F), 64, 64, 1))));
+        var load = new VersionedRenderGraph.Pass("test:load_depth", List.of(
+                new VersionedRenderGraph.InputSlot("previous",
+                        new VersionedRenderGraph.ResourceVersion("test:depth", 1),
+                        new VersionedRenderGraph.SlotType(Set.of(RenderResourceDescriptor.Format.DEPTH32F), 64, 64, 1),
+                        VersionedRenderGraph.InputAccess.ATTACHMENT_LOAD)), List.of(
+                new VersionedRenderGraph.OutputSlot("next",
+                        new VersionedRenderGraph.ResourceVersion("test:depth", 2),
+                        new VersionedRenderGraph.SlotType(Set.of(RenderResourceDescriptor.Format.DEPTH32F), 64, 64, 1),
+                        new VersionedRenderGraph.AttachmentOps(VersionedRenderGraph.AttachmentLoadOp.LOAD,
+                                VersionedRenderGraph.AttachmentStoreOp.STORE))));
+
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(depth), List.of(load, produce)));
+        var barrier = TextureBarrierPlanner.plan(compiled).beforePass("test:load_depth").getFirst();
+
+        assertEquals(TextureBarrierPlanner.Layout.DEPTH_STENCIL_ATTACHMENT_OPTIMAL, barrier.oldLayout());
+        assertEquals(TextureBarrierPlanner.Layout.DEPTH_STENCIL_ATTACHMENT_OPTIMAL, barrier.newLayout());
+        assertFalse(barrier.changesLayout());
+        assertEquals(TextureBarrierPlanner.Access.DEPTH_STENCIL_ATTACHMENT_READ.bit()
+                        | TextureBarrierPlanner.Access.DEPTH_STENCIL_ATTACHMENT_WRITE.bit(),
+                barrier.destinationAccess());
+    }
+
+    @Test
+    void plansComputeStorageWriteToStorageReadInGeneralLayout() {
+        var storage = new RenderResourceDescriptor("test:storage", RenderResourceDescriptor.Format.RGBA16F,
+                32, 32, 1, Set.of(RenderResourceDescriptor.Usage.STORAGE),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var write = new VersionedRenderGraph.Pass("test:compute_write", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("output",
+                        new VersionedRenderGraph.ResourceVersion("test:storage", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        VersionedRenderGraph.AttachmentOps.storageWrite())),
+                VersionedRenderGraph.PassKind.COMPUTE);
+        var read = new VersionedRenderGraph.Pass("test:compute_read", List.of(
+                new VersionedRenderGraph.InputSlot("input",
+                        new VersionedRenderGraph.ResourceVersion("test:storage", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        VersionedRenderGraph.InputAccess.STORAGE_READ)), List.of(),
+                VersionedRenderGraph.PassKind.COMPUTE);
+
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(storage), List.of(read, write)));
+        var barrier = TextureBarrierPlanner.plan(compiled).beforePass("test:compute_read").getFirst();
+
+        assertEquals(TextureBarrierPlanner.Layout.GENERAL, barrier.oldLayout());
+        assertEquals(TextureBarrierPlanner.Layout.GENERAL, barrier.newLayout());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.COMPUTE_SHADER), barrier.sourceStages());
+        assertEquals(List.of(TextureBarrierPlanner.PipelineStage.COMPUTE_SHADER), barrier.destinationStages());
+    }
+
+    @Test
+    void leavesExternallySeededVersionZeroStateToImporter() {
+        var imported = new RenderResourceDescriptor("test:external", RenderResourceDescriptor.Format.RGBA8,
+                32, 32, 1, Set.of(RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.IMPORTED);
+        var read = new VersionedRenderGraph.Pass("test:read", List.of(
+                new VersionedRenderGraph.InputSlot("input",
+                        new VersionedRenderGraph.ResourceVersion("test:external", 0),
+                        VersionedRenderGraph.SlotType.anyColor())), List.of());
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(imported), List.of(read)));
+        assertTrue(TextureBarrierPlanner.plan(compiled).barriers().isEmpty());
+    }
+
+    @Test
+    void rejectsConsumptionOfDiscardedAttachmentVersion() {
+        var color = new RenderResourceDescriptor("test:discarded", RenderResourceDescriptor.Format.RGBA8,
+                16, 16, 1,
+                Set.of(RenderResourceDescriptor.Usage.COLOR_ATTACHMENT, RenderResourceDescriptor.Usage.SAMPLED),
+                RenderResourceDescriptor.Ownership.PERSISTENT);
+        var write = new VersionedRenderGraph.Pass("test:write", List.of(), List.of(
+                new VersionedRenderGraph.OutputSlot("output",
+                        new VersionedRenderGraph.ResourceVersion("test:discarded", 1),
+                        VersionedRenderGraph.SlotType.anyColor(),
+                        new VersionedRenderGraph.AttachmentOps(VersionedRenderGraph.AttachmentLoadOp.CLEAR,
+                                VersionedRenderGraph.AttachmentStoreOp.DISCARD))));
+        var read = new VersionedRenderGraph.Pass("test:read", List.of(
+                new VersionedRenderGraph.InputSlot("input",
+                        new VersionedRenderGraph.ResourceVersion("test:discarded", 1),
+                        VersionedRenderGraph.SlotType.anyColor())), List.of());
+        var compiled = VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(color), List.of(read, write)));
+        assertThrows(IllegalArgumentException.class, () -> TextureBarrierPlanner.plan(compiled));
+    }
+}
