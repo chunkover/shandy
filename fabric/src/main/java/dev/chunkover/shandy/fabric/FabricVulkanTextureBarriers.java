@@ -6,6 +6,7 @@ import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanGpuTextureView;
 import dev.chunkover.shandy.api.TextureBarrierPlanner;
+import dev.chunkover.shandy.runtime.VulkanStorageTextureUsage;
 import dev.chunkover.shandy.fabric.mixin.VulkanGpuTextureViewAccessor;
 import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
 import org.lwjgl.system.MemoryStack;
@@ -82,6 +83,12 @@ final class FabricVulkanTextureBarriers {
                         || barrier.newLayout() == TextureBarrierPlanner.Layout.SHADER_READ_ONLY_OPTIMAL) {
                     if ((usage & com.mojang.renderpearl.api.textures.GpuTexture.USAGE_TEXTURE_BINDING) == 0) {
                         throw new IllegalArgumentException("Shader-read layout requires TEXTURE_BINDING texture usage");
+                    }
+                }
+                if (barrier.oldLayout() == TextureBarrierPlanner.Layout.GENERAL
+                        || barrier.newLayout() == TextureBarrierPlanner.Layout.GENERAL) {
+                    if ((usage & VulkanStorageTextureUsage.MARKER) == 0) {
+                        throw new IllegalArgumentException("GENERAL layout requires a Shandy Vulkan storage texture");
                     }
                 }
 
