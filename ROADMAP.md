@@ -151,7 +151,7 @@ Acceptance criteria:
 - [x] Derive backend-neutral buffer write-to-read barrier plans from the SSA producer/consumer schedule and expose them through the unified prepared/allocated graph.
 - [x] Translate graph-derived buffer barrier plans into native Vulkan `VkBufferMemoryBarrier` command buffers before graph consumer passes; use ordered native Vulkan copy command buffers for graph transfer producers.
 - [x] Derive backend-neutral texture image-memory dependencies and old/new layouts from the versioned graph, including attachment, sampled, and storage access paths.
-- [x] Translate graph-derived texture barrier plans into native Vulkan `VkImageMemoryBarrier` commands before consumer passes, including tracked old/new layouts across ordered consumers.
+- [x] Translate graph-derived texture barrier plans into native Vulkan `VkImageMemoryBarrier` commands before producer/consumer passes, including initial storage-image `UNDEFINED` → `GENERAL` transitions and tracked old/new layouts across ordered consumers.
 - [ ] Add queue-family ownership transfers and external-resource initial-layout declarations. Current native synchronization requires RenderPearl's graphics queue; compute-stage barriers require a shared graphics/compute queue family.
 - [x] Define a common immutable shader binding layout for uniform/storage buffers, sampled/storage textures, samplers, access modes, visibility, and deterministic binding locations.
 - [x] Resolve shader binding layouts against unified graph slots and validate stage visibility, access intent, resource usage, texture format, and minimum buffer size.
