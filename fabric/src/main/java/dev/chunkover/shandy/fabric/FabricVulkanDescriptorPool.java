@@ -102,6 +102,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         ensureActive();
         Objects.requireNonNull(set, "set");
         Objects.requireNonNull(buffer, "buffer");
+        if (set.ownerPool() != this) throw new IllegalArgumentException("Descriptor set belongs to a different pool");
         long setHandle = set.handle();
         ShaderBindingLayout.Binding declaration = layout.binding(binding);
         int type = FabricVulkanDescriptorSetLayout.descriptorType(declaration.kind());
@@ -175,6 +176,10 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
 
         private SetHandle(long set) {
             this.set = set;
+        }
+
+        private FabricVulkanDescriptorPool ownerPool() {
+            return FabricVulkanDescriptorPool.this;
         }
 
         public long handle() {
