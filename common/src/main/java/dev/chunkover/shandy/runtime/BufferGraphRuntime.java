@@ -47,15 +47,14 @@ public final class BufferGraphRuntime {
             if (!compiled.resources().isEmpty() || !compiled.orderedPasses().isEmpty()) {
                 required.add(RenderCapability.BUFFER_RESOURCES);
             }
-            if (compiled.orderedPasses().stream().anyMatch(
-                    pass -> pass.kind() == VersionedBufferGraph.PassKind.COMPUTE)
-                    || compiled.resources().stream().anyMatch(d ->
-                            d.usages().contains(BufferResourceDescriptor.Usage.STORAGE))) {
-                required.add(RenderCapability.STORAGE_RESOURCES);
-            }
-            if (compiled.orderedPasses().stream().anyMatch(
-                    pass -> pass.kind() == VersionedBufferGraph.PassKind.COMPUTE)) {
+            boolean hasComputePass = compiled.orderedPasses().stream().anyMatch(
+                    pass -> pass.kind() == VersionedBufferGraph.PassKind.COMPUTE);
+            boolean hasStorageBuffers = compiled.resources().stream().anyMatch(d ->
+                    d.usages().contains(BufferResourceDescriptor.Usage.STORAGE));
+            if (hasStorageBuffers) required.add(RenderCapability.STORAGE_BUFFER_RESOURCES);
+            if (hasComputePass) {
                 required.add(RenderCapability.COMPUTE_PASSES);
+                required.add(RenderCapability.STORAGE_RESOURCES);
             }
             return Set.copyOf(required);
         }
