@@ -74,6 +74,9 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
             if (layout.deviceIdentity() != device) {
                 throw new IllegalArgumentException("Descriptor set layout belongs to a different Vulkan device");
             }
+            if (!layout.supportsComputeStage()) {
+                throw new IllegalArgumentException("Every binding in a compute pipeline layout must include COMPUTE visibility");
+            }
         }
 
         List<FabricVulkanDescriptorSetLayout> retained = new ArrayList<>();
