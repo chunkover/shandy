@@ -10,6 +10,7 @@ import dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkBufferMemoryBarrier;
+import org.lwjgl.vulkan.VkBufferCopy;
 
 import java.util.List;
 import java.util.Objects;
@@ -30,9 +31,8 @@ final class FabricVulkanBufferBarriers {
 
         VulkanDevice device = FabricVulkanDeviceAccess.activeDevice().orElseThrow(
                 () -> new UnsupportedOperationException("Graph buffer barriers require the active Vulkan backend"));
-        if (FabricVulkanDeviceAccess.activeSharedGraphicsComputeEncoder().orElse(null) != encoder) {
-            throw new UnsupportedOperationException(
-                    "Graph buffer barriers require the active shared graphics/compute queue-family encoder");
+        if (FabricVulkanDeviceAccess.activeGraphicsEncoder().orElse(null) != encoder) {
+            throw new UnsupportedOperationException("Graph buffer barriers require the active graphics encoder");
         }
 
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -41,6 +41,13 @@ final class FabricVulkanBufferBarriers {
             int destinationStages = 0;
             int index = 0;
             for (BufferBarrierPlanner.Barrier barrier : barriers) {
+                if (barrier.sourceStage() == BufferBarrierPlanner.PipelineStage.COMPUTE_SHADER
+                        || barrier.destinationStages().contains(BufferBarrierPlanner.PipelineStage.COMPUTE_SHADER)) {
+                    if (FabricVulkanDeviceAccess.activeSharedGraphicsComputeEncoder().orElse(null) != encoder) {
+                        throw new UnsupportedOperationException(
+                                "Compute-stage barriers require a shared graphics/compute queue family");
+                    }
+                }
                 var bound = context.bufferInputs().values().stream()
                         .filter(input -> input.version().equals(barrier.resource()))
                         .findFirst()
@@ -73,6 +80,71 @@ final class FabricVulkanBufferBarriers {
             var commandBuffer = encoder.allocateAndBeginTransientCommandBuffer();
             VK10.vkCmdPipelineBarrier(commandBuffer, sourceStages, destinationStages, 0,
                     null, nativeBarriers, null);
+            encoder.execute(commandBuffer);
+        }
+    }
+
+    /** Records a standalone graph buffer copy directly into the ordered Vulkan submission. */
+    static void recordTransfer(VulkanCommandEncoder encoder, UnifiedRenderGraphExecutor.PassContext context) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(encoder, "encoder");
+        Objects.requireNonNull(context, "context");
+        var pass = context.pass().bufferPass().orElseThrow(
+                () -> new IllegalArgumentException("Expected a buffer transfer pass"));
+        if (context.pass().texturePass().isPresent()
+                || pass.kind() != dev.chunkover.shandy.api.VersionedBufferGraph.PassKind.TRANSFER
+                || pass.inputs().size() != 1 || pass.outputs().size() != 1) {
+            throw new IllegalArgumentException("Native Vulkan transfer requires one standalone source and destination");
+        }
+        var input = pass.inputs().getFirst();
+        var output = pass.outputs().getFirst();
+        var sourceBound = context.bufferInput(input.name());
+        var destinationBound = context.bufferOutput(output.name());
+        Object sourceValue = sourceBound.nativeBuffer();
+        Object destinationValue = destinationBound.nativeBuffer();
+        if (!(sourceValue instanceof VulkanGpuBuffer.Direct source)
+                || !(destinationValue instanceof VulkanGpuBuffer.Direct destination)) {
+            throw new UnsupportedOperationException("Native Vulkan transfer requires direct Vulkan buffers");
+        }
+        VulkanDevice device = FabricVulkanDeviceAccess.activeDevice().orElseThrow(
+                () -> new UnsupportedOperationException("Native Vulkan transfer requires the active Vulkan backend"));
+        if (encoder != FabricVulkanDeviceAccess.activeGraphicsEncoder().orElse(null)) {
+            throw new IllegalStateException("Unexpected Vulkan encoder");
+        }
+        if (((dev.chunkover.shandy.fabric.mixin.VulkanGpuBufferDirectAccessor) source).shandy$getDevice() != device
+                || ((dev.chunkover.shandy.fabric.mixin.VulkanGpuBufferDirectAccessor) destination).shandy$getDevice() != device) {
+            throw new IllegalArgumentException("Transfer buffers belong to a different Vulkan device");
+        }
+        if (source.isClosed() || destination.isClosed()) {
+            throw new IllegalStateException("Cannot transfer using a closed Vulkan buffer");
+        }
+        long sourceOffset = 0L;
+        long destinationOffset = 0L;
+        long length;
+        if (pass.transferRegion().isPresent()) {
+            var region = pass.transferRegion().get();
+            sourceOffset = region.sourceOffset();
+            destinationOffset = region.destinationOffset();
+            length = region.length();
+        } else {
+            length = sourceBound.descriptor().byteSize();
+            if (length != destinationBound.descriptor().byteSize()) {
+                throw new IllegalArgumentException("Whole-buffer transfer requires equal buffer sizes");
+            }
+        }
+        if (sourceOffset > sourceBound.descriptor().byteSize()
+                || length > sourceBound.descriptor().byteSize() - sourceOffset
+                || destinationOffset > destinationBound.descriptor().byteSize()
+                || length > destinationBound.descriptor().byteSize() - destinationOffset) {
+            throw new IllegalArgumentException("Native transfer range exceeds its declared buffer");
+        }
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var copy = VkBufferCopy.calloc(1, stack)
+                    .srcOffset(sourceOffset)
+                    .dstOffset(destinationOffset)
+                    .size(length);
+            var commandBuffer = encoder.allocateAndBeginTransientCommandBuffer();
+            VK10.vkCmdCopyBuffer(commandBuffer, source.vkBuffer(), destination.vkBuffer(), copy);
             encoder.execute(commandBuffer);
         }
     }
