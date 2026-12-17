@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -43,9 +44,10 @@ class ComputeExecutionBackendTest {
 
         var graph = computeGraph();
         var execution = runtime.beginExecution();
+        var releasedResources = new AtomicInteger();
         var graphScope = UnifiedRenderGraphExecutor.executeScoped(graph, null, null,
-                (version, descriptor) -> new ResourceLease<>(new Object(), () -> {}),
-                (version, descriptor) -> new ResourceLease<>(new Object(), () -> {}),
+                (version, descriptor) -> new ResourceLease<>(new Object(), releasedResources::incrementAndGet),
+                (version, descriptor) -> new ResourceLease<>(new Object(), releasedResources::incrementAndGet),
                 context -> {
                     var dispatch = execution.dispatch(context, new ComputeDispatch.Extent(17, 9, 3));
                     assertEquals(new ComputeDispatch.WorkgroupCount(3, 3, 2), dispatch.workgroups());
@@ -53,16 +55,17 @@ class ComputeExecutionBackendTest {
                 });
 
         var completion = backend.completion;
-        execution.submit();
-        graphScope.close();
+        execution.submit(graphScope);
         runtime.close();
         assertFalse(pipeline.closed);
+        assertEquals(0, releasedResources.get());
         assertEquals(1, backend.batch.dispatchCount);
         assertEquals(Set.of(ComputeExecutionBackend.Barrier.STORAGE_TEXTURE), backend.batch.barriers);
         assertTrue(backend.batch.closed);
 
         completion.complete(null);
         assertTrue(pipeline.closed);
+        assertEquals(1, releasedResources.get());
         repository.close();
     }
 
