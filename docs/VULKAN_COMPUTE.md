@@ -55,7 +55,7 @@ native compute execution.
 ## Compute source validation
 
 The common compute local-size validator now resolves object-like integer macros
-that are defined before the layout(in) declaration. It supports nested
+that are defined before the compute local-size layout declaration. It supports nested
 macro references, parentheses, unary signs, checked +, -, *, /, and %
 operations, decimal/octal/hexadecimal integer literals, and the GLSL unsigned
 integer suffix. The resolved values must be positive 32-bit integers and must
