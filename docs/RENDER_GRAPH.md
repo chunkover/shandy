@@ -311,7 +311,7 @@ cannot be routed into the current fullscreen-only native executor.
 The common runtime now has a standalone typed buffer allocation contract.
 `BufferResourceDescriptor` declares a namespaced ID, byte size, binding
 alignment, usage set (`UNIFORM`, `STORAGE`, `VERTEX`, `INDEX`,
-`INDIRECT`, `COPY_SOURCE`, and `COPY_DESTINATION`), and lifetime
+`INDIRECT`, `COPY_SOURCE`, `COPY_DESTINATION`, and `MAP_WRITE`), and lifetime
 (`TRANSIENT`, `PERSISTENT`, or `EXPORTED`). Alignment is a positive
 power-of-two binding constraint; it does not force the total allocation size
 to be a multiple of that alignment.
@@ -422,12 +422,14 @@ Operations are render-thread confined, require a ready backend with
 `BUFFER_RESOURCES`, and reject handles that do not resolve to buffer access
 objects.
 
-Fabric and NeoForge implement this contract with RenderPearl command encoders.
-Uploads require `COPY_DESTINATION`; copies require `COPY_SOURCE` on the
-source and `COPY_DESTINATION` on the destination. Both buffers must belong to
-the same native device. Transfer helpers submit their own command encoder and
-are not yet merged into render-graph frame batching. They do not provide CPU
-readback or synchronization with arbitrary in-flight graphics work.
+Fabric and NeoForge implement this contract with RenderPearl buffers.
+Uploads use the command encoder when `COPY_DESTINATION` is declared. A
+`MAP_WRITE` buffer can instead be updated through RenderPearl's scoped mapped
+view; this path is synchronous and is rejected while a Shandy command batch is
+active so it cannot be reordered around recorded GPU work. Copies require
+`COPY_SOURCE` on the source and `COPY_DESTINATION` on the destination. Both
+buffers must belong to the same native device. Transfer helpers do not provide
+CPU readback or synchronization with arbitrary in-flight graphics work.
 
 
 ## Typed versioned buffer graphs
