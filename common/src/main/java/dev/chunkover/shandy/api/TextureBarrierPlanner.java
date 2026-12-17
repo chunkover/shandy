@@ -55,15 +55,15 @@ public final class TextureBarrierPlanner {
     private static State sourceState(VersionedRenderGraph.Pass pass,
             VersionedRenderGraph.OutputSlot output, RenderResourceDescriptor descriptor) {
         if (pass.kind() == VersionedRenderGraph.PassKind.COMPUTE) {
-            return new State(List.of(PipelineStage.COMPUTE_SHADER), Access.SHADER_WRITE, Layout.GENERAL);
+            return new State(List.of(PipelineStage.COMPUTE_SHADER), Access.SHADER_WRITE.bit(), Layout.GENERAL);
         }
         if (descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F) {
             return new State(List.of(PipelineStage.EARLY_FRAGMENT_TESTS,
                     PipelineStage.LATE_FRAGMENT_TESTS),
-                    Access.DEPTH_STENCIL_ATTACHMENT_WRITE, Layout.DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+                    Access.DEPTH_STENCIL_ATTACHMENT_WRITE.bit(), Layout.DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
         }
         return new State(List.of(PipelineStage.COLOR_ATTACHMENT_OUTPUT),
-                Access.COLOR_ATTACHMENT_WRITE, Layout.COLOR_ATTACHMENT_OPTIMAL);
+                Access.COLOR_ATTACHMENT_WRITE.bit(), Layout.COLOR_ATTACHMENT_OPTIMAL);
     }
 
     private static State destinationState(VersionedRenderGraph.Pass pass,
@@ -73,16 +73,16 @@ public final class TextureBarrierPlanner {
                     pass.kind() == VersionedRenderGraph.PassKind.COMPUTE
                             ? List.of(PipelineStage.COMPUTE_SHADER)
                             : List.of(PipelineStage.VERTEX_SHADER, PipelineStage.FRAGMENT_SHADER),
-                    Access.SHADER_READ, Layout.SHADER_READ_ONLY_OPTIMAL);
+                    Access.SHADER_READ.bit(), Layout.SHADER_READ_ONLY_OPTIMAL);
             case STORAGE_READ -> new State(List.of(PipelineStage.COMPUTE_SHADER),
-                    Access.SHADER_READ, Layout.GENERAL);
+                    Access.SHADER_READ.bit(), Layout.GENERAL);
             case ATTACHMENT_LOAD -> descriptor.format() == RenderResourceDescriptor.Format.DEPTH32F
                     ? new State(List.of(PipelineStage.EARLY_FRAGMENT_TESTS,
                             PipelineStage.LATE_FRAGMENT_TESTS),
-                            Access.DEPTH_STENCIL_ATTACHMENT_READ | Access.DEPTH_STENCIL_ATTACHMENT_WRITE,
+                            Access.DEPTH_STENCIL_ATTACHMENT_READ.bit() | Access.DEPTH_STENCIL_ATTACHMENT_WRITE.bit(),
                             Layout.DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                     : new State(List.of(PipelineStage.COLOR_ATTACHMENT_OUTPUT),
-                            Access.COLOR_ATTACHMENT_READ | Access.COLOR_ATTACHMENT_WRITE,
+                            Access.COLOR_ATTACHMENT_READ.bit() | Access.COLOR_ATTACHMENT_WRITE.bit(),
                             Layout.COLOR_ATTACHMENT_OPTIMAL);
         };
     }
