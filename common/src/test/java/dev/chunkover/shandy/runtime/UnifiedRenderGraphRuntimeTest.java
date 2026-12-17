@@ -192,13 +192,13 @@ class UnifiedRenderGraphRuntimeTest {
                         new VersionedRenderGraph.ResourceVersion("test:color", 1),
                         VersionedRenderGraph.SlotType.anyColor())), List.of());
         var signal = new BufferResourceDescriptor("test:signal", 128, 16,
-                Set.of(BufferResourceDescriptor.Usage.STORAGE),
+                Set.of(BufferResourceDescriptor.Usage.UNIFORM),
                 BufferResourceDescriptor.Lifetime.PERSISTENT);
         var bridge = new VersionedBufferGraph.Pass("test:read_color",
                 VersionedBufferGraph.PassKind.GRAPHICS,
                 List.of(new VersionedBufferGraph.InputSlot("signal",
                         new VersionedBufferGraph.BufferVersion("test:signal", 0),
-                        VersionedBufferGraph.ReadAccess.STORAGE)), List.of());
+                        VersionedBufferGraph.ReadAccess.UNIFORM)), List.of());
 
         var prepared = UnifiedRenderGraphRuntime.prepare(new UnifiedRenderGraph(
                 new VersionedRenderGraph(List.of(color), List.of(read, write)),
