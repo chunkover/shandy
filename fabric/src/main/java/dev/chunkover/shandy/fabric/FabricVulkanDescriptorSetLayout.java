@@ -100,11 +100,13 @@ public final class FabricVulkanDescriptorSetLayout implements AutoCloseable {
     @Override
     public void close() {
         RenderSystem.assertOnRenderThread();
-        if (!closed.compareAndSet(false, true)) return;
+        if (closed.get()) return;
         if (FabricVulkanDeviceAccess.activeDevice().orElse(null) != device) {
             throw new IllegalStateException(
                     "Cannot destroy Vulkan descriptor-set layout after its owning device became inactive");
         }
-        VK10.vkDestroyDescriptorSetLayout(device.vkDevice(), handle, null);
+        if (closed.compareAndSet(false, true)) {
+            VK10.vkDestroyDescriptorSetLayout(device.vkDevice(), handle, null);
+        }
     }
 }
