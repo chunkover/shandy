@@ -56,8 +56,9 @@ native compute execution.
 
 The common compute local-size validator now resolves object-like integer macros
 that are defined before the compute local-size layout declaration. It supports nested
-macro references, parentheses, unary signs, checked +, -, *, /, and %
-operations, decimal/octal/hexadecimal integer literals, and the GLSL unsigned
+macro references, parentheses, unary signs, checked arithmetic, bitwise AND/OR/XOR,
+bitwise complement, shifts, continued preprocessor definitions, decimal/octal/hexadecimal
+integer literals, and the GLSL unsigned
 integer suffix. The resolved values must be positive 32-bit integers and must
 match the ComputePipelineDescriptor.
 
