@@ -20,13 +20,37 @@ VulkanQueue exposes its VkQueue and queue-family index. Its beginSubmit() API pr
 
 These APIs are enough to discover the Vulkan device and inspect queue topology. They are not, by themselves, a complete compute integration.
 
-## Why dispatch must not be bolted onto the current fullscreen batch
+## Shared RenderPearl command encoder path
 
-The existing MinecraftFullscreenPass.Batch owns a frontend CommandEncoder and submits it through RenderPearl. Its encoder is created lazily and shared by the graph's graphics and transfer recording. The public frontend contract does not expose the underlying Vulkan command buffer, the encoder's submission semaphore, or a GPU-completion fence.
+The existing MinecraftFullscreenPass.Batch owns the stable frontend
+CommandEncoder created by FrontendGpuDevice and submits it through RenderPearl.
+The frontend device delegates to the VulkanDevice-owned VulkanCommandEncoder.
+A client-side Mixin accessor now provides typed access to that backend encoder.
+The RenderPearl VulkanCommandEncoder exposes allocateAndBeginTransientCommandBuffer,
+execute, waitSemaphore, signalSemaphore, and createFence. This is a potential
+integration point for recording native commands into RenderPearl's own
+submission rather than creating a competing submission.
 
-Submitting a second, independently-created command buffer to the compute queue without coordinating it with RenderPearl can race graphics work and resource destruction. This is especially unsafe when graphics and compute share one VkQueue: Vulkan requires host-side external synchronization for queue access. Different queue families additionally require explicit semaphore ordering and, for exclusive resources, queue-family ownership transfers. A CPU-side "submit returned" event is not sufficient to release resources referenced by the GPU.
+The bridge is not yet wired into dispatch. Before using it, Shandy must verify
+the encoder's command-pool queue family and the exact lifecycle of command
+buffers allocated through allocateAndBeginTransientCommandBuffer. A graphics
+queue-family command buffer can contain compute commands only when that family
+supports compute; the reported topology allows the runtime to identify whether
+the graphics and compute roles share a family. If they do not, the implementation
+needs a distinct compute-family command pool and explicit semaphore ordering
+before graphics can consume its results. A shared queue also requires correct
+host-side queue synchronization; a separate queue handle does not remove the
+need for GPU ordering.
 
-Therefore, the first native provider must not call vkQueueSubmit or VulkanQueue.beginSubmit() until it has a verified synchronization bridge to the active RenderPearl encoder and a completion primitive that covers all submitted work.
+RenderPearl's GpuFence API provides awaitCompletion(timeoutNs), so a completion
+bridge may be built around the encoder's own fence. Its exact placement relative
+to command recording and submit, plus safe non-blocking completion observation,
+must be verified before graph and pipeline leases are released. A CPU-side
+"submit returned" event is not sufficient.
+
+Until these checks and runtime tests are complete, do not issue independent
+vkQueueSubmit calls or VulkanQueue.beginSubmit() from Shandy, and do not claim
+native compute execution.
 
 ## Required provider design
 
