@@ -165,6 +165,12 @@ public final class FabricRenderGraphs {
     }
 
     /** Writes a Vulkan sampler descriptor. */
+    public static void writeVulkanStorageImageDescriptor(
+            FabricVulkanDescriptorPool pool, FabricVulkanDescriptorPool.SetHandle set, int binding,
+            com.mojang.renderpearl.api.textures.GpuTextureView view) {
+        Objects.requireNonNull(pool, "pool").writeStorageImage(set, binding, view);
+    }
+
     public static void writeVulkanSamplerDescriptor(
             FabricVulkanDescriptorPool pool,
             FabricVulkanDescriptorPool.SetHandle set,
