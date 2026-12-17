@@ -305,25 +305,58 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
          * queue submission; the pipeline lease is released when it completes.
          */
         public CompletionStage<Void> submit() {
+            return submit(null);
+        }
+
+        /**
+         * Submits this batch while retaining all graph resource leases until
+         * GPU completion. The supplied scope is closed on both successful and
+         * failed completion; callers must not close it independently.
+         */
+        public CompletionStage<Void> submit(UnifiedRenderGraphExecutor.ExecutionScope graphResources) {
             ensureRecording();
             CompletionStage<Void> completion;
             try {
                 completion = Objects.requireNonNull(batch.submit(), "compute batch returned null completion");
             } catch (RuntimeException | Error failure) {
-                abort(failure);
+                abort(failure, graphResources);
                 throw failure;
             }
             submitted = true;
             closedScope = true;
-            CompletionStage<Void> settled = completion.whenComplete(
-                    (ignored, failure) -> pipeline.close());
+            CompletionStage<Void> settled = completion.handle((ignored, completionFailure) -> {
+                Throwable cleanupFailure = null;
+                if (graphResources != null) {
+                    try {
+                        graphResources.close();
+                    } catch (RuntimeException | Error failure) {
+                        cleanupFailure = failure;
+                    }
+                }
+                try {
+                    pipeline.close();
+                } catch (RuntimeException | Error failure) {
+                    if (cleanupFailure == null) cleanupFailure = failure;
+                    else cleanupFailure.addSuppressed(failure);
+                }
+                if (completionFailure != null) {
+                    if (cleanupFailure != null) completionFailure.addSuppressed(cleanupFailure);
+                    throw new java.util.concurrent.CompletionException(completionFailure);
+                }
+                if (cleanupFailure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+                if (cleanupFailure instanceof Error errorFailure) throw errorFailure;
+                return null;
+            });
             try {
                 batch.close();
             } catch (RuntimeException | Error closeFailure) {
-                // GPU completion still owns the pipeline lease; expose the
-                // close failure after that completion stage has settled.
-                return settled.thenCompose(ignored ->
-                        CompletableFuture.failedFuture(closeFailure));
+                return settled.handle((ignored, completionFailure) -> {
+                    if (completionFailure != null) {
+                        completionFailure.addSuppressed(closeFailure);
+                        throw new java.util.concurrent.CompletionException(completionFailure);
+                    }
+                    throw closeFailure;
+                });
             }
             return settled;
         }
@@ -335,11 +368,22 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
         }
 
         private void abort(Throwable primary) {
+            abort(primary, null);
+        }
+
+        private void abort(Throwable primary, UnifiedRenderGraphExecutor.ExecutionScope graphResources) {
             closedScope = true;
             try {
                 batch.close();
             } catch (RuntimeException | Error closeFailure) {
                 primary.addSuppressed(closeFailure);
+            }
+            if (graphResources != null) {
+                try {
+                    graphResources.close();
+                } catch (RuntimeException | Error closeFailure) {
+                    primary.addSuppressed(closeFailure);
+                }
             }
             try {
                 pipeline.close();
