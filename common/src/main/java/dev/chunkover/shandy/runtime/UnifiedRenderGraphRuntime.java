@@ -28,19 +28,23 @@ public final class UnifiedRenderGraphRuntime {
                 orderedBuffers, compiled.buffers().resources());
         var texturePrepared = RenderGraphRuntime.prepareCompiled(textureCompiled);
         var bufferPrepared = BufferGraphRuntime.prepareCompiled(bufferCompiled);
-        return new PreparedGraph(compiled, texturePrepared, bufferPrepared);
+        var bufferBarriers = dev.chunkover.shandy.api.BufferBarrierPlanner.plan(bufferCompiled);
+        return new PreparedGraph(compiled, texturePrepared, bufferPrepared, bufferBarriers);
     }
 
     public static final class PreparedGraph {
         private final UnifiedRenderGraphCompiler.CompiledGraph compiled;
         private final RenderGraphRuntime.PreparedGraph textures;
         private final BufferGraphRuntime.PreparedGraph buffers;
+        private final dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers;
 
         private PreparedGraph(UnifiedRenderGraphCompiler.CompiledGraph compiled,
-                RenderGraphRuntime.PreparedGraph textures, BufferGraphRuntime.PreparedGraph buffers) {
+                RenderGraphRuntime.PreparedGraph textures, BufferGraphRuntime.PreparedGraph buffers,
+                dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers) {
             this.compiled = compiled;
             this.textures = textures;
             this.buffers = buffers;
+            this.bufferBarriers = bufferBarriers;
         }
 
         public UnifiedRenderGraphCompiler.CompiledGraph compiled() { return compiled; }
@@ -53,6 +57,11 @@ public final class UnifiedRenderGraphRuntime {
         /** Transient buffer allocation plan derived from the merged pass order. */
         public dev.chunkover.shandy.api.BufferLifetimePlanner.Plan bufferAllocationPlan() {
             return buffers.allocationPlan();
+        }
+
+        /** Buffer memory dependencies derived from the merged graph pass order. */
+        public dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarrierPlan() {
+            return bufferBarriers;
         }
 
         public Set<RenderCapability> requiredCapabilities() {
@@ -81,7 +90,7 @@ public final class UnifiedRenderGraphRuntime {
             try {
                 BufferGraphRuntime.AllocatedGraph allocatedBuffers =
                         buffers.allocate(backend, bufferFactory);
-                return new AllocatedGraph(compiled, allocatedTextures, allocatedBuffers);
+                return new AllocatedGraph(compiled, allocatedTextures, allocatedBuffers, bufferBarriers);
             } catch (RuntimeException | Error failure) {
                 try {
                     allocatedTextures.close();
@@ -97,14 +106,17 @@ public final class UnifiedRenderGraphRuntime {
         private final UnifiedRenderGraphCompiler.CompiledGraph compiled;
         private final RenderGraphRuntime.AllocatedGraph<Object> textures;
         private final BufferGraphRuntime.AllocatedGraph buffers;
+        private final dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers;
         private final AtomicBoolean closed = new AtomicBoolean();
 
         private AllocatedGraph(UnifiedRenderGraphCompiler.CompiledGraph compiled,
                 RenderGraphRuntime.AllocatedGraph<Object> textures,
-                BufferGraphRuntime.AllocatedGraph buffers) {
+                BufferGraphRuntime.AllocatedGraph buffers,
+                dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarriers) {
             this.compiled = compiled;
             this.textures = textures;
             this.buffers = buffers;
+            this.bufferBarriers = bufferBarriers;
         }
 
         public UnifiedRenderGraphCompiler.CompiledGraph compiled() {
@@ -120,6 +132,12 @@ public final class UnifiedRenderGraphRuntime {
         public int bufferPhysicalAllocationCount() {
             ensureOpen();
             return buffers.physicalAllocationCount();
+        }
+
+        /** Buffer memory dependencies for the exact merged schedule being executed. */
+        public dev.chunkover.shandy.api.BufferBarrierPlanner.Plan bufferBarrierPlan() {
+            ensureOpen();
+            return bufferBarriers;
         }
 
         public UnifiedRenderGraphExecutor.ExecutionScope executeScoped(
