@@ -81,7 +81,7 @@ public final class ComputeShaderValidator {
                             name + " must resolve to a positive 32-bit integer");
                 }
                 dimensions[index] = (int) evaluated;
-            } catch (ExpressionException invalid) {
+            } catch (ExpressionException | ArithmeticException invalid) {
                 return failure(Code.NON_LITERAL_DIMENSION,
                         name + " is not a supported integer constant expression: " + invalid.getMessage());
             }
@@ -264,8 +264,9 @@ public final class ComputeShaderValidator {
                 int digits = cursor;
                 while (cursor < input.length() && isHex(input.charAt(cursor))) cursor++;
                 if (cursor == digits) throw error("hexadecimal literal has no digits");
+                int endDigits = cursor;
                 consumeUnsignedSuffix();
-                return parseLong(input.substring(digits - 2, cursor).replaceFirst("[uU]$", ""), 16);
+                return parseLong(input.substring(digits, endDigits), 16);
             }
             while (cursor < input.length() && Character.isDigit(input.charAt(cursor))) cursor++;
             int endDigits = cursor;
