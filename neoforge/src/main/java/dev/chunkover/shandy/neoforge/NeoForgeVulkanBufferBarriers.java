@@ -146,6 +146,10 @@ final class NeoForgeVulkanBufferBarriers {
                 || length > destinationBound.descriptor().byteSize() - destinationOffset) {
             throw new IllegalArgumentException("Native transfer range exceeds its declared buffer");
         }
+        if (((sourceOffset | destinationOffset | length) & 3L) != 0L) {
+            throw new IllegalArgumentException(
+                    "Vulkan buffer copy offsets and length must be four-byte aligned");
+        }
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var copy = VkBufferCopy.calloc(1, stack)
                     .srcOffset(sourceOffset)
