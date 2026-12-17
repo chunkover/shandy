@@ -167,8 +167,8 @@ class TextureBarrierPlannerTest {
                 new VersionedRenderGraph.InputSlot("input",
                         new VersionedRenderGraph.ResourceVersion("test:discarded", 1),
                         VersionedRenderGraph.SlotType.anyColor())), List.of());
-        var compiled = VersionedRenderGraphCompiler.compile(
-                new VersionedRenderGraph(List.of(color), List.of(read, write)));
-        assertThrows(IllegalArgumentException.class, () -> TextureBarrierPlanner.plan(compiled));
+        assertThrows(IllegalArgumentException.class, () -> VersionedRenderGraphCompiler.compile(
+                new VersionedRenderGraph(List.of(color), List.of(read, write))),
+                "The compiler must reject reads from a version whose producer discards its contents");
     }
 }
