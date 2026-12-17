@@ -45,6 +45,9 @@ public final class FabricVulkanDescriptorSetLayout implements AutoCloseable {
         VulkanDevice device = FabricVulkanDeviceAccess.activeDevice().orElseThrow(
                 () -> new UnsupportedOperationException("Native descriptor layouts require active Vulkan"));
         var bindings = layout.bindings().stream().filter(binding -> binding.group() == group).toList();
+        if (bindings.isEmpty()) {
+            throw new IllegalArgumentException("No shader bindings declared for descriptor group " + group);
+        }
         Map<Integer, Integer> descriptorCounts = new LinkedHashMap<>();
         for (ShaderBindingLayout.Binding binding : bindings) {
             descriptorCounts.merge(descriptorType(binding.kind()), 1, Math::addExact);
