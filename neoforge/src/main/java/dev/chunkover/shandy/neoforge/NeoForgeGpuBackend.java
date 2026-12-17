@@ -39,14 +39,24 @@ final class NeoForgeGpuBackend extends AbstractRenderBackend {
     private boolean probeExecuted;
     private boolean probeFailed;
 
-    NeoForgeGpuBackend() {
-        super(
-                BackendCapabilities.of(
+    private static BackendCapabilities capabilities() {
+        BackendCapabilities base = BackendCapabilities.of(
+                RenderCapability.CUSTOM_RENDER_PASSES,
+                RenderCapability.OFFSCREEN_RENDER_TARGETS,
+                RenderCapability.BUFFER_RESOURCES
+        );
+        return NeoForgeVulkanDeviceAccess.activeDevice().isPresent()
+                ? BackendCapabilities.of(
                         RenderCapability.CUSTOM_RENDER_PASSES,
                         RenderCapability.OFFSCREEN_RENDER_TARGETS,
                         RenderCapability.BUFFER_RESOURCES,
                         RenderCapability.STORAGE_BUFFER_RESOURCES
-                ),
+                )
+                : base;
+    }
+
+    NeoForgeGpuBackend() {
+        super(capabilities(),
                 new NeoForgeRenderThreadExecutor(Minecraft.getInstance())
         );
     }
