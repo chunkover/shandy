@@ -241,6 +241,29 @@ class ComputePipelineRuntimeTest {
         repository.close();
     }
 
+    @Test
+    void disposesCompiledCandidateWhenSourceSnapshotCleanupFails() {
+        var repository = new ShaderSourceRepository();
+        var cleanupFailure = new IllegalStateException("source snapshot cleanup failed");
+        repository.publish(sources("void main() {}"), () -> { throw cleanupFailure; });
+        var pipeline = new TestPipeline();
+        var compilation = new CompletableFuture<Optional<TestPipeline>>();
+        var runtime = new ComputePipelineRuntime<TestPipeline>(
+                repository, Runnable::run, Runnable::run, (ignored, source) -> compilation);
+
+        var reload = runtime.reload(descriptor());
+        repository.publish(sources("void main() { uint x = 1u; }"));
+        compilation.complete(Optional.of(pipeline));
+
+        var reported = assertThrows(java.util.concurrent.CompletionException.class, reload::join);
+        assertSame(cleanupFailure, reported.getCause());
+        assertTrue(pipeline.closed,
+                "a compiled candidate must be disposed when its source lease cannot be released");
+
+        runtime.close();
+        repository.close();
+    }
+
     private static final class TestPipeline implements AutoCloseable {
         private boolean closed;
         @Override public void close() { closed = true; }
