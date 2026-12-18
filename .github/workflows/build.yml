@@ -24,8 +24,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-
       - name: Build all loader variants
         run: ./gradlew build
 
