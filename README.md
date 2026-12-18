@@ -48,7 +48,8 @@ Important limits:
 - Call `enable()` and close the returned session on Minecraft's render thread. The current implementation owns a frame listener and per-frame GPU resources for the session.
 - Fabric has a user-confirmed visible fullscreen effect and ordered two-pass chain smoke test. The newly added blur and saturation shaders still need visual verification, and NeoForge runtime output remains unverified.
 - Render-stage coverage is incomplete. Fabric's current hook and NeoForge's current hook are not semantically identical final-frame stages.
-- A typed render-graph compiler/scheduler, high-level effect manager, broad render-domain support, and alternate-renderer compatibility testing remain future work.
+- A typed render-graph compiler, transient resource lifetime planner, unified texture/buffer scheduling model, and first native fullscreen color-pass execution path are implemented. The current native execution subset is intentionally narrow; general attachment semantics, broad render-domain support, and alternate-renderer compatibility remain incomplete.
+- Vulkan descriptor layouts, pools, descriptor writes, compute pipeline creation, and dispatch recording have implementation foundations, but end-to-end GPU compute output, queue-family ownership transfer, and device-format capability coverage have not been verified. These capabilities are not advertised as generally available.
 
 A successful Gradle build proves source and dependency compatibility for the build tasks; it does not prove that a rendering effect appears correctly in-game. See [ROADMAP.md](ROADMAP.md) and the design documents for milestone status and acceptance criteria.
 
