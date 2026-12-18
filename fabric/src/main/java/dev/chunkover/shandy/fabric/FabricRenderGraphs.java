@@ -161,6 +161,54 @@ public final class FabricRenderGraphs {
         return resolved;
     }
 
+    /**
+     * Allocates one descriptor set per pipeline group, writes the current graph
+     * pass bindings, records dispatch, then requests set retirement. The native
+     * dispatch reference defers actual set freeing until GPU completion.
+     */
+    public static ShaderBindingResolver.ResolvedBindings recordVulkanComputePass(
+            GpuDevice device,
+            CommandEncoder commandEncoder,
+            FabricVulkanComputePipeline pipeline,
+            ShaderBindingLayout bindingLayout,
+            UnifiedRenderGraphExecutor.PassContext context,
+            Map<String, ?> samplers,
+            List<FabricVulkanDescriptorPool> descriptorPools,
+            int groupsX, int groupsY, int groupsZ) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(descriptorPools, "descriptorPools");
+        List<FabricVulkanDescriptorPool.SetHandle> sets = new java.util.ArrayList<>(descriptorPools.size());
+        Throwable failure = null;
+        try {
+            for (FabricVulkanDescriptorPool pool : descriptorPools) {
+                sets.add(Objects.requireNonNull(pool, "descriptor pool").allocateSet());
+            }
+            ShaderBindingResolver.ResolvedBindings resolved =
+                    ShaderBindingResolver.resolve(bindingLayout, context, samplers);
+            for (int index = 0; index < descriptorPools.size(); index++) {
+                descriptorPools.get(index).writeResolvedBindings(sets.get(index), resolved);
+            }
+            recordVulkanComputeDispatch(device, commandEncoder, pipeline, sets,
+                    groupsX, groupsY, groupsZ);
+            return resolved;
+        } catch (RuntimeException | Error thrown) {
+            failure = thrown;
+            throw thrown;
+        } finally {
+            for (int index = sets.size() - 1; index >= 0; index--) {
+                try {
+                    sets.get(index).close();
+                } catch (RuntimeException | Error cleanup) {
+                    if (failure != null) {
+                        if (cleanup != failure) failure.addSuppressed(cleanup);
+                    } else {
+                        throw cleanup;
+                    }
+                }
+            }
+        }
+    }
+
     /** Creates a native Vulkan descriptor-set layout for one shader binding group. */
     public static FabricVulkanDescriptorSetLayout createVulkanDescriptorSetLayout(
             ShaderBindingLayout layout, int group) {
