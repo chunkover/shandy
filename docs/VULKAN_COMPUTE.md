@@ -250,3 +250,34 @@ resource's native view through `NativeBufferResourceAccess` or
 `TextureResourceAccess`; callers do not need to extract or retain the underlying
 RenderPearl object themselves. This keeps the graph allocation registered and
 alive for as long as the descriptor set may reference it.
+
+## Populating descriptor sets from graph bindings
+
+After a unified graph pass has been resolved with
+`ShaderBindingResolver.resolve(...)`, the loader facade can populate a
+Vulkan descriptor set directly:
+
+```java
+var resolved = ShaderBindingResolver.resolve(bindingLayout, passContext, samplers);
+FabricRenderGraphs.writeVulkanResolvedDescriptors(pool, set, resolved);
+```
+
+The NeoForge facade exposes the same method. Uniform and storage buffer
+ranges use the full logical buffer size; sampled and storage textures are
+unwrapped to their native Vulkan views; sampler bindings require native
+RenderPearl samplers. The descriptor set layout's declarations determine the
+binding numbers and descriptor kinds.
+
+This convenience path writes native descriptors but does not take ownership
+of graph leases. Keep the unified graph execution scope alive until the GPU
+submission has completed. The compute runtime's graph-aware submit path can
+own that scope through its completion stage. For resources not managed by a
+graph scope, use the descriptor-pool lease overloads so the set retains those
+leases through dispatch retirement.
+
+A single Vulkan descriptor cannot represent distinct input and output
+allocations for a `READ_WRITE` storage binding. The helper therefore accepts
+that access mode only when both SSA versions resolve to the same native
+allocation; otherwise it rejects the binding rather than silently binding
+only one side. Read-only and write-only storage bindings resolve their
+corresponding graph input or output respectively.
