@@ -428,8 +428,20 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             throw failure;
         }
         // Ownership transfers only after the native descriptor update succeeds.
+        // If the set rejects the transfer before installing it, release the incoming lease.
         // Cleanup of the previous lease cannot roll back the already-published descriptor.
-        throwLeaseCleanupFailure(set.replaceResourceLease(binding, resourceLease));
+        final Throwable cleanupFailure;
+        try {
+            cleanupFailure = set.replaceResourceLease(binding, resourceLease);
+        } catch (RuntimeException | Error transferFailure) {
+            try {
+                resourceLease.close();
+            } catch (RuntimeException | Error cleanupError) {
+                if (cleanupError != transferFailure) transferFailure.addSuppressed(cleanupError);
+            }
+            throw transferFailure;
+        }
+        throwLeaseCleanupFailure(cleanupFailure);
     }
 
     private static void throwLeaseCleanupFailure(Throwable failure) {
