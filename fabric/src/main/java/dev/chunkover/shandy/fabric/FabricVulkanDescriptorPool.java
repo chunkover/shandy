@@ -35,8 +35,9 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Owns a Vulkan descriptor pool sized for repeated allocations of one Shandy
- * descriptor-set layout. The pool owns every set allocated from it.
+ * Owns a Vulkan descriptor-pool family for one Shandy descriptor-set layout.
+ * When a native pool reaches its set capacity, the root transparently creates
+ * another pool with the same layout. The root owns every overflow pool and set.
  */
 public final class FabricVulkanDescriptorPool implements AutoCloseable {
     private final VulkanDevice device;
@@ -99,6 +100,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         }
     }
 
+    /** Allocates a set, creating an overflow native pool when necessary. */
     public SetHandle allocateSet() {
         RenderSystem.assertOnRenderThread();
         ensureActive();
