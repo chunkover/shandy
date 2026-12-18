@@ -379,28 +379,43 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             }
             submitted = true;
             closedScope = true;
-            CompletionStage<Void> settled = completion.handle((ignored, completionFailure) -> {
-                Throwable cleanupFailure = null;
-                if (graphResources != null) {
-                    try {
-                        graphResources.close();
-                    } catch (RuntimeException | Error failure) {
-                        cleanupFailure = failure;
+            CompletableFuture<Void> settled = new CompletableFuture<>();
+            completion.whenComplete((ignored, completionFailure) -> {
+                Runnable cleanup = () -> {
+                    Throwable cleanupFailure = null;
+                    if (graphResources != null) {
+                        try {
+                            graphResources.close();
+                        } catch (RuntimeException | Error failure) {
+                            cleanupFailure = failure;
+                        }
                     }
-                }
+                    try {
+                        pipeline.close();
+                    } catch (RuntimeException | Error failure) {
+                        if (cleanupFailure == null) cleanupFailure = failure;
+                        else addSuppressedSafely(cleanupFailure, failure);
+                    }
+
+                    if (completionFailure != null) {
+                        if (cleanupFailure != null) addSuppressedSafely(completionFailure, cleanupFailure);
+                        settled.completeExceptionally(completionFailure);
+                    } else if (cleanupFailure != null) {
+                        settled.completeExceptionally(cleanupFailure);
+                    } else {
+                        settled.complete(null);
+                    }
+                };
                 try {
-                    pipeline.close();
-                } catch (RuntimeException | Error failure) {
-                    if (cleanupFailure == null) cleanupFailure = failure;
-                    else cleanupFailure.addSuppressed(failure);
+                    // GPU completion may be observed on an arbitrary completion
+                    // thread. Graph leases and native pipeline references are
+                    // backend-owned resources and must be retired through the
+                    // configured render-thread disposal dispatcher.
+                    disposalDispatcher.accept(cleanup);
+                } catch (RuntimeException | Error dispatchFailure) {
+                    if (completionFailure != null) addSuppressedSafely(completionFailure, dispatchFailure);
+                    settled.completeExceptionally(completionFailure != null ? completionFailure : dispatchFailure);
                 }
-                if (completionFailure != null) {
-                    if (cleanupFailure != null) addSuppressedSafely(completionFailure, cleanupFailure);
-                    throw new java.util.concurrent.CompletionException(completionFailure);
-                }
-                if (cleanupFailure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
-                if (cleanupFailure instanceof Error errorFailure) throw errorFailure;
-                return null;
             });
             try {
                 batch.close();
