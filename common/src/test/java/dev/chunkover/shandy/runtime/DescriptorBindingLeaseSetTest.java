@@ -41,6 +41,30 @@ class DescriptorBindingLeaseSetTest {
     }
 
     @Test
+    void failedPreviousLeaseCleanupDoesNotLoseReplacement() {
+        DescriptorBindingLeaseSet leases = new DescriptorBindingLeaseSet();
+        IllegalStateException cleanupFailure = new IllegalStateException("old lease");
+        int[] replacementCloseCount = {0};
+
+        assertNull(leases.replace(4, () -> { throw cleanupFailure; }));
+        assertSame(cleanupFailure, leases.replace(4, () -> replacementCloseCount[0]++));
+
+        assertEquals(0, replacementCloseCount[0]);
+        assertNull(leases.closeAll());
+        assertEquals(1, replacementCloseCount[0]);
+    }
+
+    @Test
+    void clearingBindingRemovesLeaseEvenWhenCleanupFails() {
+        DescriptorBindingLeaseSet leases = new DescriptorBindingLeaseSet();
+        IllegalStateException cleanupFailure = new IllegalStateException("lease");
+        assertNull(leases.replace(3, () -> { throw cleanupFailure; }));
+
+        assertSame(cleanupFailure, leases.clear(3));
+        assertNull(leases.closeAll());
+    }
+
+    @Test
     void closeAllRunsInReverseOrderAndAggregatesFailures() {
         DescriptorBindingLeaseSet leases = new DescriptorBindingLeaseSet();
         List<String> closed = new ArrayList<>();
