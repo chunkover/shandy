@@ -289,51 +289,72 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
      */
     public void writeBuffer(SetHandle set, int binding, ResourceLease<?> resourceLease, long range) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        Object value = resourceLease.value();
-        Object nativeValue = value instanceof NativeBufferResourceAccess access
-                ? access.nativeBuffer() : value;
-        if (!(nativeValue instanceof GpuBuffer buffer)) {
-            throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU buffer");
-        }
-        writeBuffer(set, binding, buffer, range);
-        set.retainResourceLease(resourceLease);
+        writeWithLease(set, resourceLease, () -> {
+            Object value = resourceLease.value();
+            Object nativeValue = value instanceof NativeBufferResourceAccess access
+                    ? access.nativeBuffer() : value;
+            if (!(nativeValue instanceof GpuBuffer buffer)) {
+                throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU buffer");
+            }
+            writeBuffer(set, binding, buffer, range);
+        });
     }
 
     /** Transfers a Shandy resource lease to the descriptor set after writing a sampled image. */
     public void writeSampledImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        Object value = resourceLease.value();
-        Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
-        if (!(nativeValue instanceof GpuTextureView view)) {
-            throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
-        }
-        writeSampledImage(set, binding, view);
-        set.retainResourceLease(resourceLease);
+        writeWithLease(set, resourceLease, () -> {
+            Object value = resourceLease.value();
+            Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
+            if (!(nativeValue instanceof GpuTextureView view)) {
+                throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
+            }
+            writeSampledImage(set, binding, view);
+        });
     }
 
     /** Transfers a Shandy resource lease to the descriptor set after writing a storage image. */
     public void writeStorageImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        Object value = resourceLease.value();
-        Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
-        if (!(nativeValue instanceof GpuTextureView view)) {
-            throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
-        }
-        writeStorageImage(set, binding, view);
-        set.retainResourceLease(resourceLease);
+        writeWithLease(set, resourceLease, () -> {
+            Object value = resourceLease.value();
+            Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
+            if (!(nativeValue instanceof GpuTextureView view)) {
+                throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
+            }
+            writeStorageImage(set, binding, view);
+        });
     }
 
     /** Transfers a Shandy resource lease to the descriptor set after writing a sampler. */
     public void writeSampler(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        Object value = resourceLease.value();
-        if (!(value instanceof GpuSampler sampler)) {
-            throw new IllegalArgumentException("Resource lease does not contain a GPU sampler");
-        }
-        writeSampler(set, binding, sampler);
-        set.retainResourceLease(resourceLease);
+        writeWithLease(set, resourceLease, () -> {
+            Object value = resourceLease.value();
+            if (!(value instanceof GpuSampler sampler)) {
+                throw new IllegalArgumentException("Resource lease does not contain a GPU sampler");
+            }
+            writeSampler(set, binding, sampler);
+        });
     }
 
+
+    private static void writeWithLease(SetHandle set, ResourceLease<?> resourceLease, Runnable write) {
+        Objects.requireNonNull(set, "set");
+        Objects.requireNonNull(resourceLease, "resourceLease");
+        Objects.requireNonNull(write, "write");
+        try {
+            write.run();
+            set.retainResourceLease(resourceLease);
+        } catch (RuntimeException | Error failure) {
+            try {
+                resourceLease.close();
+            } catch (RuntimeException | Error cleanupFailure) {
+                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
 
     /**
      * Writes every declared descriptor from graph-resolved bindings.
