@@ -470,6 +470,10 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
             throw new IllegalArgumentException("Descriptor set belongs to a different pool");
         }
         set.ensureWritable();
+        // A resolved binding write is a whole-set replacement, not a sequence
+        // of independently publishable updates. If any binding fails, the set
+        // must remain non-dispatchable until a complete replacement succeeds.
+        set.beginResolvedBindingsUpdate();
         for (ShaderBindingLayout.Binding declaration : layout.bindings()) {
             switch (declaration.kind()) {
                 case UNIFORM_BUFFER -> {
@@ -658,6 +662,13 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                         + writtenBindings.cardinality() + " of " + layout.bindings().size() + " bindings");
             }
             dispatchReferences = Math.incrementExact(dispatchReferences);
+        }
+
+        /** Invalidates completeness before a multi-binding resolved rewrite. */
+        void beginResolvedBindingsUpdate() {
+            RenderSystem.assertOnRenderThread();
+            ensureWritable();
+            writtenBindings.clear();
         }
 
         private void markWritten(int binding) {
