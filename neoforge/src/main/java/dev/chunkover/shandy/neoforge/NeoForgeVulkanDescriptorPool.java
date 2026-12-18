@@ -377,7 +377,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     /** Transfers a Shandy resource lease to the descriptor set after writing a sampled image. */
     public void writeSampledImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        writeWithLease(set, resourceLease, () -> {
+        writeWithLease(set, binding, resourceLease, () -> {
             Object value = resourceLease.value();
             Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
             if (!(nativeValue instanceof GpuTextureView view)) {
@@ -390,7 +390,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     /** Transfers a Shandy resource lease to the descriptor set after writing a storage image. */
     public void writeStorageImage(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        writeWithLease(set, resourceLease, () -> {
+        writeWithLease(set, binding, resourceLease, () -> {
             Object value = resourceLease.value();
             Object nativeValue = value instanceof TextureResourceAccess access ? access.view() : value;
             if (!(nativeValue instanceof GpuTextureView view)) {
@@ -403,7 +403,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     /** Transfers a Shandy resource lease to the descriptor set after writing a sampler. */
     public void writeSampler(SetHandle set, int binding, ResourceLease<?> resourceLease) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        writeWithLease(set, resourceLease, () -> {
+        writeWithLease(set, binding, resourceLease, () -> {
             Object value = resourceLease.value();
             if (!(value instanceof GpuSampler sampler)) {
                 throw new IllegalArgumentException("Resource lease does not contain a GPU sampler");
