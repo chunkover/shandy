@@ -329,3 +329,22 @@ contents. This is intentional: graph resource identities and transient aliases
 may change between executions. Pool capacity must account for the maximum
 number of dispatches that can remain in flight simultaneously. A pool is not
 automatically grown; exhaustion is reported to the caller.
+
+## Device compute limits
+
+Shandy captures the selected RenderPearl physical device's compute limits during
+Vulkan device construction. The values are copied immediately, so they do not
+depend on the lifetime of RenderPearl's temporary physical-device wrapper.
+
+Loader entry points expose the queried values through
+`FabricRenderGraphs.activeVulkanComputeLimits()` and
+`NeoForgeRenderGraphs.activeVulkanComputeLimits()`. The result is empty when
+Vulkan is not the active backend. It includes per-axis maximum workgroup size,
+maximum invocations per workgroup, and per-axis maximum workgroup dispatch
+count. Native dispatch recording rejects zero, negative, or over-limit group
+counts before retaining resources or recording commands.
+
+These limits are queried device properties, not conservative defaults. They
+do not by themselves advertise Shandy compute capability or prove successful
+GPU execution; compute capability flags remain disabled pending end-to-end
+runtime verification.
