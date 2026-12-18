@@ -194,6 +194,53 @@ class ComputePipelineRuntimeTest {
         repository.close();
     }
 
+    @Test
+    void defersPipelineRetirementWhenRecordingBatchCloseFailsAfterSubmission() {
+        var repository = new ShaderSourceRepository();
+        repository.publish(sources("void main() {}"));
+        var pipeline = new TestPipeline();
+        var completion = new CompletableFuture<Void>();
+        var closeFailure = new IllegalStateException("recording batch cleanup failed");
+        ComputeExecutionBackend<TestPipeline> backend = new ComputeExecutionBackend<>() {
+            @Override public dev.chunkover.shandy.api.ComputeLimits limits() {
+                return dev.chunkover.shandy.api.ComputeLimits.conservativeDefaults();
+            }
+            @Override public CompletableFuture<Optional<TestPipeline>> compile(
+                    ComputePipelineDescriptor ignored, ShaderProgramPreprocessor.StageSource source) {
+                return CompletableFuture.completedFuture(Optional.of(pipeline));
+            }
+            @Override public Batch<TestPipeline> beginBatch() {
+                return new Batch<>() {
+                    @Override public void dispatch(TestPipeline ignored,
+                            dev.chunkover.shandy.api.ComputeDispatch dispatch,
+                            ShaderBindingResolver.ResolvedBindings bindings) {}
+                    @Override public void memoryBarrier(Set<Barrier> barriers) {}
+                    @Override public java.util.concurrent.CompletionStage<Void> submit() {
+                        return completion;
+                    }
+                    @Override public void close() { throw closeFailure; }
+                };
+            }
+        };
+        var runtime = new ComputePipelineRuntime<TestPipeline>(
+                repository, Runnable::run, Runnable::run, backend);
+
+        assertTrue(runtime.reload(descriptor()).join().published());
+        var gpuCompletion = runtime.beginExecution().submit();
+        assertFalse(gpuCompletion.toCompletableFuture().isDone(),
+                "batch cleanup failure must not release resources before GPU completion");
+        runtime.close();
+        assertFalse(pipeline.closed, "in-flight pipeline must survive cache retirement");
+
+        completion.complete(null);
+        var reported = assertThrows(java.util.concurrent.CompletionException.class,
+                () -> gpuCompletion.toCompletableFuture().join());
+        assertSame(closeFailure, reported.getCause());
+        assertTrue(pipeline.closed, "pipeline lease must be released after GPU completion");
+
+        repository.close();
+    }
+
     private static final class TestPipeline implements AutoCloseable {
         private boolean closed;
         @Override public void close() { closed = true; }
