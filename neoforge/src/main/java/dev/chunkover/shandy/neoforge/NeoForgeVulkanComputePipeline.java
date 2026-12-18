@@ -275,6 +275,7 @@ public final class NeoForgeVulkanComputePipeline implements AutoCloseable {
         private final NeoForgeVulkanComputePipeline pipeline;
         private final List<NeoForgeVulkanDescriptorPool.SetHandle> sets;
         private boolean retired;
+        private final AtomicBoolean retirementScheduled = new AtomicBoolean();
 
         private DispatchRetirement(NeoForgeVulkanComputePipeline pipeline,
                 List<NeoForgeVulkanDescriptorPool.SetHandle> sets) {
@@ -284,6 +285,21 @@ public final class NeoForgeVulkanComputePipeline implements AutoCloseable {
 
         @Override
         public void destroy() {
+            if (!RenderSystem.isOnRenderThread()) {
+                if (retirementScheduled.compareAndSet(false, true)) {
+                    try {
+                        RenderSystem.recordRenderCall(this::destroyOnRenderThread);
+                    } catch (RuntimeException | Error schedulingFailure) {
+                        retirementScheduled.set(false);
+                        throw schedulingFailure;
+                    }
+                }
+                return;
+            }
+            destroyOnRenderThread();
+        }
+
+        private void destroyOnRenderThread() {
             RenderSystem.assertOnRenderThread();
             if (retired) return;
             retired = true;
