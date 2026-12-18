@@ -281,3 +281,34 @@ that access mode only when both SSA versions resolve to the same native
 allocation; otherwise it rejects the binding rather than silently binding
 only one side. Read-only and write-only storage bindings resolve their
 corresponding graph input or output respectively.
+
+## Dispatching directly from a unified graph pass
+
+Fabric and NeoForge expose `recordVulkanComputePass(...)` to connect graph
+binding resolution, descriptor writes, and native dispatch in one call from a
+unified graph pass recorder:
+
+```java
+FabricRenderGraphs.execute(allocatedGraph, textureResolver, bufferResolver,
+    (device, encoder, pass) -> {
+        if (pass.pass().id().equals("example:compute")) {
+            FabricRenderGraphs.recordVulkanComputePass(
+                device, encoder, computePipeline, bindingLayout, pass,
+                samplers, descriptorPools, descriptorSets, groupsX, groupsY, groupsZ);
+        }
+    });
+```
+
+The helper resolves the pass against `ShaderBindingLayout`, populates each
+descriptor set group from its matching pool, then records the compute dispatch.
+Descriptor sets must be supplied in the same contiguous group order used to
+create the compute pipeline. The graph executor transfers its resource leases
+to RenderPearl's submission-retirement queue on Vulkan, so transient graph
+allocations remain alive until the GPU has completed the submission. If
+recording or submission fails, the transferred leases are released on the
+failure path. This lifetime guarantee applies to the native Vulkan graph
+executor; it is not a general GPU fence API for arbitrary external submissions.
+
+The helper does not infer dispatch dimensions. The caller remains responsible
+for choosing workgroup counts that cover the intended workload and for declaring
+all resource dependencies in the graph so the barrier planner can order access.
