@@ -31,6 +31,7 @@ import org.lwjgl.vulkan.VkDescriptorSetAllocateInfo;
 
 import java.nio.LongBuffer;
 import java.util.Map;
+import java.util.BitSet;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -569,6 +570,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         private int dispatchReferences;
         private boolean nativeFreed;
         private final java.util.List<AutoCloseable> resourceLeases = new java.util.ArrayList<>();
+        private final BitSet writtenBindings = new BitSet();
 
         private SetHandle(long set) {
             this.set = set;
@@ -604,7 +606,23 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         void retainForDispatch() {
             RenderSystem.assertOnRenderThread();
             handle();
+            if (writtenBindings.cardinality() != layout.bindings().size()) {
+                throw new IllegalStateException("Cannot dispatch an incomplete descriptor set; written "
+                        + writtenBindings.cardinality() + " of " + layout.bindings().size() + " bindings");
+            }
             dispatchReferences = Math.incrementExact(dispatchReferences);
+        }
+
+        private void markWritten(int binding) {
+            RenderSystem.assertOnRenderThread();
+            ensureWritable();
+            writtenBindings.set(binding);
+        }
+
+        public boolean isComplete() {
+            RenderSystem.assertOnRenderThread();
+            handle();
+            return writtenBindings.cardinality() == layout.bindings().size();
         }
 
         void releaseFromDispatch() {
