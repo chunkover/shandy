@@ -24,8 +24,38 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
       - name: Build all loader variants
-        run: ./gradlew build
+        shell: bash
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3; do
+            log_file="$(mktemp)"
+            set +e
+            ./gradlew build 2>&1 | tee "$log_file"
+            build_status=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$build_status" -eq 0 ]; then
+              rm -f "$log_file"
+              exit 0
+            fi
+
+            if ! grep -Eiq 'status code: (429|5[0-9][0-9])|HTTP (429|5[0-9][0-9])|temporarily unavailable|connection reset|read timed out' "$log_file"; then
+              rm -f "$log_file"
+              exit "$build_status"
+            fi
+
+            rm -f "$log_file"
+            if [ "$attempt" -eq 3 ]; then
+              echo "Build failed after $attempt attempts due to transient repository/network errors."
+              exit "$build_status"
+            fi
+
+            delay=$((attempt * 20))
+            echo "Transient dependency/network failure; retrying in ${delay}s (attempt $((attempt + 1))/3)."
+            sleep "$delay"
+          done
 
       - name: Execute consumer example staging tasks
         run: ./gradlew :fabric:stageCommunityEffectExampleForClient :neoforge:stageCommunityEffectExampleForClient
@@ -52,4 +82,3 @@ jobs:
 
       - name: Verify NeoForge client launch task
         run: ./gradlew :neoforge:runClient --dry-run
-
