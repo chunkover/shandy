@@ -83,3 +83,21 @@ class DescriptorBindingLeaseSetTest {
         assertNull(leases.closeAll());
     }
 }
+
+    @Test
+    void closeAllContinuesWhenMultipleLeasesThrowTheSameFailureInstance() {
+        DescriptorBindingLeaseSet leases = new DescriptorBindingLeaseSet();
+        IllegalStateException sharedFailure = new IllegalStateException("shared cleanup failure");
+        List<String> closed = new ArrayList<>();
+
+        leases.replace(0, () -> { closed.add("first"); throw sharedFailure; });
+        leases.replace(1, () -> { closed.add("second"); throw sharedFailure; });
+        leases.replace(2, () -> closed.add("third"));
+
+        Throwable failure = assertDoesNotThrow(leases::closeAll);
+
+        assertSame(sharedFailure, failure);
+        assertEquals(0, failure.getSuppressed().length);
+        assertEquals(List.of("third", "second", "first"), closed);
+        assertNull(leases.closeAll());
+    }
