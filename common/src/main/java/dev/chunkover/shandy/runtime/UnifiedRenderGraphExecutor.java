@@ -128,15 +128,10 @@ public final class UnifiedRenderGraphExecutor {
             TextureResolver resolver, List<ResourceLease<Object>> leases) {
         var descriptor = descriptors.get(version.resourceId());
         if (descriptor == null) throw new IllegalArgumentException("Unknown texture resource: " + version);
-        ResourceLease<Object> lease;
-        if (descriptor.ownership() == RenderResourceDescriptor.Ownership.TRANSIENT) {
-            if (allocations == null) throw new IllegalStateException("Texture transient allocations missing: " + version);
-            lease = allocations.acquire(version);
-        } else {
-            lease = Objects.requireNonNull(resolver.acquire(version, descriptor), "Texture resolver returned null");
-        }
+        ResourceLease<Object> lease = acquireTextureLease(version, descriptor, allocations, resolver);
         leases.add(lease);
-        return new BoundTexture(version, descriptor, lease);
+        return new BoundTexture(version, descriptor, lease,
+                () -> acquireTextureLease(version, descriptor, allocations, resolver));
     }
 
     private static BoundBuffer acquireBuffer(VersionedBufferGraph.BufferVersion version,
@@ -145,17 +140,31 @@ public final class UnifiedRenderGraphExecutor {
             BufferResolver resolver, List<ResourceLease<Object>> leases) {
         var descriptor = descriptors.get(version.resourceId());
         if (descriptor == null) throw new IllegalArgumentException("Unknown buffer resource: " + version);
-        ResourceLease<Object> lease;
-        if (descriptor.lifetime() == BufferResourceDescriptor.Lifetime.TRANSIENT) {
-            if (allocations == null) throw new IllegalStateException("Buffer transient allocations missing: " + version);
-            lease = allocations.acquire(version);
-        } else {
-            lease = Objects.requireNonNull(resolver.acquire(version, descriptor), "Buffer resolver returned null");
-        }
+        ResourceLease<Object> lease = acquireBufferLease(version, descriptor, allocations, resolver);
         leases.add(lease);
-        return new BoundBuffer(version, descriptor, lease);
+        return new BoundBuffer(version, descriptor, lease,
+                () -> acquireBufferLease(version, descriptor, allocations, resolver));
     }
 
+    private static ResourceLease<Object> acquireTextureLease(VersionedRenderGraph.ResourceVersion version,
+            RenderResourceDescriptor descriptor, RenderGraphRuntime.AllocatedGraph<Object> allocations,
+            TextureResolver resolver) {
+        if (descriptor.ownership() == RenderResourceDescriptor.Ownership.TRANSIENT) {
+            if (allocations == null) throw new IllegalStateException("Texture transient allocations missing: " + version);
+            return allocations.acquire(version);
+        }
+        return Objects.requireNonNull(resolver.acquire(version, descriptor), "Texture resolver returned null");
+    }
+
+    private static ResourceLease<Object> acquireBufferLease(VersionedBufferGraph.BufferVersion version,
+            BufferResourceDescriptor descriptor, BufferGraphRuntime.AllocatedGraph allocations,
+            BufferResolver resolver) {
+        if (descriptor.lifetime() == BufferResourceDescriptor.Lifetime.TRANSIENT) {
+            if (allocations == null) throw new IllegalStateException("Buffer transient allocations missing: " + version);
+            return allocations.acquire(version);
+        }
+        return Objects.requireNonNull(resolver.acquire(version, descriptor), "Buffer resolver returned null");
+    }
     private static void closeLeases(List<ResourceLease<Object>> leases, Throwable primary) {
         RuntimeException cleanup = null;
         for (int i = leases.size() - 1; i >= 0; i--) {
@@ -211,11 +220,19 @@ public final class UnifiedRenderGraphExecutor {
         private final VersionedRenderGraph.ResourceVersion version;
         private final RenderResourceDescriptor descriptor;
         private final ResourceLease<Object> lease;
+        private final java.util.function.Supplier<ResourceLease<Object>> leaseFactory;
         private BoundTexture(VersionedRenderGraph.ResourceVersion v, RenderResourceDescriptor d,
-                ResourceLease<Object> l) { version=v; descriptor=d; lease=l; }
+                ResourceLease<Object> l, java.util.function.Supplier<ResourceLease<Object>> leaseFactory) {
+            version=v; descriptor=d; lease=l; this.leaseFactory=leaseFactory;
+        }
         public VersionedRenderGraph.ResourceVersion version() { return version; }
         public RenderResourceDescriptor descriptor() { return descriptor; }
         public Object value() { return lease.value(); }
+        /** Acquires an independent lease suitable for retaining a descriptor through GPU completion. */
+        public ResourceLease<Object> retainLease() {
+            lease.value();
+            return Objects.requireNonNull(leaseFactory.get(), "Texture lease factory returned null");
+        }
         /** Returns the native texture view, unwrapping backend-owned texture resources. */
         public Object view() {
             Object resource = lease.value();
@@ -226,11 +243,19 @@ public final class UnifiedRenderGraphExecutor {
         private final VersionedBufferGraph.BufferVersion version;
         private final BufferResourceDescriptor descriptor;
         private final ResourceLease<Object> lease;
+        private final java.util.function.Supplier<ResourceLease<Object>> leaseFactory;
         private BoundBuffer(VersionedBufferGraph.BufferVersion v, BufferResourceDescriptor d,
-                ResourceLease<Object> l) { version=v; descriptor=d; lease=l; }
+                ResourceLease<Object> l, java.util.function.Supplier<ResourceLease<Object>> leaseFactory) {
+            version=v; descriptor=d; lease=l; this.leaseFactory=leaseFactory;
+        }
         public VersionedBufferGraph.BufferVersion version() { return version; }
         public BufferResourceDescriptor descriptor() { return descriptor; }
         public Object value() { return lease.value(); }
+        /** Acquires an independent lease suitable for retaining a descriptor through GPU completion. */
+        public ResourceLease<Object> retainLease() {
+            lease.value();
+            return Objects.requireNonNull(leaseFactory.get(), "Buffer lease factory returned null");
+        }
         /** Returns the backend-neutral upload/copy interface when this binding is a Shandy GPU buffer. */
         public BufferResourceAccess access() {
             Object resource = lease.value();
