@@ -348,6 +348,10 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
             SetHandle set, dev.chunkover.shandy.runtime.ShaderBindingResolver.ResolvedBindings resolved) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(resolved, "resolved");
+        Objects.requireNonNull(set, "set");
+        if (set.ownerPool() != this) {
+            throw new IllegalArgumentException("Descriptor set belongs to a different pool");
+        }
         set.ensureWritable();
         for (ShaderBindingLayout.Binding declaration : layout.bindings()) {
             switch (declaration.kind()) {
