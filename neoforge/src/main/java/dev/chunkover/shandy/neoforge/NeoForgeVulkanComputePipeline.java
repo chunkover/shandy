@@ -181,6 +181,9 @@ public final class NeoForgeVulkanComputePipeline implements AutoCloseable {
         if (encoder != activeEncoder) {
             throw new IllegalArgumentException("Command encoder is not the active RenderPearl device encoder");
         }
+        NeoForgeVulkanDeviceAccess.activeComputeLimits().orElseThrow(
+                () -> new IllegalStateException("Active Vulkan device has no captured compute limits"))
+                .validateWorkgroupCount(groupsX, groupsY, groupsZ);
         if (descriptorSets.size() != setLayouts.size()) {
             throw new IllegalArgumentException("Expected " + setLayouts.size()
                     + " descriptor sets, got " + descriptorSets.size());
