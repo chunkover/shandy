@@ -149,6 +149,13 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             return publication.submit(leasedCompilation)
                     .thenApply(published -> new ReloadResult(published, List.of(), Optional.empty()));
         } catch (RuntimeException | Error failure) {
+            // Submission can race runtime shutdown. If the coordinator rejected
+            // the future, it never assumes ownership of a successfully compiled
+            // candidate, so retire that candidate here instead of leaking it.
+            leasedCompilation.whenComplete((candidate, compilationFailure) -> {
+                if (compilationFailure == null) disposeCandidate(candidate, failure);
+                else addSuppressedSafely(failure, unwrapCompletionFailure(compilationFailure));
+            });
             return CompletableFuture.failedFuture(failure);
         }
     }
@@ -224,7 +231,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
     }
 
     private static void addSuppressedSafely(Throwable primary, Throwable secondary) {
-        if (primary != secondary) primary.addSuppressed(secondary);
+        if (primary != null && primary != secondary) primary.addSuppressed(secondary);
     }
 
     private static void closeLease(ShaderSourceRepository.SnapshotLease lease, Throwable failure) {
