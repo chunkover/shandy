@@ -200,39 +200,40 @@ public final class NeoForgeVulkanComputePipeline implements AutoCloseable {
         // completion of the submission that contains this dispatch.
         retainForDispatch();
         List<NeoForgeVulkanDescriptorPool.SetHandle> retainedSets = new ArrayList<>();
+        DispatchRetirement retirement = new DispatchRetirement(this, retainedSets);
         try {
             for (NeoForgeVulkanDescriptorPool.SetHandle set : descriptorSets) {
                 set.retainForDispatch();
                 retainedSets.add(set);
             }
-            encoder.queueForDestroy(new DispatchRetirement(this, retainedSets));
-        } catch (RuntimeException | Error failure) {
-            for (int i = retainedSets.size() - 1; i >= 0; i--) {
-                try { retainedSets.get(i).releaseFromDispatch(); }
-                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            encoder.queueForDestroy(retirement);
+
+            // Queue registration and native command recording are one
+            // transaction: a recording failure must not strand dispatch refs.
+            VkCommandBuffer commandBuffer = encoder.allocateAndBeginTransientCommandBuffer();
+            VK10.vkCmdBindPipeline(commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            if (!descriptorSets.isEmpty()) {
+                try (MemoryStack stack = MemoryStack.stackPush()) {
+                    LongBuffer handles = stack.mallocLong(descriptorSets.size());
+                    for (NeoForgeVulkanDescriptorPool.SetHandle set : descriptorSets) {
+                        handles.put(set.handle());
+                    }
+                    handles.flip();
+                    VK10.vkCmdBindDescriptorSets(
+                            commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE,
+                            pipelineLayout, 0, handles, null);
+                }
             }
-            try { releaseFromDispatch(); }
-            catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+            VK10.vkCmdDispatch(commandBuffer, groupsX, groupsY, groupsZ);
+            encoder.execute(commandBuffer);
+        } catch (RuntimeException | Error failure) {
+            try {
+                retirement.destroy();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            }
             throw failure;
         }
-
-        // All Java-side validation and retirement registration are complete.
-        VkCommandBuffer commandBuffer = encoder.allocateAndBeginTransientCommandBuffer();
-        VK10.vkCmdBindPipeline(commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-        if (!descriptorSets.isEmpty()) {
-            try (MemoryStack stack = MemoryStack.stackPush()) {
-                LongBuffer handles = stack.mallocLong(descriptorSets.size());
-                for (NeoForgeVulkanDescriptorPool.SetHandle set : descriptorSets) {
-                    handles.put(set.handle());
-                }
-                handles.flip();
-                VK10.vkCmdBindDescriptorSets(
-                        commandBuffer, VK10.VK_PIPELINE_BIND_POINT_COMPUTE,
-                        pipelineLayout, 0, handles, null);
-            }
-        }
-        VK10.vkCmdDispatch(commandBuffer, groupsX, groupsY, groupsZ);
-        encoder.execute(commandBuffer);
     }
 
     private void retainForDispatch() {
