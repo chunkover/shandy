@@ -141,11 +141,12 @@ class ComputePipelineRuntimeTest {
         assertFalse(pipeline.closed, "pipeline must remain alive while GPU work is in flight");
         assertFalse(gpuCompletion.toCompletableFuture().isDone());
 
+        runtime.close(); // Retire cache ownership while the submitted dispatch still holds its lease.
+        assertFalse(pipeline.closed, "cache retirement must not destroy an in-flight pipeline");
         completion.complete(null);
         gpuCompletion.toCompletableFuture().join();
         assertTrue(pipeline.closed, "pipeline should retire after GPU completion");
 
-        runtime.close();
         repository.close();
     }
 
@@ -182,13 +183,14 @@ class ComputePipelineRuntimeTest {
         assertTrue(runtime.reload(descriptor()).join().published());
         var gpuCompletion = runtime.beginExecution().submit();
         assertFalse(pipeline.closed);
+        runtime.close();
+        assertFalse(pipeline.closed, "cache retirement must wait for failed in-flight work to settle");
 
         completion.completeExceptionally(new IllegalStateException("GPU execution failed"));
         assertThrows(java.util.concurrent.CompletionException.class,
                 () -> gpuCompletion.toCompletableFuture().join());
         assertTrue(pipeline.closed, "pipeline lease must be released on failed GPU completion");
 
-        runtime.close();
         repository.close();
     }
 
