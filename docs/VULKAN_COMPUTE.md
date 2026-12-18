@@ -312,3 +312,20 @@ executor; it is not a general GPU fence API for arbitrary external submissions.
 The helper does not infer dispatch dimensions. The caller remains responsible
 for choosing workgroup counts that cover the intended workload and for declaring
 all resource dependencies in the graph so the barrier planner can order access.
+
+## Submission-scoped descriptor set allocation
+
+The graph facade also provides an overload of
+`recordVulkanComputePass(...)` that accepts descriptor pools without explicit
+descriptor sets. It allocates one set per pipeline group, writes the current
+pass bindings, records the dispatch, and then requests closure of those sets.
+The compute pipeline's dispatch-retirement references defer native set freeing
+until the GPU submission completes. This allows callers to reuse a bounded
+descriptor pool across frames without attempting to update a set that is still
+in flight.
+
+The overload allocates fresh sets per dispatch rather than caching descriptor
+contents. This is intentional: graph resource identities and transient aliases
+may change between executions. Pool capacity must account for the maximum
+number of dispatches that can remain in flight simultaneously. A pool is not
+automatically grown; exhaustion is reported to the caller.
