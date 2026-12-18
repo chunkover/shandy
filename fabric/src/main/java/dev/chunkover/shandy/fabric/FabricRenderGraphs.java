@@ -8,6 +8,7 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.chunkover.shandy.api.UnifiedRenderGraph;
+import dev.chunkover.shandy.api.ComputeLimits;
 import dev.chunkover.shandy.api.ShaderBindingLayout;
 import dev.chunkover.shandy.runtime.ShaderBindingResolver;
 import dev.chunkover.shandy.runtime.BufferResourceAllocator;
@@ -40,6 +41,12 @@ public final class FabricRenderGraphs {
     public static Optional<VulkanQueueTopology> activeVulkanQueueTopology() {
         RenderSystem.assertOnRenderThread();
         return FabricVulkanDeviceAccess.activeQueueTopology();
+    }
+
+    /** Returns the active Vulkan device's queried compute limits, or empty when Vulkan is inactive. */
+    public static Optional<ComputeLimits> activeVulkanComputeLimits() {
+        RenderSystem.assertOnRenderThread();
+        return FabricVulkanDeviceAccess.activeComputeLimits();
     }
 
     /** Compiles both typed resource graphs and merges their pass schedule. */
