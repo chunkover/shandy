@@ -3,7 +3,7 @@ package dev.chunkover.shandy.neoforge.mixin;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanPhysicalDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanInstance;
-import com.mojang.renderpearl.backend.vulkan.CheckpointExtension;
+import com.mojang.renderpearl.backend.vulkan.checkpoints.CheckpointExtension;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
 import org.lwjgl.vulkan.VkDevice;
 import dev.chunkover.shandy.api.ComputeLimits;
