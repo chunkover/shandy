@@ -382,11 +382,14 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                 case SAMPLER -> {
                     Object value = resolvedResource(resolved, declaration.name(),
                             dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.SAMPLER);
-                    if (!(value instanceof GpuSampler sampler)) {
-                        throw new IllegalArgumentException("Resolved sampler binding has no native GpuSampler: "
+                    if (value instanceof ResourceLease<?> samplerLease) {
+                        writeSampler(set, declaration.binding(), samplerLease);
+                    } else if (value instanceof GpuSampler sampler) {
+                        writeSampler(set, declaration.binding(), sampler);
+                    } else {
+                        throw new IllegalArgumentException("Resolved sampler binding has no native GpuSampler or ResourceLease: "
                                 + declaration.name());
                     }
-                    writeSampler(set, declaration.binding(), sampler);
                 }
             }
         }
