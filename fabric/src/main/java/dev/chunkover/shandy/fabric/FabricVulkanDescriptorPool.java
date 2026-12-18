@@ -149,7 +149,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                     .pSetLayouts(stack.longs(layout.handle()));
             LongBuffer output = stack.mallocLong(1);
             int result = VK10.vkAllocateDescriptorSets(device.vkDevice(), info, output);
-            if (result == VK10.VK_ERROR_OUT_OF_POOL_MEMORY
+            if (result == VK11.VK_ERROR_OUT_OF_POOL_MEMORY
                     || result == VK10.VK_ERROR_FRAGMENTED_POOL) {
                 return null;
             }
