@@ -256,6 +256,20 @@ public final class UnifiedRenderGraphExecutor {
             if (closed) throw new IllegalStateException("Unified graph scope is closed");
             return result;
         }
+        /**
+         * Transfers all graph-resource leases out of this scope so a native
+         * backend can retire them after GPU completion. The returned action
+         * is idempotent and must be invoked exactly once by the backend's
+         * submission-retirement mechanism, or immediately if submission fails.
+         */
+        public Runnable detachLeaseRelease() {
+            if (closed) throw new IllegalStateException("Unified graph scope is closed");
+            closed = true;
+            java.util.concurrent.atomic.AtomicBoolean released = new java.util.concurrent.atomic.AtomicBoolean();
+            return () -> {
+                if (released.compareAndSet(false, true)) closeLeases(leases, null);
+            };
+        }
         @Override public void close() {
             if (closed) return;
             closed=true;
