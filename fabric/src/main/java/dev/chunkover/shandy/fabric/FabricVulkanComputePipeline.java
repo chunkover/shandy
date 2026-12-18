@@ -200,12 +200,13 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
         // completion of the submission that contains this dispatch.
         retainForDispatch();
         List<FabricVulkanDescriptorPool.SetHandle> retainedSets = new ArrayList<>();
-        DispatchRetirement retirement = new DispatchRetirement(this, retainedSets);
+        DispatchRetirement retirement = null;
         try {
             for (FabricVulkanDescriptorPool.SetHandle set : descriptorSets) {
                 set.retainForDispatch();
                 retainedSets.add(set);
             }
+            retirement = new DispatchRetirement(this, retainedSets);
             encoder.queueForDestroy(retirement);
 
             // Queue registration and native command recording are one
@@ -227,10 +228,19 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
             VK10.vkCmdDispatch(commandBuffer, groupsX, groupsY, groupsZ);
             encoder.execute(commandBuffer);
         } catch (RuntimeException | Error failure) {
-            try {
-                retirement.destroy();
-            } catch (RuntimeException | Error cleanup) {
-                if (cleanup != failure) failure.addSuppressed(cleanup);
+            if (retirement != null) {
+                try {
+                    retirement.destroy();
+                } catch (RuntimeException | Error cleanup) {
+                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                }
+            } else {
+                for (int i = retainedSets.size() - 1; i >= 0; i--) {
+                    try { retainedSets.get(i).releaseFromDispatch(); }
+                    catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+                }
+                try { releaseFromDispatch(); }
+                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
             }
             throw failure;
         }
