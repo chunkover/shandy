@@ -149,6 +149,36 @@ class UnifiedRenderGraphRuntimeTest {
         registry.close();
     }
     @Test
+    void descriptorBufferLeaseForkSurvivesGraphScopeRetirement() {
+        var descriptor = new BufferResourceDescriptor("test:data", 256, 16,
+                Set.of(BufferResourceDescriptor.Usage.UNIFORM), BufferResourceDescriptor.Lifetime.PERSISTENT);
+        var pass = new VersionedBufferGraph.Pass("test:consume", VersionedBufferGraph.PassKind.GRAPHICS,
+                List.of(new VersionedBufferGraph.InputSlot("data",
+                        new VersionedBufferGraph.BufferVersion("test:data", 0),
+                        VersionedBufferGraph.ReadAccess.UNIFORM)), List.of());
+        var compiled = UnifiedRenderGraphCompiler.compile(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(), List.of()),
+                new VersionedBufferGraph(List.of(descriptor), List.of(pass))));
+        var registry = new ResourceRegistry<Object>();
+        NativeBufferResourceAccess value = new TestBuffer();
+        AtomicInteger destroyed = new AtomicInteger();
+        var handle = registry.register("test:buffer", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, value, destroyed::incrementAndGet);
+        var retained = new java.util.concurrent.atomic.AtomicReference<ResourceLease<Object>>();
+        var scope = UnifiedRenderGraphExecutor.executeScoped(compiled, null, null,
+                (version, resource) -> { throw new AssertionError("No texture resource expected"); },
+                (version, resource) -> registry.acquire(handle),
+                context -> retained.set(context.bufferInput("data").retainLease()));
+
+        registry.unregister(handle);
+        scope.close();
+        assertEquals(0, destroyed.get(), "Descriptor-owned buffer lease must outlive the graph scope");
+        assertSame(value, retained.get().value());
+        retained.get().close();
+        assertEquals(1, destroyed.get());
+        registry.close();
+    }
+    @Test
     void rejectsMixedPassesWithIncompatibleExecutionKinds() {
         var texture = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
         var texturePass = textureOutput("test:mixed", "test:color", 1);
