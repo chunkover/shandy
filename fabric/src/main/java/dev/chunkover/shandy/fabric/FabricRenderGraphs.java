@@ -19,6 +19,7 @@ import dev.chunkover.shandy.runtime.VulkanQueueTopology;
 import java.util.Optional;
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.Map;
 
 import java.util.Objects;
 
@@ -121,6 +122,43 @@ public final class FabricRenderGraphs {
                 .orElseThrow(() -> new UnsupportedOperationException(
                         "Compute dispatch requires Vulkan with a shared graphics/compute queue family"));
         pipeline.recordDispatch(backendEncoder, descriptorSets, groupsX, groupsY, groupsZ);
+    }
+
+    /**
+     * Resolves one unified graph compute pass, writes all declared descriptor
+     * groups, and records its dispatch into the active Vulkan submission.
+     * Graph execution leases must be retired by the enclosing graph executor
+     * after the submission completes.
+     */
+    public static ShaderBindingResolver.ResolvedBindings recordVulkanComputePass(
+            GpuDevice device,
+            CommandEncoder commandEncoder,
+            FabricVulkanComputePipeline pipeline,
+            ShaderBindingLayout bindingLayout,
+            UnifiedRenderGraphExecutor.PassContext context,
+            Map<String, ?> samplers,
+            List<FabricVulkanDescriptorPool> descriptorPools,
+            List<FabricVulkanDescriptorPool.SetHandle> descriptorSets,
+            int groupsX, int groupsY, int groupsZ) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(bindingLayout, "bindingLayout");
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(samplers, "samplers");
+        Objects.requireNonNull(descriptorPools, "descriptorPools");
+        Objects.requireNonNull(descriptorSets, "descriptorSets");
+        if (descriptorPools.size() != descriptorSets.size()) {
+            throw new IllegalArgumentException("Descriptor pool and set counts must match");
+        }
+        ShaderBindingResolver.ResolvedBindings resolved =
+                ShaderBindingResolver.resolve(bindingLayout, context, samplers);
+        for (int index = 0; index < descriptorPools.size(); index++) {
+            Objects.requireNonNull(descriptorPools.get(index), "descriptor pool")
+                    .writeResolvedBindings(
+                            Objects.requireNonNull(descriptorSets.get(index), "descriptor set"), resolved);
+        }
+        recordVulkanComputeDispatch(device, commandEncoder, pipeline,
+                descriptorSets, groupsX, groupsY, groupsZ);
+        return resolved;
     }
 
     /** Creates a native Vulkan descriptor-set layout for one shader binding group. */
