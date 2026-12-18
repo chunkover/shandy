@@ -206,6 +206,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                     .descriptorCount(1)
                     .pBufferInfo(bufferInfo);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
+            set.markWritten(binding);
         }
     }
 
@@ -250,6 +251,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                     .descriptorType(VK10.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).descriptorCount(1)
                     .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
+            set.markWritten(binding);
         }
     }
 
@@ -297,6 +299,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                     .descriptorType(VK10.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE).descriptorCount(1)
                     .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
+            set.markWritten(binding);
         }
     }
 
@@ -329,6 +332,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                     .descriptorType(VK10.VK_DESCRIPTOR_TYPE_SAMPLER).descriptorCount(1)
                     .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
+            set.markWritten(binding);
         }
     }
 
