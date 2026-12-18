@@ -140,6 +140,10 @@ public final class FabricVulkanDescriptorSetLayout implements AutoCloseable {
         return descriptorCounts;
     }
 
+    java.util.Collection<ShaderBindingLayout.Binding> bindings() {
+        return bindings.values();
+    }
+
     ShaderBindingLayout.Binding binding(int binding) {
         ShaderBindingLayout.Binding result = bindings.get(binding);
         if (result == null) throw new IllegalArgumentException("Binding " + binding + " is not in descriptor group " + group);
