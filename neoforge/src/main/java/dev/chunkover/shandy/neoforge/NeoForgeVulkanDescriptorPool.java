@@ -366,7 +366,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     Object value = resolvedStorageResource(resolved, declaration);
                     var bound = requireBoundBuffer(value, declaration.name());
                     writeBuffer(set, declaration.binding(),
-                            (GpuBuffer) bound.nativeBuffer(), bound.descriptor().byteSize());
+                            bound.retainLease(), bound.descriptor().byteSize());
                 }
                 case SAMPLED_TEXTURE -> {
                     Object value = resolvedResource(resolved, declaration.name(),
