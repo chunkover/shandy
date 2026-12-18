@@ -2,6 +2,10 @@ package dev.chunkover.shandy.neoforge.mixin;
 
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanPhysicalDevice;
+import com.mojang.renderpearl.backend.vulkan.VulkanInstance;
+import com.mojang.renderpearl.backend.vulkan.CheckpointExtension;
+import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
+import org.lwjgl.vulkan.VkDevice;
 import dev.chunkover.shandy.api.ComputeLimits;
 import dev.chunkover.shandy.runtime.VulkanComputeLimitsAccess;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,12 +22,12 @@ public abstract class VulkanDeviceComputeLimitsMixin implements VulkanComputeLim
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void shandy$captureComputeLimits(
-            Object instance,
+            VulkanInstance instance,
             VulkanPhysicalDevice physicalDevice,
-            Object enabledFeatureSet,
-            Object vkDevice,
+            FeatureSet enabledFeatureSet,
+            VkDevice vkDevice,
             long vma,
-            Object checkpointExtension,
+            CheckpointExtension checkpointExtension,
             CallbackInfo callbackInfo) {
         var limits = physicalDevice.vkPhysicalDeviceProperties().limits();
         shandy$computeLimits = new ComputeLimits(
