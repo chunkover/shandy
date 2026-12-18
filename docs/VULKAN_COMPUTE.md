@@ -228,6 +228,31 @@ one cleanup operation throws, and then releases the pipeline reference. Both
 runtime exceptions and errors are preserved with later cleanup failures
 suppressed.
 
+### RenderPearl dispatch-retirement callback thread
+
+The Minecraft 26.4 RenderPearl implementation was inspected directly. Its
+`VulkanCommandEncoder.submit()` waits for the relevant submit-semaphore value
+with `vkWaitSemaphores`, then calls `destroyQueue.rotate()` synchronously
+before returning. `DestructionQueue.rotate()` invokes each queued
+`Destroyable.destroy()` callback inline on the thread that called
+`rotate()`; it does not dispatch callbacks to a GPU worker thread. During
+encoder shutdown, `VulkanCommandEncoder.destroy()` waits for the graphics
+queue to become idle and then drains the same destruction queue inline.
+
+Consequently, dispatch retirement is **submission-thread retirement after
+GPU completion**, not a Vulkan-driver completion callback. Shandy's
+`RenderSystem.assertOnRenderThread()` in the retirement path is an intentional
+guard: the caller that submits or destroys the RenderPearl encoder must be the
+Minecraft render thread. The RenderPearl methods inspected do not themselves
+enforce that thread-affinity contract, so Shandy must not remove its guard or
+assume that arbitrary callers are safe. A future change to asynchronous
+completion delivery would require a separately verified render-thread
+handoff before releasing descriptor, pipeline, or graph leases.
+
+This source inspection resolves the callback execution mechanism, but it is
+not a substitute for an in-game test of the complete dispatch lifetime on
+both Fabric and NeoForge.
+
 
 ## Descriptor-owned resource leases
 
