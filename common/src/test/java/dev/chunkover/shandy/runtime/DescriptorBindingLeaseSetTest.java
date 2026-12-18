@@ -100,4 +100,23 @@ class DescriptorBindingLeaseSetTest {
         assertEquals(List.of("third", "second", "first"), closed);
         assertNull(leases.closeAll());
     }
+
+    @Test
+    void closeAllPreservesLeasesRegisteredReentrantlyDuringCleanup() {
+        DescriptorBindingLeaseSet leases = new DescriptorBindingLeaseSet();
+        List<String> closed = new ArrayList<>();
+        AutoCloseable reentrantLease = () -> closed.add("reentrant");
+
+        leases.replace(0, () -> {
+            closed.add("original");
+            leases.replace(1, reentrantLease);
+        });
+
+        assertNull(leases.closeAll());
+        assertEquals(List.of("original"), closed);
+
+        assertNull(leases.closeAll());
+        assertEquals(List.of("original", "reentrant"), closed);
+    }
+
 }
