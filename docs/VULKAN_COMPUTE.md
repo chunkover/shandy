@@ -348,3 +348,7 @@ These limits are queried device properties, not conservative defaults. They
 do not by themselves advertise Shandy compute capability or prove successful
 GPU execution; compute capability flags remain disabled pending end-to-end
 runtime verification.
+
+### Descriptor-owned graph resource leases
+
+When `writeResolvedBindings(...)` populates a descriptor set from a unified graph pass, Shandy now acquires independent leases for each graph-backed buffer and texture descriptor and transfers those leases to the descriptor set. Closing the graph execution scope therefore does not retire a resource still referenced by an allocated descriptor set. When a dispatch references the set, set closure is deferred until the dispatch retirement callback runs after submission completion; only then are the descriptor's resource leases released. This applies to graph resources, not caller-supplied raw samplers or raw native resources written through the non-lease overloads, whose owners must keep them alive themselves.
