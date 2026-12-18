@@ -180,6 +180,18 @@ public final class NeoForgeRenderGraphs {
         Objects.requireNonNull(pool, "pool").writeSampler(set, binding, sampler);
     }
 
+
+    /**
+     * Populates a Vulkan descriptor set from graph-resolved shader bindings.
+     * The graph execution scope must remain alive through GPU completion.
+     */
+    public static void writeVulkanResolvedDescriptors(
+            NeoForgeVulkanDescriptorPool pool, NeoForgeVulkanDescriptorPool.SetHandle set,
+            ShaderBindingResolver.ResolvedBindings resolved) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(pool, "pool").writeResolvedBindings(set, resolved);
+    }
+
     /**
      * Applies resolved graph resources to an active RenderPearl render pass.
      * Sampled textures use the supplied combined-image sampler.
