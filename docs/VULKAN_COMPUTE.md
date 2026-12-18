@@ -326,9 +326,7 @@ in flight.
 
 The overload allocates fresh sets per dispatch rather than caching descriptor
 contents. This is intentional: graph resource identities and transient aliases
-may change between executions. Pool capacity must account for the maximum
-number of dispatches that can remain in flight simultaneously. A pool is not
-automatically grown; exhaustion is reported to the caller.
+may change between executions. Pool capacity should still be sized for expected in-flight dispatches, but the root pool automatically creates overflow native pools when either its configured set count is reached or Vulkan reports `VK_ERROR_OUT_OF_POOL_MEMORY` / `VK_ERROR_FRAGMENTED_POOL`. The family grows in fixed-size native-pool increments; monitor `poolCount()` and `allocatedSetCount()` if an application needs to apply its own resource budget.
 
 ## Device compute limits
 
