@@ -334,6 +334,116 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         set.retainResourceLease(resourceLease);
     }
 
+
+    /**
+     * Writes every declared descriptor from graph-resolved bindings.
+     *
+     * <p>Buffer ranges cover the complete logical buffer. For READ_WRITE
+     * bindings the input and output SSA versions must resolve to the same
+     * native allocation; otherwise a single Vulkan descriptor cannot
+     * represent the declaration safely. The caller must keep the graph
+     * execution scope alive until the dispatch submission has completed.</p>
+     */
+    public void writeResolvedBindings(
+            SetHandle set, dev.chunkover.shandy.runtime.ShaderBindingResolver.ResolvedBindings resolved) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(resolved, "resolved");
+        set.ensureWritable();
+        for (ShaderBindingLayout.Binding declaration : layout.bindings()) {
+            switch (declaration.kind()) {
+                case UNIFORM_BUFFER -> {
+                    Object value = resolvedResource(resolved, declaration.name(),
+                            dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.INPUT);
+                    var bound = requireBoundBuffer(value, declaration.name());
+                    writeBuffer(set, declaration.binding(),
+                            (GpuBuffer) bound.nativeBuffer(), bound.descriptor().byteSize());
+                }
+                case STORAGE_BUFFER -> {
+                    Object value = resolvedStorageResource(resolved, declaration);
+                    var bound = requireBoundBuffer(value, declaration.name());
+                    writeBuffer(set, declaration.binding(),
+                            (GpuBuffer) bound.nativeBuffer(), bound.descriptor().byteSize());
+                }
+                case SAMPLED_TEXTURE -> {
+                    Object value = resolvedResource(resolved, declaration.name(),
+                            dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.INPUT);
+                    var bound = requireBoundTexture(value, declaration.name());
+                    writeSampledImage(set, declaration.binding(),
+                            (GpuTextureView) bound.view());
+                }
+                case STORAGE_TEXTURE -> {
+                    Object value = resolvedStorageResource(resolved, declaration);
+                    var bound = requireBoundTexture(value, declaration.name());
+                    writeStorageImage(set, declaration.binding(),
+                            (GpuTextureView) bound.view());
+                }
+                case SAMPLER -> {
+                    Object value = resolvedResource(resolved, declaration.name(),
+                            dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.SAMPLER);
+                    if (!(value instanceof GpuSampler sampler)) {
+                        throw new IllegalArgumentException("Resolved sampler binding has no native GpuSampler: "
+                                + declaration.name());
+                    }
+                    writeSampler(set, declaration.binding(), sampler);
+                }
+            }
+        }
+    }
+
+    private static Object resolvedStorageResource(
+            dev.chunkover.shandy.runtime.ShaderBindingResolver.ResolvedBindings resolved,
+            ShaderBindingLayout.Binding declaration) {
+        if (declaration.access() == ShaderBindingLayout.Access.READ_WRITE) {
+            Object input = resolvedResource(resolved, declaration.name(),
+                    dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.INPUT);
+            Object output = resolvedResource(resolved, declaration.name(),
+                    dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.OUTPUT);
+            Object inputNative = nativeResolvedResource(input);
+            Object outputNative = nativeResolvedResource(output);
+            if (inputNative != outputNative) {
+                throw new IllegalArgumentException("READ_WRITE binding must resolve to one in-place native resource: "
+                        + declaration.name());
+            }
+            return input;
+        }
+        return resolvedResource(resolved, declaration.name(),
+                declaration.access() == ShaderBindingLayout.Access.READ_ONLY
+                        ? dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.INPUT
+                        : dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.OUTPUT);
+    }
+
+    private static Object resolvedResource(
+            dev.chunkover.shandy.runtime.ShaderBindingResolver.ResolvedBindings resolved,
+            String name, dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction direction) {
+        return resolved.require(name, direction).resource();
+    }
+
+    private static Object nativeResolvedResource(Object value) {
+        if (value instanceof dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor.BoundBuffer bound) {
+            return bound.nativeBuffer();
+        }
+        if (value instanceof dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor.BoundTexture bound) {
+            return bound.view();
+        }
+        return value;
+    }
+
+    private static dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor.BoundBuffer requireBoundBuffer(
+            Object value, String name) {
+        if (!(value instanceof dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor.BoundBuffer bound)) {
+            throw new IllegalArgumentException("Resolved binding is not a graph buffer: " + name);
+        }
+        return bound;
+    }
+
+    private static dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor.BoundTexture requireBoundTexture(
+            Object value, String name) {
+        if (!(value instanceof dev.chunkover.shandy.runtime.UnifiedRenderGraphExecutor.BoundTexture bound)) {
+            throw new IllegalArgumentException("Resolved binding is not a graph texture: " + name);
+        }
+        return bound;
+    }
+
     public int allocatedSetCount() {
         RenderSystem.assertOnRenderThread();
         ensureActive();
