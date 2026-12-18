@@ -18,6 +18,7 @@ import dev.chunkover.shandy.api.ShaderBindingLayout;
 import dev.chunkover.shandy.runtime.VulkanStorageBufferUsage;
 import dev.chunkover.shandy.runtime.VulkanStorageTextureUsage;
 import dev.chunkover.shandy.runtime.ResourceLease;
+import dev.chunkover.shandy.runtime.DescriptorBindingLeaseSet;
 import dev.chunkover.shandy.runtime.NativeBufferResourceAccess;
 import dev.chunkover.shandy.runtime.TextureResourceAccess;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
@@ -615,7 +616,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         private final AtomicBoolean setClosed = new AtomicBoolean();
         private int dispatchReferences;
         private boolean nativeFreed;
-        private final java.util.Map<Integer, AutoCloseable> resourceLeases = new java.util.LinkedHashMap<>();
+        private final DescriptorBindingLeaseSet resourceLeases = new DescriptorBindingLeaseSet();
         private final BitSet writtenBindings = new BitSet();
 
         private SetHandle(long set) {
@@ -693,7 +694,7 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
                 nativeFreed = true;
                 allocatedSets--;
             }
-            Throwable failure = closeAllResourceLeases();
+            Throwable failure = resourceLeases.closeAll();
             if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
             if (failure instanceof Error errorFailure) throw errorFailure;
             if (failure instanceof Exception exceptionFailure) {
@@ -704,45 +705,13 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
         Throwable replaceResourceLease(int binding, AutoCloseable lease) {
             RenderSystem.assertOnRenderThread();
             ensureWritable();
-            Objects.requireNonNull(lease, "lease");
-            AutoCloseable previous = resourceLeases.put(binding, lease);
-            // Rewriting a binding with the same transferred lease must not close
-            // the lease that remains installed for that binding.
-            if (previous == lease) return null;
-            return closeResourceLease(previous);
+            return resourceLeases.replace(binding, lease);
         }
 
         Throwable clearResourceLease(int binding) {
             RenderSystem.assertOnRenderThread();
             ensureWritable();
-            return closeResourceLease(resourceLeases.remove(binding));
-        }
-
-        private Throwable closeAllResourceLeases() {
-            Throwable failure = null;
-            var entries = new java.util.ArrayList<>(resourceLeases.entrySet());
-            for (int i = entries.size() - 1; i >= 0; i--) {
-                failure = appendCleanupFailure(failure, closeResourceLease(entries.get(i).getValue()));
-            }
-            resourceLeases.clear();
-            return failure;
-        }
-
-        private Throwable closeResourceLease(AutoCloseable lease) {
-            if (lease == null) return null;
-            try {
-                lease.close();
-                return null;
-            } catch (Exception | Error cleanupFailure) {
-                return cleanupFailure;
-            }
-        }
-
-        private Throwable appendCleanupFailure(Throwable failure, Throwable cleanupFailure) {
-            if (cleanupFailure == null) return failure;
-            if (failure == null) return cleanupFailure;
-            if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
-            return failure;
+            return resourceLeases.clear(binding);
         }
 
         @Override
