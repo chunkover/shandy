@@ -14,7 +14,7 @@ This roadmap separates implemented foundations from proposed architecture. A che
 - [x] Verify a successful build of all loader variants (2026-12-13, commit `284a716`).
 
 Still pending in this phase:
-- [x] Add Gradle wrapper (`gradlew`, `gradlew.bat`) and verify wrapper-based CI builds.
+- [x] Add Gradle wrapper (`gradlew`, `gradlew.bat`) and verify wrapper-based CI builds (2026-12-18; full Build workflow passed on commit `d2cfb126`).
 - [x] Choose and add Apache-2.0 project license.
 
 ## Phase 1 — Runtime foundation
