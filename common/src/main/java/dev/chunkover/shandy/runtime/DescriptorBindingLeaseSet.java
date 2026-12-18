@@ -36,10 +36,13 @@ public final class DescriptorBindingLeaseSet {
     public Throwable closeAll() {
         Throwable failure = null;
         var entries = new ArrayList<>(leases.entrySet());
+        // Detach the current ownership set before invoking user cleanup code.
+        // A reentrant close callback may install a new lease; it must not be
+        // silently erased by this closeAll invocation.
+        leases.clear();
         for (int i = entries.size() - 1; i >= 0; i--) {
             failure = append(failure, closeLease(entries.get(i).getValue()));
         }
-        leases.clear();
         return failure;
     }
 
