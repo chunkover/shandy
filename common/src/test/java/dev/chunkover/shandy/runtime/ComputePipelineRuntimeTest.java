@@ -151,6 +151,56 @@ class ComputePipelineRuntimeTest {
     }
 
     @Test
+    void marshalsGpuCompletionCleanupThroughDisposalDispatcher() {
+        var repository = new ShaderSourceRepository();
+        repository.publish(sources("void main() {}"));
+        var pipeline = new TestPipeline();
+        var completion = new CompletableFuture<Void>();
+        var pendingDisposals = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+        ComputeExecutionBackend<TestPipeline> backend = new ComputeExecutionBackend<>() {
+            @Override public dev.chunkover.shandy.api.ComputeLimits limits() {
+                return dev.chunkover.shandy.api.ComputeLimits.conservativeDefaults();
+            }
+            @Override public CompletableFuture<Optional<TestPipeline>> compile(
+                    ComputePipelineDescriptor ignored, ShaderProgramPreprocessor.StageSource source) {
+                return CompletableFuture.completedFuture(Optional.of(pipeline));
+            }
+            @Override public Batch<TestPipeline> beginBatch() {
+                return new Batch<>() {
+                    @Override public void dispatch(TestPipeline ignored,
+                            dev.chunkover.shandy.api.ComputeDispatch dispatch,
+                            ShaderBindingResolver.ResolvedBindings bindings) {}
+                    @Override public void memoryBarrier(Set<Barrier> barriers) {}
+                    @Override public java.util.concurrent.CompletionStage<Void> submit() {
+                        return completion;
+                    }
+                    @Override public void close() {}
+                };
+            }
+        };
+        var runtime = new ComputePipelineRuntime<TestPipeline>(
+                repository, Runnable::run, pendingDisposals::add, backend);
+
+        assertTrue(runtime.reload(descriptor()).join().published());
+        var gpuCompletion = runtime.beginExecution().submit();
+        runtime.close();
+        assertFalse(pipeline.closed, "in-flight pipeline must survive cache retirement");
+
+        completion.complete(null);
+        assertFalse(pipeline.closed,
+                "GPU completion callback must not directly dispose render-thread resources");
+        assertFalse(gpuCompletion.toCompletableFuture().isDone(),
+                "completion stage must include render-thread cleanup");
+        assertEquals(1, pendingDisposals.size());
+
+        pendingDisposals.remove().run();
+        gpuCompletion.toCompletableFuture().join();
+        assertTrue(pipeline.closed, "pipeline retires after dispatched cleanup executes");
+
+        repository.close();
+    }
+
+    @Test
     void releasesPipelineWhenGpuCompletionFails() {
         var repository = new ShaderSourceRepository();
         repository.publish(sources("void main() {}"));
