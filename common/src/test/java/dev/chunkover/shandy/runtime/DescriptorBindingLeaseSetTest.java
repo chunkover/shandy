@@ -82,7 +82,6 @@ class DescriptorBindingLeaseSetTest {
         assertEquals(List.of("third", "second", "first"), closed);
         assertNull(leases.closeAll());
     }
-}
 
     @Test
     void closeAllContinuesWhenMultipleLeasesThrowTheSameFailureInstance() {
@@ -101,3 +100,4 @@ class DescriptorBindingLeaseSetTest {
         assertEquals(List.of("third", "second", "first"), closed);
         assertNull(leases.closeAll());
     }
+}
