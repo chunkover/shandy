@@ -31,6 +31,16 @@ public record ComputeLimits(
         return new ComputeLimits(256, 256, 64, 256, 65535, 65535, 65535);
     }
 
+    public void validateWorkgroupCount(int x, int y, int z) {
+        if (x <= 0 || y <= 0 || z <= 0) {
+            throw new IllegalArgumentException("Compute workgroup counts must all be positive");
+        }
+        if (x > maxWorkgroupsPerDimensionX || y > maxWorkgroupsPerDimensionY
+                || z > maxWorkgroupsPerDimensionZ) {
+            throw new IllegalArgumentException("Compute dispatch exceeds backend workgroup-count limits");
+        }
+    }
+
     public void validate(ComputePipelineDescriptor.WorkgroupSize size) {
         if (size.x() > maxWorkgroupSizeX || size.y() > maxWorkgroupSizeY
                 || size.z() > maxWorkgroupSizeZ) {
