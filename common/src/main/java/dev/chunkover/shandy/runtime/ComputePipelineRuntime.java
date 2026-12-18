@@ -33,6 +33,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
     private final BiFunction<ComputePipelineDescriptor, ShaderProgramPreprocessor.StageSource,
             CompletableFuture<Optional<T>>> compiler;
     private final ComputeExecutionBackend<T> backend;
+    private final Consumer<Runnable> disposalDispatcher;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     /** Creates a compilation/publication runtime without dispatch support. */
@@ -70,6 +71,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
         Objects.requireNonNull(disposalDispatcher, "disposalDispatcher");
         this.compiler = Objects.requireNonNull(compiler, "compiler");
         this.backend = backend;
+        this.disposalDispatcher = disposalDispatcher;
         this.cache = PipelineCache.empty(disposalDispatcher);
         this.publication = new PipelineReloadCoordinator<>(cache, publicationExecutor, disposalDispatcher);
     }
@@ -126,8 +128,23 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             Objects.requireNonNull(candidate, "compute compiler returned a null Optional");
             return candidate.map(pipeline -> new PipelineEntry<>(descriptor, pipeline));
         });
-        CompletableFuture<Optional<PipelineEntry<T>>> leasedCompilation =
-                candidates.whenComplete((ignored, failure) -> sourceLease.close());
+        CompletableFuture<Optional<PipelineEntry<T>>> leasedCompilation = candidates.handle((candidate, failure) -> {
+            Throwable compilationFailure = unwrapCompletionFailure(failure);
+            try {
+                sourceLease.close();
+            } catch (RuntimeException | Error sourceCleanupFailure) {
+                if (compilationFailure != null) {
+                    addSuppressedSafely(compilationFailure, sourceCleanupFailure);
+                } else {
+                    disposeCandidate(candidate, sourceCleanupFailure);
+                    throw new java.util.concurrent.CompletionException(sourceCleanupFailure);
+                }
+            }
+            if (compilationFailure != null) {
+                throw new java.util.concurrent.CompletionException(compilationFailure);
+            }
+            return candidate;
+        });
         try {
             return publication.submit(leasedCompilation)
                     .thenApply(published -> new ReloadResult(published, List.of(), Optional.empty()));
@@ -177,6 +194,37 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
         }
         if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
         if (failure instanceof Error errorFailure) throw errorFailure;
+    }
+
+    private void disposeCandidate(Optional<PipelineEntry<T>> candidate, Throwable primaryFailure) {
+        if (candidate == null || candidate.isEmpty()) return;
+        try {
+            disposalDispatcher.accept(() -> closeEntry(candidate.get()));
+        } catch (RuntimeException | Error disposalFailure) {
+            addSuppressedSafely(primaryFailure, disposalFailure);
+        }
+    }
+
+    private static void closeEntry(AutoCloseable entry) {
+        try {
+            entry.close();
+        } catch (RuntimeException | Error failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Failed to dispose unpublished compute pipeline", failure);
+        }
+    }
+
+    private static Throwable unwrapCompletionFailure(Throwable failure) {
+        if (failure instanceof java.util.concurrent.CompletionException completion
+                && completion.getCause() != null) {
+            return completion.getCause();
+        }
+        return failure;
+    }
+
+    private static void addSuppressedSafely(Throwable primary, Throwable secondary) {
+        if (primary != secondary) primary.addSuppressed(secondary);
     }
 
     private static void closeLease(ShaderSourceRepository.SnapshotLease lease, Throwable failure) {
