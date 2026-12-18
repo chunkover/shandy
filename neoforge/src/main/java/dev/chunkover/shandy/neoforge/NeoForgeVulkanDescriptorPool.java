@@ -360,7 +360,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                             dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.INPUT);
                     var bound = requireBoundBuffer(value, declaration.name());
                     writeBuffer(set, declaration.binding(),
-                            (GpuBuffer) bound.nativeBuffer(), bound.descriptor().byteSize());
+                            bound.retainLease(), bound.descriptor().byteSize());
                 }
                 case STORAGE_BUFFER -> {
                     Object value = resolvedStorageResource(resolved, declaration);
@@ -372,14 +372,12 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     Object value = resolvedResource(resolved, declaration.name(),
                             dev.chunkover.shandy.runtime.ShaderBindingResolver.Direction.INPUT);
                     var bound = requireBoundTexture(value, declaration.name());
-                    writeSampledImage(set, declaration.binding(),
-                            (GpuTextureView) bound.view());
+                    writeSampledImage(set, declaration.binding(), bound.retainLease());
                 }
                 case STORAGE_TEXTURE -> {
                     Object value = resolvedStorageResource(resolved, declaration);
                     var bound = requireBoundTexture(value, declaration.name());
-                    writeStorageImage(set, declaration.binding(),
-                            (GpuTextureView) bound.view());
+                    writeStorageImage(set, declaration.binding(), bound.retainLease());
                 }
                 case SAMPLER -> {
                     Object value = resolvedResource(resolved, declaration.name(),
