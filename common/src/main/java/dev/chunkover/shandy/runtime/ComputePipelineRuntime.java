@@ -231,7 +231,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
         try {
             lease.close();
         } catch (RuntimeException | Error closeFailure) {
-            failure.addSuppressed(closeFailure);
+            addSuppressedSafely(failure, closeFailure);
         }
     }
 
@@ -388,7 +388,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
                     else cleanupFailure.addSuppressed(failure);
                 }
                 if (completionFailure != null) {
-                    if (cleanupFailure != null) completionFailure.addSuppressed(cleanupFailure);
+                    if (cleanupFailure != null) addSuppressedSafely(completionFailure, cleanupFailure);
                     throw new java.util.concurrent.CompletionException(completionFailure);
                 }
                 if (cleanupFailure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
@@ -400,7 +400,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             } catch (RuntimeException | Error closeFailure) {
                 return settled.handle((ignored, completionFailure) -> {
                     if (completionFailure != null) {
-                        completionFailure.addSuppressed(closeFailure);
+                        addSuppressedSafely(completionFailure, closeFailure);
                         throw new java.util.concurrent.CompletionException(completionFailure);
                     }
                     throw closeFailure;
@@ -424,13 +424,13 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             try {
                 batch.close();
             } catch (RuntimeException | Error closeFailure) {
-                primary.addSuppressed(closeFailure);
+                addSuppressedSafely(primary, closeFailure);
             }
             if (graphResources != null) {
                 try {
                     graphResources.close();
                 } catch (RuntimeException | Error closeFailure) {
-                    primary.addSuppressed(closeFailure);
+                    addSuppressedSafely(primary, closeFailure);
                 }
             }
             try {
@@ -454,7 +454,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
                 pipeline.close();
             } catch (RuntimeException | Error closeFailure) {
                 if (failure == null) failure = closeFailure;
-                else failure.addSuppressed(closeFailure);
+                else addSuppressedSafely(failure, closeFailure);
             }
             if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
             if (failure instanceof Error errorFailure) throw errorFailure;
