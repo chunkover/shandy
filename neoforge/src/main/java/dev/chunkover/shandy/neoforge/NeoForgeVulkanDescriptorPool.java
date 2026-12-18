@@ -105,25 +105,41 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         RenderSystem.assertOnRenderThread();
         ensureActive();
         if (this != rootPool) return rootPool.allocateSet();
-        if (allocatedSets >= maxSets) {
-            NeoForgeVulkanDescriptorPool available = overflowPools.stream()
-                    .filter(pool -> pool.allocatedSets < pool.maxSets)
-                    .findFirst().orElse(null);
-            if (available == null) {
-                available = create(layout, maxSets, this);
-                overflowPools.add(available);
-            }
-            return available.allocateNativeSet();
+
+        SetHandle set = tryAllocateNativeSet();
+        if (set != null) return set;
+
+        for (NeoForgeVulkanDescriptorPool pool : overflowPools) {
+            set = pool.tryAllocateNativeSet();
+            if (set != null) return set;
         }
-        return allocateNativeSet();
+
+        NeoForgeVulkanDescriptorPool overflow = create(layout, maxSets, this);
+        try {
+            set = overflow.tryAllocateNativeSet();
+            if (set == null) {
+                throw new IllegalStateException("New Vulkan descriptor pool could not allocate its first set");
+            }
+            overflowPools.add(overflow);
+            return set;
+        } catch (RuntimeException | Error failure) {
+            try {
+                overflow.destroyNativePool();
+            } catch (RuntimeException | Error cleanupFailure) {
+                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
     }
 
-    private SetHandle allocateNativeSet() {
+    /**
+     * Returns null only for Vulkan pool-capacity/fragmentation results. Other
+     * native failures remain visible to the caller.
+     */
+    private SetHandle tryAllocateNativeSet() {
         RenderSystem.assertOnRenderThread();
         ensureActive();
-        if (allocatedSets >= maxSets) {
-            throw new IllegalStateException("Native descriptor pool exhausted (maxSets=" + maxSets + ")");
-        }
+        if (allocatedSets >= maxSets) return null;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDescriptorSetAllocateInfo info = VkDescriptorSetAllocateInfo.calloc(stack)
                     .sType$Default()
@@ -131,6 +147,10 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     .pSetLayouts(stack.longs(layout.handle()));
             LongBuffer output = stack.mallocLong(1);
             int result = VK10.vkAllocateDescriptorSets(device.vkDevice(), info, output);
+            if (result == VK10.VK_ERROR_OUT_OF_POOL_MEMORY
+                    || result == VK10.VK_ERROR_FRAGMENTED_POOL) {
+                return null;
+            }
             if (result != VK10.VK_SUCCESS) {
                 throw new IllegalStateException("vkAllocateDescriptorSets failed with VkResult " + result);
             }
