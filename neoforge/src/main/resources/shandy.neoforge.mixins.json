@@ -6,6 +6,7 @@
   "client": [
     "FrontendGpuDeviceAccessor",
     "VulkanDeviceAccessor",
+    "VulkanDeviceComputeLimitsMixin",
     "VulkanStorageBufferUsageMixin",
     "VulkanStorageTextureUsageMixin",
     "VulkanGpuTextureViewAccessor",
