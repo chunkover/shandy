@@ -123,6 +123,32 @@ class UnifiedRenderGraphRuntimeTest {
     }
 
     @Test
+    void descriptorLeaseForkSurvivesGraphScopeRetirement() {
+        var descriptor = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
+        var compiled = UnifiedRenderGraphCompiler.compile(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(descriptor),
+                        List.of(textureOutput("test:produce", "test:color", 1))),
+                new VersionedBufferGraph(List.of(), List.of())));
+        var registry = new ResourceRegistry<Object>();
+        var value = new TestTexture();
+        AtomicInteger destroyed = new AtomicInteger();
+        var handle = registry.register("test:texture", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, value, destroyed::incrementAndGet);
+        var retained = new java.util.concurrent.atomic.AtomicReference<ResourceLease<Object>>();
+        var scope = UnifiedRenderGraphExecutor.executeScoped(compiled, null, null,
+                (version, resource) -> registry.acquire(handle),
+                (version, resource) -> { throw new AssertionError("No buffer resource expected"); },
+                context -> retained.set(context.textureOutput("color").retainLease()));
+
+        registry.unregister(handle);
+        scope.close();
+        assertEquals(0, destroyed.get(), "Descriptor-owned lease must outlive the graph execution scope");
+        assertSame(value, retained.get().value());
+        retained.get().close();
+        assertEquals(1, destroyed.get());
+        registry.close();
+    }
+    @Test
     void rejectsMixedPassesWithIncompatibleExecutionKinds() {
         var texture = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
         var texturePass = textureOutput("test:mixed", "test:color", 1);
