@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
+import dev.chunkover.shandy.api.ComputeLimits;
+import dev.chunkover.shandy.runtime.VulkanComputeLimitsAccess;
 import dev.chunkover.shandy.neoforge.mixin.VulkanDeviceAccessor;
 import com.mojang.renderpearl.frontend.FrontendGpuDevice;
 import dev.chunkover.shandy.neoforge.mixin.FrontendGpuDeviceAccessor;
@@ -18,6 +20,11 @@ import java.util.Optional;
  */
 final class NeoForgeVulkanDeviceAccess {
     private NeoForgeVulkanDeviceAccess() {
+    }
+
+    static Optional<ComputeLimits> activeComputeLimits() {
+        return activeDevice().map(device ->
+                ((VulkanComputeLimitsAccess) device).shandy$getComputeLimits());
     }
 
     static Optional<VulkanDevice> activeDevice() {
