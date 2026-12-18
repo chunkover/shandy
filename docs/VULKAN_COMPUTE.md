@@ -70,11 +70,16 @@ closed before their pool, and pools before their layout. Keep every referenced
 GPU resource alive until submitted GPU work has completed; descriptor writes
 do not establish that lifetime automatically.
 
-The descriptor write methods only populate descriptor sets. The separate
+The descriptor write methods populate descriptor sets. The separate
 `recordVulkanComputeDispatch` API binds a supplied compute pipeline and its
-descriptor sets into a command buffer and records dispatch. Neither API
-integrates the common `ComputePipelineRuntime` or automatically retains
-descriptor-referenced resources through GPU completion.
+descriptor sets into a command buffer and records dispatch. Graph-resolved
+buffer and texture writes acquire independent resource leases owned by the
+corresponding descriptor binding. A successful rewrite replaces that binding's
+lease; a raw-resource rewrite clears it. Samplers supplied as `ResourceLease`
+are also retained, while raw native samplers remain caller-owned. These leases
+are released only when the descriptor set is actually freed, after in-flight
+dispatch references drain. This low-level path still does not integrate the
+common `ComputePipelineRuntime`.
 
 ## Buffer memory dependency planning
 
@@ -92,7 +97,7 @@ FabricRenderGraphs.recordVulkanComputeDispatch(
 encoder.submit();
 ```
 
-The dispatch is recorded into a transient command buffer from RenderPearl's device-owned `VulkanCommandEncoder`; `execute` appends it to that encoder's submission. The facade only enables this route when graphics and compute queue-family indices match, and verifies the frontend encoder identity and every descriptor set's device/layout ownership before allocating the command buffer. All CPU-side validation is completed before command-buffer allocation. This API does not submit independently and must not be followed by a competing Vulkan queue submission. Pipeline and descriptor-set retirement is attached to RenderPearl's submission completion queue. Referenced buffers, textures, and samplers remain caller-owned and must stay alive until GPU execution has completed; Shandy does not yet retain those descriptor resources automatically. Unified graph execution inserts native buffer barriers for supported graph-derived dependencies. Standalone dispatch calls outside the unified graph still require caller-managed synchronization.
+The dispatch is recorded into a transient command buffer from RenderPearl's device-owned `VulkanCommandEncoder`; `execute` appends it to that encoder's submission. The facade only enables this route when graphics and compute queue-family indices match, and verifies the frontend encoder identity and every descriptor set's device/layout ownership before allocating the command buffer. All CPU-side validation is completed before command-buffer allocation. This API does not submit independently and must not be followed by a competing Vulkan queue submission. Pipeline and descriptor-set retirement is attached to RenderPearl's submission completion queue. Descriptor sets retain leases for graph-resolved buffers and textures, and release them only when the completion callback allows the native set to be freed. Raw native resources and raw samplers remain caller-owned. A multi-binding `writeResolvedBindings(...)` operation invalidates set completeness before its first write; if any binding update fails, the set remains non-dispatchable until a later complete rewrite succeeds. This prevents a partially replaced set from being dispatched with a mixture of generations. Unified graph execution inserts native buffer barriers for supported graph-derived dependencies. Standalone dispatch calls outside the unified graph still require caller-managed synchronization.
 
 ## Shared RenderPearl command encoder path
 
