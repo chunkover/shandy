@@ -354,3 +354,7 @@ When `writeResolvedBindings(...)` populates a descriptor set from a unified grap
 ### Descriptor pool growth
 
 A descriptor pool created through `createVulkanDescriptorPool(layout, initialCapacity)` now acts as the root of a pool family. `allocateSet()` first uses its native pool, then transparently creates additional native pools of the same layout and capacity when needed. Sets allocated from overflow pools remain valid with the original root pool's descriptor-write APIs and dispatch APIs. `allocatedSetCount()` reports the aggregate live set count across the family, and `poolCount()` reports the number of native pools. Close all sets (including in-flight sets whose retirement has not completed) before closing the root pool; closing the root destroys all overflow pools and releases the retained layout references. Capacity is per native pool, not a hard family-wide maximum.
+
+### Descriptor completeness validation
+
+Descriptor sets track which declared bindings have been written. `SetHandle.isComplete()` exposes the current state, and dispatch retention rejects a set until every binding in its descriptor-set layout has been populated. Rewriting an existing binding is allowed while the set is not in flight; updating a set referenced by an in-flight dispatch remains prohibited. This catches missing resource writes before native dispatch recording instead of relying on Vulkan validation output.
