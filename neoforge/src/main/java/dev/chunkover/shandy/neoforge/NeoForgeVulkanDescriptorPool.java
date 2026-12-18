@@ -43,19 +43,28 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     private final NeoForgeVulkanDescriptorSetLayout layout;
     private final long handle;
     private final int maxSets;
+    private final NeoForgeVulkanDescriptorPool rootPool;
+    private final java.util.List<NeoForgeVulkanDescriptorPool> overflowPools = new java.util.ArrayList<>();
     private final AtomicBoolean closed = new AtomicBoolean();
     private int allocatedSets;
 
     private NeoForgeVulkanDescriptorPool(VulkanDevice device,
-            NeoForgeVulkanDescriptorSetLayout layout, long handle, int maxSets) {
+            NeoForgeVulkanDescriptorSetLayout layout, long handle, int maxSets,
+            NeoForgeVulkanDescriptorPool rootPool) {
         this.device = device;
         this.layout = layout;
         this.handle = handle;
         this.maxSets = maxSets;
+        this.rootPool = rootPool == null ? this : rootPool;
     }
 
     public static NeoForgeVulkanDescriptorPool create(
             NeoForgeVulkanDescriptorSetLayout layout, int maxSets) {
+        return create(layout, maxSets, null);
+    }
+
+    private static NeoForgeVulkanDescriptorPool create(
+            NeoForgeVulkanDescriptorSetLayout layout, int maxSets, NeoForgeVulkanDescriptorPool rootPool) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(layout, "layout");
         if (maxSets <= 0) throw new IllegalArgumentException("maxSets must be positive");
@@ -83,7 +92,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             if (result != VK10.VK_SUCCESS) {
                 throw new IllegalStateException("vkCreateDescriptorPool failed with VkResult " + result);
             }
-            return new NeoForgeVulkanDescriptorPool(device, layout, output.get(0), maxSets);
+            return new NeoForgeVulkanDescriptorPool(device, layout, output.get(0), maxSets, rootPool);
         } catch (RuntimeException | Error failure) {
             if (retained) layout.releasePool();
             throw failure;
@@ -93,8 +102,25 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     public SetHandle allocateSet() {
         RenderSystem.assertOnRenderThread();
         ensureActive();
+        if (this != rootPool) return rootPool.allocateSet();
         if (allocatedSets >= maxSets) {
-            throw new IllegalStateException("Descriptor pool exhausted (maxSets=" + maxSets + ")");
+            NeoForgeVulkanDescriptorPool available = overflowPools.stream()
+                    .filter(pool -> pool.allocatedSets < pool.maxSets)
+                    .findFirst().orElse(null);
+            if (available == null) {
+                available = create(layout, maxSets, this);
+                overflowPools.add(available);
+            }
+            return available.allocateNativeSet();
+        }
+        return allocateNativeSet();
+    }
+
+    private SetHandle allocateNativeSet() {
+        RenderSystem.assertOnRenderThread();
+        ensureActive();
+        if (allocatedSets >= maxSets) {
+            throw new IllegalStateException("Native descriptor pool exhausted (maxSets=" + maxSets + ")");
         }
         try (MemoryStack stack = MemoryStack.stackPush()) {
             VkDescriptorSetAllocateInfo info = VkDescriptorSetAllocateInfo.calloc(stack)
@@ -473,7 +499,16 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
     public int allocatedSetCount() {
         RenderSystem.assertOnRenderThread();
         ensureActive();
-        return allocatedSets;
+        int total = allocatedSets;
+        for (NeoForgeVulkanDescriptorPool pool : overflowPools) total = Math.addExact(total, pool.allocatedSets);
+        return total;
+    }
+
+    /** Number of native pools currently owned by this auto-growing allocator. */
+    public int poolCount() {
+        RenderSystem.assertOnRenderThread();
+        ensureActive();
+        return Math.addExact(1, overflowPools.size());
     }
 
     private void ensureActive() {
@@ -488,9 +523,18 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         RenderSystem.assertOnRenderThread();
         if (closed.get()) return;
         ensureActive();
-        if (allocatedSets != 0) {
+        if (this != rootPool) {
+            throw new IllegalStateException("Overflow descriptor pools are owned by their root pool");
+        }
+        if (allocatedSetCount() != 0) {
             throw new IllegalStateException("Close all descriptor sets before closing their pool");
         }
+        for (NeoForgeVulkanDescriptorPool pool : overflowPools) pool.destroyNativePool();
+        overflowPools.clear();
+        destroyNativePool();
+    }
+
+    private void destroyNativePool() {
         if (closed.compareAndSet(false, true)) {
             VK10.vkDestroyDescriptorPool(device.vkDevice(), handle, null);
             layout.releasePool();
@@ -509,7 +553,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         }
 
         private NeoForgeVulkanDescriptorPool ownerPool() {
-            return NeoForgeVulkanDescriptorPool.this;
+            return rootPool;
         }
 
         NeoForgeVulkanDescriptorSetLayout layoutIdentity() {
