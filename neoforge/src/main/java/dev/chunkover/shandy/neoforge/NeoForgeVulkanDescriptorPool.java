@@ -163,6 +163,10 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
 
     /** Writes one uniform or storage buffer descriptor at array element zero. */
     public void writeBuffer(SetHandle set, int binding, GpuBuffer buffer, long range) {
+        writeBuffer(set, binding, buffer, range, true);
+    }
+
+    private void writeBuffer(SetHandle set, int binding, GpuBuffer buffer, long range, boolean clearPreviousLease) {
         RenderSystem.assertOnRenderThread();
         ensureActive();
         Objects.requireNonNull(set, "set");
@@ -207,11 +211,16 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     .pBufferInfo(bufferInfo);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
             set.markWritten(binding);
+            if (clearPreviousLease) throwLeaseCleanupFailure(set.clearResourceLease(binding));
         }
     }
 
     /** Writes a sampled-image descriptor (sampler is a separate binding). */
     public void writeSampledImage(SetHandle set, int binding, GpuTextureView view) {
+        writeSampledImage(set, binding, view, true);
+    }
+
+    private void writeSampledImage(SetHandle set, int binding, GpuTextureView view, boolean clearPreviousLease) {
         RenderSystem.assertOnRenderThread();
         ensureActive();
         Objects.requireNonNull(set, "set");
@@ -252,11 +261,16 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
             set.markWritten(binding);
+            if (clearPreviousLease) throwLeaseCleanupFailure(set.clearResourceLease(binding));
         }
     }
 
     /** Writes one storage-image descriptor in GENERAL layout. */
     public void writeStorageImage(SetHandle set, int binding, GpuTextureView view) {
+        writeStorageImage(set, binding, view, true);
+    }
+
+    private void writeStorageImage(SetHandle set, int binding, GpuTextureView view, boolean clearPreviousLease) {
         RenderSystem.assertOnRenderThread();
         ensureActive();
         Objects.requireNonNull(set, "set");
@@ -300,11 +314,16 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
             set.markWritten(binding);
+            if (clearPreviousLease) throwLeaseCleanupFailure(set.clearResourceLease(binding));
         }
     }
 
     /** Writes one sampler descriptor. */
     public void writeSampler(SetHandle set, int binding, GpuSampler sampler) {
+        writeSampler(set, binding, sampler, true);
+    }
+
+    private void writeSampler(SetHandle set, int binding, GpuSampler sampler, boolean clearPreviousLease) {
         RenderSystem.assertOnRenderThread();
         ensureActive();
         Objects.requireNonNull(set, "set");
@@ -333,6 +352,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                     .pImageInfo(image);
             VK10.vkUpdateDescriptorSets(device.vkDevice(), write, null);
             set.markWritten(binding);
+            if (clearPreviousLease) throwLeaseCleanupFailure(set.clearResourceLease(binding));
         }
     }
 
@@ -343,14 +363,14 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
      */
     public void writeBuffer(SetHandle set, int binding, ResourceLease<?> resourceLease, long range) {
         Objects.requireNonNull(resourceLease, "resourceLease");
-        writeWithLease(set, resourceLease, () -> {
+        writeWithLease(set, binding, resourceLease, () -> {
             Object value = resourceLease.value();
             Object nativeValue = value instanceof NativeBufferResourceAccess access
                     ? access.nativeBuffer() : value;
             if (!(nativeValue instanceof GpuBuffer buffer)) {
                 throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU buffer");
             }
-            writeBuffer(set, binding, buffer, range);
+            writeBuffer(set, binding, buffer, range, false);
         });
     }
 
@@ -363,7 +383,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             if (!(nativeValue instanceof GpuTextureView view)) {
                 throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
             }
-            writeSampledImage(set, binding, view);
+            writeSampledImage(set, binding, view, false);
         });
     }
 
@@ -376,7 +396,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             if (!(nativeValue instanceof GpuTextureView view)) {
                 throw new IllegalArgumentException("Resource lease does not expose a RenderPearl GPU texture view");
             }
-            writeStorageImage(set, binding, view);
+            writeStorageImage(set, binding, view, false);
         });
     }
 
@@ -388,18 +408,17 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             if (!(value instanceof GpuSampler sampler)) {
                 throw new IllegalArgumentException("Resource lease does not contain a GPU sampler");
             }
-            writeSampler(set, binding, sampler);
+            writeSampler(set, binding, sampler, false);
         });
     }
 
 
-    private static void writeWithLease(SetHandle set, ResourceLease<?> resourceLease, Runnable write) {
+    private static void writeWithLease(SetHandle set, int binding, ResourceLease<?> resourceLease, Runnable write) {
         Objects.requireNonNull(set, "set");
         Objects.requireNonNull(resourceLease, "resourceLease");
         Objects.requireNonNull(write, "write");
         try {
             write.run();
-            set.retainResourceLease(resourceLease);
         } catch (RuntimeException | Error failure) {
             try {
                 resourceLease.close();
@@ -408,6 +427,16 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             }
             throw failure;
         }
+        // Ownership transfers only after the native descriptor update succeeds.
+        // Cleanup of the previous lease cannot roll back the already-published descriptor.
+        throwLeaseCleanupFailure(set.replaceResourceLease(binding, resourceLease));
+    }
+
+    private static void throwLeaseCleanupFailure(Throwable failure) {
+        if (failure == null) return;
+        if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
+        if (failure instanceof Error errorFailure) throw errorFailure;
+        throw new IllegalStateException("Failed to release descriptor resource lease", failure);
     }
 
     /**
@@ -574,7 +603,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
         private final AtomicBoolean setClosed = new AtomicBoolean();
         private int dispatchReferences;
         private boolean nativeFreed;
-        private final java.util.List<AutoCloseable> resourceLeases = new java.util.ArrayList<>();
+        private final java.util.Map<Integer, AutoCloseable> resourceLeases = new java.util.LinkedHashMap<>();
         private final BitSet writtenBindings = new BitSet();
 
         private SetHandle(long set) {
@@ -652,16 +681,7 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
                 nativeFreed = true;
                 allocatedSets--;
             }
-            Throwable failure = null;
-            for (int i = resourceLeases.size() - 1; i >= 0; i--) {
-                try {
-                    resourceLeases.get(i).close();
-                } catch (Exception | Error cleanupFailure) {
-                    if (failure == null) failure = cleanupFailure;
-                    else if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
-                }
-            }
-            resourceLeases.clear();
+            Throwable failure = closeAllResourceLeases();
             if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
             if (failure instanceof Error errorFailure) throw errorFailure;
             if (failure instanceof Exception exceptionFailure) {
@@ -669,16 +689,45 @@ public final class NeoForgeVulkanDescriptorPool implements AutoCloseable {
             }
         }
 
-        void retainResourceLease(AutoCloseable lease) {
+        Throwable replaceResourceLease(int binding, AutoCloseable lease) {
             RenderSystem.assertOnRenderThread();
-            ensureActive();
-            if (nativeFreed || setClosed.get()) {
-                throw new IllegalStateException("Cannot attach a resource lease to a closed descriptor set");
+            ensureWritable();
+            Objects.requireNonNull(lease, "lease");
+            AutoCloseable previous = resourceLeases.put(binding, lease);
+            return closeResourceLease(previous);
+        }
+
+        Throwable clearResourceLease(int binding) {
+            RenderSystem.assertOnRenderThread();
+            ensureWritable();
+            return closeResourceLease(resourceLeases.remove(binding));
+        }
+
+        private Throwable closeAllResourceLeases() {
+            Throwable failure = null;
+            var entries = new java.util.ArrayList<>(resourceLeases.entrySet());
+            for (int i = entries.size() - 1; i >= 0; i--) {
+                failure = appendCleanupFailure(failure, closeResourceLease(entries.get(i).getValue()));
             }
-            if (dispatchReferences != 0) {
-                throw new IllegalStateException("Cannot attach a resource lease while dispatch is in flight");
+            resourceLeases.clear();
+            return failure;
+        }
+
+        private Throwable closeResourceLease(AutoCloseable lease) {
+            if (lease == null) return null;
+            try {
+                lease.close();
+                return null;
+            } catch (Exception | Error cleanupFailure) {
+                return cleanupFailure;
             }
-            resourceLeases.add(Objects.requireNonNull(lease, "lease"));
+        }
+
+        private Throwable appendCleanupFailure(Throwable failure, Throwable cleanupFailure) {
+            if (cleanupFailure == null) return failure;
+            if (failure == null) return cleanupFailure;
+            if (failure != cleanupFailure) failure.addSuppressed(cleanupFailure);
+            return failure;
         }
 
         @Override
