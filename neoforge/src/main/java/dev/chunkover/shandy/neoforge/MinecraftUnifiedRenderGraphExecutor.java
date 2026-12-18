@@ -60,7 +60,37 @@ final class MinecraftUnifiedRenderGraphExecutor {
                         }
                     })) {
                 UnifiedRenderGraphExecutor.ExecutionResult result = scope.result();
-                if (result.executedPasses() > 0) batch.submit();
+                if (result.executedPasses() > 0) {
+                    if (NeoForgeVulkanDeviceAccess.activeDevice().isPresent()) {
+                        var vulkanEncoder = NeoForgeVulkanDeviceAccess.activeGraphicsEncoder().orElseThrow(
+                                () -> new IllegalStateException("Active Vulkan device has no graphics encoder"));
+                        if (vulkanEncoder != batch.commandEncoder(device)) {
+                            throw new IllegalStateException("Graph batch and active Vulkan encoder do not match");
+                        }
+                        Runnable releaseLeases = scope.detachLeaseRelease();
+                        com.mojang.renderpearl.backend.vulkan.Destroyable retirement =
+                                new com.mojang.renderpearl.backend.vulkan.Destroyable() {
+                                    @Override public void destroy() { releaseLeases.run(); }
+                                };
+                        boolean queued = false;
+                        try {
+                            vulkanEncoder.queueForDestroy(retirement);
+                            queued = true;
+                            batch.submit();
+                        } catch (RuntimeException | Error failure) {
+                            if (queued) {
+                                try { retirement.destroy(); }
+                                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+                            } else {
+                                try { releaseLeases.run(); }
+                                catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
+                            }
+                            throw failure;
+                        }
+                    } else {
+                        batch.submit();
+                    }
+                }
                 return result;
             }
         }
