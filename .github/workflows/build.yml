@@ -25,13 +25,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.9.3"
 
       - name: Build all loader variants
-        run: gradle build
+        run: ./gradlew build
 
       - name: Execute consumer example staging tasks
-        run: gradle :fabric:stageCommunityEffectExampleForClient :neoforge:stageCommunityEffectExampleForClient
+        run: ./gradlew :fabric:stageCommunityEffectExampleForClient :neoforge:stageCommunityEffectExampleForClient
 
       - name: Verify staged consumer example JARs
         shell: bash
@@ -51,8 +50,8 @@ jobs:
           jar tf "${neoforge_jars[0]}" | grep -Fx 'assets/examplemod/shaders/shandy/post/contrast.fsh'
 
       - name: Verify Fabric client launch task
-        run: gradle :fabric:runClient --dry-run
+        run: ./gradlew :fabric:runClient --dry-run
 
       - name: Verify NeoForge client launch task
-        run: gradle :neoforge:runClient --dry-run
+        run: ./gradlew :neoforge:runClient --dry-run
 
