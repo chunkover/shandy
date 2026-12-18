@@ -275,7 +275,6 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
         private final FabricVulkanComputePipeline pipeline;
         private final List<FabricVulkanDescriptorPool.SetHandle> sets;
         private boolean retired;
-        private final AtomicBoolean retirementScheduled = new AtomicBoolean();
 
         private DispatchRetirement(FabricVulkanComputePipeline pipeline,
                 List<FabricVulkanDescriptorPool.SetHandle> sets) {
@@ -285,21 +284,6 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
 
         @Override
         public void destroy() {
-            if (!RenderSystem.isOnRenderThread()) {
-                if (retirementScheduled.compareAndSet(false, true)) {
-                    try {
-                        RenderSystem.recordRenderCall(this::destroyOnRenderThread);
-                    } catch (RuntimeException | Error schedulingFailure) {
-                        retirementScheduled.set(false);
-                        throw schedulingFailure;
-                    }
-                }
-                return;
-            }
-            destroyOnRenderThread();
-        }
-
-        private void destroyOnRenderThread() {
             RenderSystem.assertOnRenderThread();
             if (retired) return;
             retired = true;
