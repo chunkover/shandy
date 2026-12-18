@@ -694,6 +694,9 @@ public final class FabricVulkanDescriptorPool implements AutoCloseable {
             ensureWritable();
             Objects.requireNonNull(lease, "lease");
             AutoCloseable previous = resourceLeases.put(binding, lease);
+            // Rewriting a binding with the same transferred lease must not close
+            // the lease that remains installed for that binding.
+            if (previous == lease) return null;
             return closeResourceLease(previous);
         }
 
