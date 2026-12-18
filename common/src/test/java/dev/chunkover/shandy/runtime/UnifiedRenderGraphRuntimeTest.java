@@ -94,6 +94,35 @@ class UnifiedRenderGraphRuntimeTest {
     }
 
     @Test
+    void detachedGraphLeasesRemainAliveUntilGpuRetirementActionRuns() {
+        var descriptor = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
+        var compiled = UnifiedRenderGraphCompiler.compile(new UnifiedRenderGraph(
+                new VersionedRenderGraph(List.of(descriptor),
+                        List.of(textureOutput("test:produce", "test:color", 1))),
+                new VersionedBufferGraph(List.of(), List.of())));
+        var registry = new ResourceRegistry<Object>();
+        var value = new TestTexture();
+        AtomicInteger destroyed = new AtomicInteger();
+        var handle = registry.register("test:texture", ResourceOwner.SHANDY,
+                ResourceLifetime.PERSISTENT, value, destroyed::incrementAndGet);
+        var scope = UnifiedRenderGraphExecutor.executeScoped(compiled, null, null,
+                (version, resource) -> registry.acquire(handle),
+                (version, resource) -> { throw new AssertionError("No buffer resource expected"); },
+                context -> assertSame(value, context.textureOutput("color").value()));
+
+        Runnable retireAfterGpuCompletion = scope.detachLeaseRelease();
+        registry.unregister(handle);
+        assertEquals(0, destroyed.get(), "Detached scope must retain the resource after unregister");
+        scope.close();
+        assertEquals(0, destroyed.get(), "Closing a detached scope must not release transferred leases");
+        retireAfterGpuCompletion.run();
+        assertEquals(1, destroyed.get());
+        retireAfterGpuCompletion.run();
+        assertEquals(1, destroyed.get(), "Retirement action must be idempotent");
+        registry.close();
+    }
+
+    @Test
     void rejectsMixedPassesWithIncompatibleExecutionKinds() {
         var texture = color("test:color", RenderResourceDescriptor.Ownership.PERSISTENT);
         var texturePass = textureOutput("test:mixed", "test:color", 1);
