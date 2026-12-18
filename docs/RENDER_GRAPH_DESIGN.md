@@ -1,7 +1,7 @@
 # Render Graph and Execution Model
 
-> Status: proposed architecture. This document is a design contract for future implementation, not a description of working runtime code.
-> Last reviewed: 2026-12-13
+> Status: original proposal / historical design reference. The current implementation has progressed beyond this document in several areas. For implemented contracts, see [`RENDER_GRAPH.md`](RENDER_GRAPH.md), which documents the typed/versioned graph, transient resource planning, unified texture/buffer scheduling, and current native execution boundary. Neither document implies that every graph pass kind or Vulkan compute path is verified in-game.
+> Last reviewed: 2026-12-18
 
 ## 1. Purpose
 
