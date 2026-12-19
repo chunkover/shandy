@@ -236,6 +236,16 @@ public final class NeoForgeRenderGraphs {
         return NeoForgeVulkanComputePipeline.create(spirv, descriptorLayouts);
     }
 
+    /** Creates a compute pipeline after validating SPIR-V descriptor declarations against Shandy's layout. */
+    public static NeoForgeVulkanComputePipeline createVulkanComputePipeline(
+            ByteBuffer spirv,
+            dev.chunkover.shandy.api.ShaderBindingLayout bindingLayout,
+            List<NeoForgeVulkanDescriptorSetLayout> descriptorLayouts) {
+        RenderSystem.assertOnRenderThread();
+        dev.chunkover.shandy.runtime.SpirvDescriptorBindings.validate(spirv, bindingLayout);
+        return NeoForgeVulkanComputePipeline.create(spirv, descriptorLayouts);
+    }
+
     /** Writes one uniform or storage buffer descriptor into a native Vulkan set. */
     public static void writeVulkanBufferDescriptor(
             NeoForgeVulkanDescriptorPool pool,
