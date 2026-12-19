@@ -39,7 +39,9 @@ final class SpirvBufferLayout {
                     int id = word(code, start, cursor + 1);
                     int width = word(code, start, cursor + 2);
                     if (width <= 0 || (width & 7) != 0) throw new IllegalArgumentException("Unsupported SPIR-V scalar width");
-                    types.put(id, new Type(opcode, width / 8, 0, 0));
+                    if (types.putIfAbsent(id, new Type(opcode, width / 8, 0, 0)) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
+                    }
                 }
                 case OP_TYPE_VECTOR, OP_TYPE_MATRIX -> {
                     if (count != 4) throw malformed(opcode);
@@ -47,23 +49,33 @@ final class SpirvBufferLayout {
                     int component = word(code, start, cursor + 2);
                     int length = word(code, start, cursor + 3);
                     if (length <= 0) throw new IllegalArgumentException("Invalid SPIR-V vector or matrix length");
-                    types.put(id, new Type(opcode, 0, component, length));
+                    if (types.putIfAbsent(id, new Type(opcode, 0, component, length)) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
+                    }
                 }
                 case OP_TYPE_ARRAY -> {
                     if (count != 4) throw malformed(opcode);
-                    types.put(word(code, start, cursor + 1),
-                            new Type(opcode, 0, word(code, start, cursor + 2), word(code, start, cursor + 3)));
+                    int id = word(code, start, cursor + 1);
+                    if (types.putIfAbsent(id,
+                            new Type(opcode, 0, word(code, start, cursor + 2), word(code, start, cursor + 3))) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
+                    }
                 }
                 case OP_TYPE_RUNTIME_ARRAY -> {
                     if (count != 3) throw malformed(opcode);
-                    types.put(word(code, start, cursor + 1), new Type(opcode, 0, word(code, start, cursor + 2), 0));
+                    int id = word(code, start, cursor + 1);
+                    if (types.putIfAbsent(id, new Type(opcode, 0, word(code, start, cursor + 2), 0)) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
+                    }
                 }
                 case OP_TYPE_STRUCT -> {
                     if (count < 2) throw malformed(opcode);
                     int id = word(code, start, cursor + 1);
                     int[] fields = new int[count - 2];
                     for (int i = 0; i < fields.length; i++) fields[i] = word(code, start, cursor + 2 + i);
-                    types.put(id, new Type(opcode, 0, 0, 0, fields));
+                    if (types.putIfAbsent(id, new Type(opcode, 0, 0, 0, fields)) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
+                    }
                 }
                 case OP_CONSTANT -> {
                     if (count < 4) throw malformed(opcode);
@@ -74,7 +86,9 @@ final class SpirvBufferLayout {
                     if (type != null && type.size() == 8 && count >= 5) {
                         value |= Integer.toUnsignedLong(word(code, start, cursor + 4)) << 32;
                     }
-                    constants.put(id, value);
+                    if (constants.putIfAbsent(id, value) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V constant id " + id);
+                    }
                 }
                 case OP_DECORATE -> {
                     if (count >= 3 && word(code, start, cursor + 2) == DECORATION_ARRAY_STRIDE) {
@@ -155,8 +169,17 @@ final class SpirvBufferLayout {
                 if (column == null || column.opcode() != OP_TYPE_VECTOR) {
                     throw new IllegalArgumentException("SPIR-V matrix column type is not a vector");
                 }
+                Type scalar = types.get(column.elementType());
+                if (scalar == null || (scalar.opcode() != OP_TYPE_INT && scalar.opcode() != OP_TYPE_FLOAT)) {
+                    throw new IllegalArgumentException("SPIR-V matrix component type must be a scalar");
+                }
                 long majorCount = rowMajor ? column.length() : type.length();
-                yield Math.multiplyExact(matrixStride, majorCount);
+                long minorCount = rowMajor ? type.length() : column.length();
+                long minorSize = Math.multiplyExact((long) scalar.size(), minorCount);
+                if (matrixStride < minorSize) {
+                    throw new IllegalArgumentException("SPIR-V MatrixStride is smaller than its vector payload");
+                }
+                yield Math.addExact(Math.multiplyExact(matrixStride, majorCount - 1), minorSize);
             }
             case OP_TYPE_ARRAY -> {
                 Long length = constants.get(type.length());
@@ -164,7 +187,7 @@ final class SpirvBufferLayout {
                 if (length == null || stride == null || stride <= 0) {
                     throw new IllegalArgumentException("SPIR-V array is missing a constant length or ArrayStride");
                 }
-                if (length > Integer.MAX_VALUE) throw new IllegalArgumentException("SPIR-V array length is too large");
+                if (length <= 0 || length > Integer.MAX_VALUE) throw new IllegalArgumentException("SPIR-V array length is invalid or too large");
                 long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1, false);
                 if (stride < elementSize) {
                     throw new IllegalArgumentException("SPIR-V ArrayStride is smaller than its element layout");
