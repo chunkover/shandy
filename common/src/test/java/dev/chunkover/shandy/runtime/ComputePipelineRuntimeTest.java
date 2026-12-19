@@ -151,6 +151,58 @@ class ComputePipelineRuntimeTest {
     }
 
     @Test
+    void sharedPipelineSurvivesUntilEveryConcurrentDispatchCompletes() {
+        var repository = new ShaderSourceRepository();
+        repository.publish(sources("void main() {}"));
+        var pipeline = new TestPipeline();
+        var firstCompletion = new CompletableFuture<Void>();
+        var secondCompletion = new CompletableFuture<Void>();
+        var batches = new java.util.concurrent.atomic.AtomicInteger();
+        ComputeExecutionBackend<TestPipeline> backend = new ComputeExecutionBackend<>() {
+            @Override public dev.chunkover.shandy.api.ComputeLimits limits() {
+                return dev.chunkover.shandy.api.ComputeLimits.conservativeDefaults();
+            }
+            @Override public CompletableFuture<Optional<TestPipeline>> compile(
+                    ComputePipelineDescriptor ignored, ShaderProgramPreprocessor.StageSource source) {
+                return CompletableFuture.completedFuture(Optional.of(pipeline));
+            }
+            @Override public Batch<TestPipeline> beginBatch() {
+                var index = batches.getAndIncrement();
+                var completion = index == 0 ? firstCompletion : secondCompletion;
+                return new Batch<>() {
+                    @Override public void dispatch(TestPipeline ignored,
+                            dev.chunkover.shandy.api.ComputeDispatch dispatch,
+                            ShaderBindingResolver.ResolvedBindings bindings) {}
+                    @Override public void memoryBarrier(Set<Barrier> barriers) {}
+                    @Override public java.util.concurrent.CompletionStage<Void> submit() {
+                        return completion;
+                    }
+                    @Override public void close() {}
+                };
+            }
+        };
+        var runtime = new ComputePipelineRuntime<TestPipeline>(
+                repository, Runnable::run, Runnable::run, backend);
+
+        assertTrue(runtime.reload(descriptor()).join().published());
+        var firstDispatch = runtime.beginExecution().submit();
+        var secondDispatch = runtime.beginExecution().submit();
+        runtime.close();
+        assertFalse(pipeline.closed, "both in-flight dispatches retain the shared pipeline");
+
+        firstCompletion.complete(null);
+        firstDispatch.toCompletableFuture().join();
+        assertFalse(pipeline.closed,
+                "one completed dispatch must not release the pipeline still used by another dispatch");
+        assertFalse(secondDispatch.toCompletableFuture().isDone());
+
+        secondCompletion.complete(null);
+        secondDispatch.toCompletableFuture().join();
+        assertTrue(pipeline.closed, "pipeline retires after the final dispatch completes");
+        repository.close();
+    }
+
+    @Test
     void marshalsGpuCompletionCleanupThroughDisposalDispatcher() {
         var repository = new ShaderSourceRepository();
         repository.publish(sources("void main() {}"));
