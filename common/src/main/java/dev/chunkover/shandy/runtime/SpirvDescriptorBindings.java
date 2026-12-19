@@ -239,6 +239,9 @@ public final class SpirvDescriptorBindings {
                 reflectedNonWritable |= !summary.writable();
                 reflectedNonReadable |= !summary.readable();
             }
+            if (reflectedNonWritable && reflectedNonReadable) {
+                throw new IllegalArgumentException("Descriptor cannot be both effectively NonWritable and NonReadable");
+            }
             int imageFormat = images.containsKey(pointee) ? images.get(pointee).format() : -1;
             long bufferSize = kind == DescriptorKind.UNIFORM_BUFFER
                     || kind == DescriptorKind.STORAGE_BUFFER || kind == DescriptorKind.LEGACY_STORAGE_BUFFER
