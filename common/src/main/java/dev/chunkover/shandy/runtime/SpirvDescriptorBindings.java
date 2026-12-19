@@ -72,7 +72,6 @@ public final class SpirvDescriptorBindings {
                         throw new IllegalArgumentException("Duplicate descriptor decoration for id " + target);
                     }
                 }
-                }
             } else if (opcode == OP_VARIABLE) {
                 if (count < 4) throw new IllegalArgumentException("Malformed OpVariable");
                 int typeId = word(code, start, cursor + 1);
