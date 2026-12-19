@@ -226,6 +226,53 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
         }
     }
 
+    /**
+     * Closes this runtime, stops admission of new compute work, and asynchronously
+     * waits for GPU-completion cleanup and nested native-resource disposal.
+     *
+     * <p>When configured with a {@link DrainableDisposalDispatcher}, the runtime
+     * first retires its cache ownership and then begins the dispatcher drain. The
+     * returned stage completes only after all previously admitted work and
+     * disposal tasks have finished. Keep the dispatcher's render-thread delegate
+     * alive until this stage completes; never block that render thread waiting
+     * for the stage.</p>
+     *
+     * <p>For a non-drainable dispatcher, this is equivalent to {@link #close()}
+     * and returns an already-completed stage after synchronous retirement.</p>
+     */
+    public CompletionStage<Void> shutdownAsync() {
+        Throwable closeFailure = null;
+        try {
+            close();
+        } catch (RuntimeException | Error failure) {
+            closeFailure = failure;
+        }
+
+        CompletionStage<Void> drain;
+        try {
+            drain = disposalDispatcher instanceof DrainableDisposalDispatcher drainable
+                    ? drainable.beginShutdown()
+                    : CompletableFuture.completedFuture(null);
+        } catch (RuntimeException | Error drainFailure) {
+            if (closeFailure == null) {
+                return CompletableFuture.failedFuture(drainFailure);
+            }
+            addSuppressedSafely(closeFailure, drainFailure);
+            return CompletableFuture.failedFuture(closeFailure);
+        }
+
+        if (closeFailure == null) return drain;
+        Throwable primaryFailure = closeFailure;
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        drain.whenComplete((ignored, drainFailure) -> {
+            if (drainFailure != null) {
+                addSuppressedSafely(primaryFailure, unwrapCompletionFailure(drainFailure));
+            }
+            result.completeExceptionally(primaryFailure);
+        });
+        return result;
+    }
+
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
