@@ -49,6 +49,36 @@ class SpirvDescriptorBindingsTest {
                 .flip();
     }
 
+    private static ByteBuffer uniformVec4Module() {
+        return ByteBuffer.allocateDirect(64 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(7).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 22).putInt(5).putInt(32)
+                .putInt((4 << 16) | 23).putInt(6).putInt(5).putInt(4)
+                .putInt((3 << 16) | 30).putInt(2).putInt(6)
+                .putInt((4 << 16) | 32).putInt(3).putInt(2).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(2)
+                .flip();
+    }
+
+    @Test
+    void reflectsVectorMemberOffsetAndValidatesMinimumBindingSize() {
+        var descriptors = SpirvDescriptorBindings.validate(uniformVec4Module(), uniformLayout(0, 2));
+        assertEquals(16, descriptors.getFirst().bufferSize());
+    }
+
+    @Test
+    void rejectsBindingMinimumSmallerThanReflectedBufferLayout() {
+        ShaderBindingLayout tooSmall = new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.uniformBuffer("parameters", 0, 2, 8,
+                        Set.of(ShaderStage.COMPUTE))));
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.validate(uniformVec4Module(), tooSmall));
+    }
+
     @Test
     void rejectsSampledImageWhenUniformBufferWasDeclared() {
         assertThrows(IllegalArgumentException.class,
