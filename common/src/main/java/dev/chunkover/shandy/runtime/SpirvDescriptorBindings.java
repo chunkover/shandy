@@ -200,7 +200,8 @@ public final class SpirvDescriptorBindings {
             int imageFormat = images.containsKey(pointee) ? images.get(pointee).format() : -1;
             long bufferSize = kind == DescriptorKind.UNIFORM_BUFFER
                     || kind == DescriptorKind.STORAGE_BUFFER || kind == DescriptorKind.LEGACY_STORAGE_BUFFER
-                    ? SpirvBufferLayout.requiredSize(input, pointee) : -1;
+                    ? SpirvBufferLayout.requiredSize(input, pointee,
+                            kind == DescriptorKind.STORAGE_BUFFER || kind == DescriptorKind.LEGACY_STORAGE_BUFFER) : -1;
             descriptors.add(new Descriptor(id, set, binding, variable.storageClass(), kind,
                     imageFormat, nonWritable.contains(id), nonReadable.contains(id), bufferSize));
         }
