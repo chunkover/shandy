@@ -30,7 +30,7 @@ class SpirvComputeModuleTest {
 
     @Test
     void inspectsComputeEntryPointAndLiteralLocalSize() {
-        ByteBuffer code = ByteBuffer.allocateDirect(13 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        ByteBuffer code = ByteBuffer.allocateDirect(16 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(2).putInt(0)
                 .putInt((6 << 16) | 16).putInt(1).putInt(17).putInt(8).putInt(4).putInt(2)
                 .putInt((5 << 16) | 15).putInt(5).putInt(1).putInt(0x6e69616d).putInt(0)
