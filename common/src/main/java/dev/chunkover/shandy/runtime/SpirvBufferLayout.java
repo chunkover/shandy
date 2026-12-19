@@ -18,6 +18,7 @@ final class SpirvBufferLayout {
     private final Map<Integer, Type> types = new HashMap<>();
     private final Map<Integer, Long> constants = new HashMap<>();
     private final Map<Integer, Integer> constantTypes = new HashMap<>();
+    private final Map<Integer, Integer> integerSignedness = new HashMap<>();
     private final Map<Integer, Long> arrayStrides = new HashMap<>();
     private final Map<Long, MemberLayout> members = new HashMap<>();
     private final Set<Integer> arrayStrideDecorations = new HashSet<>();
@@ -54,6 +55,7 @@ final class SpirvBufferLayout {
                         if (signedness != 0 && signedness != 1) {
                             throw new IllegalArgumentException("Invalid SPIR-V integer signedness");
                         }
+                        integerSignedness.put(id, signedness);
                     }
                     if (types.putIfAbsent(id, new Type(opcode, width / 8, 0, 0)) != null) {
                         throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
@@ -122,6 +124,20 @@ final class SpirvBufferLayout {
                     }
                     long value = Integer.toUnsignedLong(word(code, start, cursor + 3));
                     if (count == 5) value |= Integer.toUnsignedLong(word(code, start, cursor + 4)) << 32;
+                    int width = type.size() * Byte.SIZE;
+                    int signedness = integerSignedness.getOrDefault(typeId, 0);
+                    if (width < Long.SIZE) {
+                        long mask = (1L << width) - 1;
+                        if ((value & ~mask) != 0) {
+                            throw new IllegalArgumentException("SPIR-V integer constant has bits outside its declared width");
+                        }
+                        value &= mask;
+                        if (signedness == 1 && (value & (1L << (width - 1))) != 0) {
+                            value |= ~mask;
+                        }
+                    } else if (signedness == 0 && value < 0) {
+                        throw new IllegalArgumentException("Unsigned SPIR-V integer constant exceeds the supported signed 64-bit range");
+                    }
                     if (types.containsKey(id) || constants.putIfAbsent(id, value) != null) {
                         throw new IllegalArgumentException("Duplicate SPIR-V constant id " + id);
                     }
