@@ -1,6 +1,7 @@
 package dev.chunkover.shandy.runtime;
 
 import dev.chunkover.shandy.api.ShaderBindingLayout;
+import dev.chunkover.shandy.api.RenderResourceDescriptor;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -25,6 +26,8 @@ public final class SpirvDescriptorBindings {
     private static final int OP_DECORATE = 71;
     private static final int DECORATION_BLOCK = 2;
     private static final int DECORATION_BUFFER_BLOCK = 3;
+    private static final int DECORATION_NON_WRITABLE = 24;
+    private static final int DECORATION_NON_READABLE = 25;
     private static final int DECORATION_BINDING = 33;
     private static final int DECORATION_DESCRIPTOR_SET = 34;
     private static final int STORAGE_UNIFORM_CONSTANT = 0;
@@ -55,6 +58,8 @@ public final class SpirvDescriptorBindings {
         Set<Integer> structures = new HashSet<>();
         Set<Integer> blocks = new HashSet<>();
         Set<Integer> bufferBlocks = new HashSet<>();
+        Set<Integer> nonWritable = new HashSet<>();
+        Set<Integer> nonReadable = new HashSet<>();
 
         for (int cursor = 5; cursor < words;) {
             int instruction = word(code, start, cursor);
@@ -75,6 +80,9 @@ public final class SpirvDescriptorBindings {
                         if (destination.putIfAbsent(target, word(code, start, cursor + 3)) != null) {
                             throw new IllegalArgumentException("Duplicate descriptor decoration for id " + target);
                         }
+                    } else if (decoration == DECORATION_NON_WRITABLE || decoration == DECORATION_NON_READABLE) {
+                        if (count != 3) throw new IllegalArgumentException("Access decoration takes no operands");
+                        (decoration == DECORATION_NON_WRITABLE ? nonWritable : nonReadable).add(target);
                     } else if (decoration == DECORATION_BLOCK || decoration == DECORATION_BUFFER_BLOCK) {
                         if (count != 3) throw new IllegalArgumentException("Block decoration takes no operands");
                         (decoration == DECORATION_BLOCK ? blocks : bufferBlocks).add(target);
@@ -186,7 +194,12 @@ public final class SpirvDescriptorBindings {
             long location = location(set, binding);
             if (!locations.add(location)) throw new IllegalArgumentException("Duplicate SPIR-V descriptor location set="
                     + set + ", binding=" + binding);
-            descriptors.add(new Descriptor(id, set, binding, variable.storageClass(), kind));
+            if (nonWritable.contains(id) && nonReadable.contains(id)) {
+                throw new IllegalArgumentException("Descriptor variable cannot be both NonWritable and NonReadable");
+            }
+            int imageFormat = images.containsKey(pointee) ? images.get(pointee).format() : -1;
+            descriptors.add(new Descriptor(id, set, binding, variable.storageClass(), kind,
+                    imageFormat, nonWritable.contains(id), nonReadable.contains(id)));
         }
         descriptors.sort(Comparator.comparingInt(Descriptor::set).thenComparingInt(Descriptor::binding));
         return List.copyOf(descriptors);
@@ -232,6 +245,33 @@ public final class SpirvDescriptorBindings {
         if (!compatible) throw new IllegalArgumentException("SPIR-V descriptor type " + descriptor.kind()
                 + " is incompatible with " + binding.kind() + " at set=" + descriptor.set()
                 + ", binding=" + descriptor.binding());
+
+        if (descriptor.kind() == DescriptorKind.STORAGE_IMAGE) {
+            if (descriptor.imageFormat() == 0) {
+                throw new IllegalArgumentException("Storage images with Unknown format require formatless storage-image support");
+            }
+            RenderResourceDescriptor.Format reflected = switch (descriptor.imageFormat()) {
+                case 2 -> RenderResourceDescriptor.Format.RGBA16F;
+                case 4 -> RenderResourceDescriptor.Format.RGBA8;
+                default -> null;
+            };
+            if (reflected == null || !binding.textureFormats().contains(reflected)) {
+                throw new IllegalArgumentException("SPIR-V storage image format " + descriptor.imageFormat()
+                        + " is not accepted by binding " + binding.name());
+            }
+            boolean readOnly = descriptor.nonWritable();
+            boolean writeOnly = descriptor.nonReadable();
+            if (binding.access() == ShaderBindingLayout.Access.READ_ONLY && !readOnly) {
+                throw new IllegalArgumentException("Storage image binding " + binding.name() + " must be NonWritable");
+            }
+            if (binding.access() == ShaderBindingLayout.Access.WRITE_ONLY && !writeOnly) {
+                throw new IllegalArgumentException("Storage image binding " + binding.name() + " must be NonReadable");
+            }
+            if (binding.access() == ShaderBindingLayout.Access.READ_WRITE && (readOnly || writeOnly)) {
+                throw new IllegalArgumentException("Read-write storage image binding " + binding.name()
+                        + " cannot carry a one-way access decoration");
+            }
+        }
     }
 
     private static void requireId(int id, int bound, String description) {
@@ -255,7 +295,8 @@ public final class SpirvDescriptorBindings {
         SAMPLED_IMAGE, STORAGE_IMAGE, UNKNOWN_IMAGE, SAMPLER, COMBINED_IMAGE_SAMPLER
     }
 
-    public record Descriptor(int variableId, int set, int binding, int storageClass, DescriptorKind kind) {
+    public record Descriptor(int variableId, int set, int binding, int storageClass, DescriptorKind kind,
+            int imageFormat, boolean nonWritable, boolean nonReadable) {
         public Descriptor {
             if (variableId <= 0 || set < 0 || binding < 0 || storageClass < 0) {
                 throw new IllegalArgumentException("Invalid SPIR-V descriptor metadata");
