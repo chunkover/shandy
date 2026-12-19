@@ -405,3 +405,34 @@ cleanup tasks have drained. Shutting down the dispatcher before draining
 in-flight submissions can therefore retain resources until process/device
 teardown. Compute capability remains disabled until the loader integrations
 provide and verify an orderly drain during shutdown.
+
+### Drainable disposal shutdown
+
+The common runtime provides `DrainableDisposalDispatcher` for applications
+that need an explicit shutdown barrier. Supply the actual render-thread
+scheduler as its delegate and pass the dispatcher to the compute runtime.
+Acquire-work references are created automatically by
+`ComputePipelineRuntime.beginExecution()` when this dispatcher is configured.
+A work reference remains held until GPU completion cleanup has run; nested
+pipeline-cache disposal tasks are counted as well.
+
+The required owner-controlled shutdown order is:
+
+1. Stop application code from creating new graph executions and close the
+   compute runtime so its cache ownership is retired.
+2. Call `beginShutdown()` on the drainable dispatcher. This rejects new work
+   references but continues accepting cleanup tasks needed by existing work.
+3. Keep the delegate's render-thread scheduler alive while awaiting the returned
+   completion stage. It completes only after all work references and queued
+   disposal tasks, including nested pipeline destruction, have drained.
+4. Only then stop the underlying render-thread scheduler or tear down the GPU
+   device.
+
+Do not block the render thread while awaiting the stage: queued cleanup tasks
+must be allowed to execute. The delegate must really marshal to the resource
+owner thread; wrapping `Runnable::run` does not provide that guarantee.
+If an existing completion callback cannot enqueue cleanup, its work reference
+is intentionally retained and the drain remains incomplete rather than
+performing unsafe off-thread destruction. Loader shutdown hooks have not yet
+been wired to this protocol, so this facility alone does not establish safe
+Minecraft client shutdown.
