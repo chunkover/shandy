@@ -119,6 +119,22 @@ final class SpirvBufferLayout {
             }
             cursor += count;
         }
+        for (long key : members.keySet()) {
+            int structId = (int) (key >>> 32);
+            int memberIndex = (int) key;
+            Type struct = types.get(structId);
+            if (struct == null || struct.opcode() != OP_TYPE_STRUCT
+                    || memberIndex < 0 || memberIndex >= struct.members().length) {
+                throw new IllegalArgumentException("SPIR-V member layout decoration targets an invalid struct member");
+            }
+        }
+        for (int target : arrayStrides.keySet()) {
+            Type targetType = types.get(target);
+            if (targetType == null || (targetType.opcode() != OP_TYPE_ARRAY
+                    && targetType.opcode() != OP_TYPE_RUNTIME_ARRAY)) {
+                throw new IllegalArgumentException("SPIR-V ArrayStride decoration targets a non-array type");
+            }
+        }
     }
 
     static long requiredSize(ByteBuffer input, int structId, boolean allowRuntimeArray) {
