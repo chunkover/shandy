@@ -46,6 +46,12 @@ final class SpirvBufferLayout {
                     requireId(id, idBound, "buffer type id");
                     int width = word(code, start, cursor + 2);
                     if (width <= 0 || (width & 7) != 0) throw new IllegalArgumentException("Unsupported SPIR-V scalar width");
+                    if (opcode == OP_TYPE_INT) {
+                        int signedness = word(code, start, cursor + 3);
+                        if (signedness != 0 && signedness != 1) {
+                            throw new IllegalArgumentException("Invalid SPIR-V integer signedness");
+                        }
+                    }
                     if (types.putIfAbsent(id, new Type(opcode, width / 8, 0, 0)) != null) {
                         throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
                     }
@@ -171,9 +177,24 @@ final class SpirvBufferLayout {
         for (Type type : types.values()) {
             if (type.opcode() == OP_TYPE_VECTOR || type.opcode() == OP_TYPE_MATRIX
                     || type.opcode() == OP_TYPE_ARRAY || type.opcode() == OP_TYPE_RUNTIME_ARRAY) {
-                if (!types.containsKey(type.elementType())) {
+                Type element = types.get(type.elementType());
+                if (element == null) {
                     throw new IllegalArgumentException("SPIR-V buffer type references an undefined element type "
                             + type.elementType());
+                }
+                if (type.opcode() == OP_TYPE_VECTOR
+                        && element.opcode() != OP_TYPE_INT
+                        && element.opcode() != OP_TYPE_FLOAT) {
+                    throw new IllegalArgumentException("SPIR-V vector components must be scalar integer or floating-point types");
+                }
+                if (type.opcode() == OP_TYPE_MATRIX) {
+                    if (element.opcode() != OP_TYPE_VECTOR) {
+                        throw new IllegalArgumentException("SPIR-V matrix columns must be vector types");
+                    }
+                    Type component = types.get(element.elementType());
+                    if (component == null || component.opcode() != OP_TYPE_FLOAT) {
+                        throw new IllegalArgumentException("SPIR-V matrix components must be floating-point scalars");
+                    }
                 }
             }
             if (type.opcode() == OP_TYPE_STRUCT) {
