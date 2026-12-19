@@ -411,8 +411,9 @@ provide and verify an orderly drain during shutdown.
 The common runtime provides `DrainableDisposalDispatcher` for applications
 that need an explicit shutdown barrier. Supply the actual render-thread
 scheduler as its delegate and pass the dispatcher to the compute runtime.
-Acquire-work references are created automatically by
-`ComputePipelineRuntime.beginExecution()` when this dispatcher is configured.
+Acquire-work references are created automatically for asynchronous pipeline
+reloads and by `ComputePipelineRuntime.beginExecution()` when this dispatcher
+is configured.
 A work reference remains held until GPU completion cleanup has run; nested
 pipeline-cache disposal tasks are counted as well.
 
