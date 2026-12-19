@@ -138,6 +138,68 @@ class SpirvDescriptorBindingsTest {
                 () -> SpirvDescriptorBindings.validate(sampledImageModule(), uniformLayout(0, 2)));
     }
 
+    private static ByteBuffer runtimeArrayBufferModule(boolean storageBuffer, boolean runtimeArrayLast,
+            boolean includeStride) {
+        int storageClass = storageBuffer ? 12 : 2;
+        int instructions = 5 + 4 + 3 + (includeStride ? 4 : 0) + 5
+                + (runtimeArrayLast ? 5 : 5) + 4 + 4 + 3 + 4 + 4;
+        ByteBuffer module = ByteBuffer.allocateDirect(100 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(10).putInt(0)
+                .putInt((4 << 16) | 71).putInt(9).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(9).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(6).putInt(2);
+        if (includeStride) module.putInt((4 << 16) | 71).putInt(5).putInt(6).putInt(16);
+        module.putInt((5 << 16) | 72).putInt(6).putInt(0).putInt(35).putInt(0);
+        if (runtimeArrayLast) {
+            module.putInt((5 << 16) | 72).putInt(6).putInt(1).putInt(35).putInt(16);
+        } else {
+            module.putInt((5 << 16) | 72).putInt(6).putInt(1).putInt(35).putInt(16);
+        }
+        module.putInt((3 << 16) | 22).putInt(1).putInt(32)
+                .putInt((4 << 16) | 23).putInt(2).putInt(1).putInt(4)
+                .putInt((3 << 16) | 29).putInt(5).putInt(2);
+        if (runtimeArrayLast) {
+            module.putInt((4 << 16) | 30).putInt(6).putInt(1).putInt(5);
+        } else {
+            module.putInt((4 << 16) | 30).putInt(6).putInt(5).putInt(1);
+        }
+        module.putInt((4 << 16) | 32).putInt(7).putInt(storageClass).putInt(6)
+                .putInt((4 << 16) | 59).putInt(7).putInt(9).putInt(storageClass);
+        module.flip();
+        return module;
+    }
+
+    private static ShaderBindingLayout runtimeStorageBufferLayout() {
+        return new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.storageBuffer("runtime_data", 0, 2, 16,
+                        ShaderBindingLayout.Access.READ_WRITE, Set.of(ShaderStage.COMPUTE))));
+    }
+
+    @Test
+    void acceptsRuntimeArrayAsFinalStorageBufferMember() {
+        var descriptors = SpirvDescriptorBindings.validate(runtimeArrayBufferModule(true, true, true),
+                runtimeStorageBufferLayout());
+        assertEquals(16, descriptors.getFirst().bufferSize());
+    }
+
+    @Test
+    void rejectsRuntimeArrayInUniformBuffer() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.inspect(runtimeArrayBufferModule(false, true, true)));
+    }
+
+    @Test
+    void rejectsRuntimeArrayBeforeAnotherStructMember() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.inspect(runtimeArrayBufferModule(true, false, true)));
+    }
+
+    @Test
+    void rejectsRuntimeArrayWithoutArrayStride() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.inspect(runtimeArrayBufferModule(true, true, false)));
+    }
+
     private static ByteBuffer storageImageModule(int format, int accessDecoration) {
         int decorationWords = accessDecoration == 0 ? 0 : 3;
         ByteBuffer module = ByteBuffer.allocateDirect((30 + decorationWords) * Integer.BYTES)
