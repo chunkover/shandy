@@ -236,6 +236,16 @@ public final class FabricRenderGraphs {
         return FabricVulkanComputePipeline.create(spirv, descriptorLayouts);
     }
 
+    /** Creates a compute pipeline after validating SPIR-V descriptor declarations against Shandy's layout. */
+    public static FabricVulkanComputePipeline createVulkanComputePipeline(
+            ByteBuffer spirv,
+            dev.chunkover.shandy.api.ShaderBindingLayout bindingLayout,
+            List<FabricVulkanDescriptorSetLayout> descriptorLayouts) {
+        RenderSystem.assertOnRenderThread();
+        dev.chunkover.shandy.runtime.SpirvDescriptorBindings.validate(spirv, bindingLayout);
+        return FabricVulkanComputePipeline.create(spirv, descriptorLayouts);
+    }
+
     /** Writes one uniform or storage buffer descriptor into a native Vulkan set. */
     public static void writeVulkanBufferDescriptor(
             FabricVulkanDescriptorPool pool,
