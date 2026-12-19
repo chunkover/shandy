@@ -26,8 +26,6 @@ public final class SpirvDescriptorBindings {
     private static final int MAGIC = 0x07230203;
     private static final int OP_VARIABLE = 59;
     private static final int OP_DECORATE = 71;
-    private static final int DECORATION_BLOCK = 2;
-    private static final int DECORATION_BUFFER_BLOCK = 3;
     private static final int DECORATION_BINDING = 33;
     private static final int DECORATION_DESCRIPTOR_SET = 34;
     private static final int STORAGE_UNIFORM_CONSTANT = 0;
@@ -50,8 +48,6 @@ public final class SpirvDescriptorBindings {
 
         Map<Integer, Integer> sets = new HashMap<>();
         Map<Integer, Integer> bindings = new HashMap<>();
-        Set<Integer> blocks = new HashSet<>();
-        Set<Integer> bufferBlocks = new HashSet<>();
         Map<Integer, Variable> variables = new HashMap<>();
 
         for (int cursor = 5; cursor < words;) {
@@ -75,10 +71,7 @@ public final class SpirvDescriptorBindings {
                     if (destination.putIfAbsent(target, word(code, start, cursor + 3)) != null) {
                         throw new IllegalArgumentException("Duplicate descriptor decoration for id " + target);
                     }
-                } else if (decoration == DECORATION_BLOCK) {
-                    blocks.add(target);
-                } else if (decoration == DECORATION_BUFFER_BLOCK) {
-                    bufferBlocks.add(target);
+                }
                 }
             } else if (opcode == OP_VARIABLE) {
                 if (count < 4) throw new IllegalArgumentException("Malformed OpVariable");
@@ -159,7 +152,7 @@ public final class SpirvDescriptorBindings {
         int storage = descriptor.storageClass();
         boolean compatible = switch (binding.kind()) {
             case UNIFORM_BUFFER -> storage == STORAGE_UNIFORM;
-            case STORAGE_BUFFER -> storage == STORAGE_STORAGE_BUFFER || storage == STORAGE_UNIFORM;
+            case STORAGE_BUFFER -> storage == STORAGE_STORAGE_BUFFER;
             case SAMPLED_TEXTURE, STORAGE_TEXTURE, SAMPLER -> storage == STORAGE_UNIFORM_CONSTANT;
         };
         if (!compatible) {
