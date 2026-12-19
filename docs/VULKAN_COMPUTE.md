@@ -388,3 +388,20 @@ A descriptor pool created through `createVulkanDescriptorPool(layout, initialCap
 ### Descriptor completeness validation
 
 Descriptor sets track which declared bindings have been written. `SetHandle.isComplete()` exposes the current state, and dispatch retention rejects a set until every binding in its descriptor-set layout has been populated. Rewriting an existing binding is allowed while the set is not in flight; updating a set referenced by an in-flight dispatch remains prohibited. This catches missing resource writes before native dispatch recording instead of relying on Vulkan validation output.
+### Completion cleanup dispatcher failure
+
+GPU completion and CPU-side resource retirement are separate events. The common
+compute runtime submits graph-scope and pipeline-lease cleanup to its configured
+disposal dispatcher after the backend completion stage settles. The returned
+completion stage does not settle successfully until that cleanup task runs.
+
+If the dispatcher rejects the task (for example, because the render runtime is
+already shutting down), Shandy reports the dispatch failure and deliberately
+does not run native-resource cleanup on the completion callback thread. The
+associated leases remain retained; this is a safety-over-reclamation fallback,
+not a successful cleanup path. Applications must keep the disposal dispatcher
+accepting retirement work until all submitted GPU work has completed and its
+cleanup tasks have drained. Shutting down the dispatcher before draining
+in-flight submissions can therefore retain resources until process/device
+teardown. Compute capability remains disabled until the loader integrations
+provide and verify an orderly drain during shutdown.
