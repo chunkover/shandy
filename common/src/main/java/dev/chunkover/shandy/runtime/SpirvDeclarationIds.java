@@ -6,12 +6,13 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Checks result-id uniqueness for the SPIR-V declaration classes currently
- * consumed by Shandy's reflection layer.
+ * Checks result-id uniqueness for SPIR-V instruction families whose result
+ * operand positions are explicitly understood by Shandy's reflection layer.
  *
- * <p>This is intentionally not a complete SPIR-V grammar validator. It covers
- * type declarations, constant declarations, and variables; executable
- * instructions and extension instruction sets require their own grammar.</p>
+ * <p>This is not a complete SPIR-V grammar validator. It covers core type,
+ * constant, variable, module-debug/decorative, and selected function/control
+ * declarations. Other executable instructions and extension instruction sets
+ * still require their own grammar before their result IDs can be checked.</p>
  */
 final class SpirvDeclarationIds {
     private static final int FIRST_TYPE_OPCODE = 19;
@@ -20,7 +21,14 @@ final class SpirvDeclarationIds {
     private static final int LAST_CONSTANT_OPCODE = 46;
     private static final int FIRST_SPEC_CONSTANT_OPCODE = 48;
     private static final int LAST_SPEC_CONSTANT_OPCODE = 52;
+    private static final int OP_STRING = 7;
+    private static final int OP_EXT_INST_IMPORT = 11;
+    private static final int OP_FUNCTION = 54;
+    private static final int OP_FUNCTION_PARAMETER = 55;
+    private static final int OP_FUNCTION_CALL = 57;
     private static final int OP_VARIABLE = 59;
+    private static final int OP_DECORATION_GROUP = 73;
+    private static final int OP_LABEL = 248;
 
     private SpirvDeclarationIds() {}
 
@@ -41,25 +49,47 @@ final class SpirvDeclarationIds {
             }
 
             if (opcode >= FIRST_TYPE_OPCODE && opcode <= LAST_TYPE_OPCODE) {
-                if (wordCount < 2) {
-                    throw new IllegalArgumentException("Malformed SPIR-V type declaration opcode " + opcode);
-                }
-                define(code.getInt(start + (cursor + 1) * Integer.BYTES),
-                        bound, resultIds, "type declaration");
+                requireMinimumWords(wordCount, 2, "type declaration opcode " + opcode);
+                define(word(code, start, cursor + 1), bound, resultIds, "type declaration");
             } else if (isConstantOpcode(opcode)) {
-                if (wordCount < 3) {
-                    throw new IllegalArgumentException("Malformed SPIR-V constant declaration opcode " + opcode);
-                }
-                define(code.getInt(start + (cursor + 2) * Integer.BYTES),
-                        bound, resultIds, "constant declaration");
+                requireMinimumWords(wordCount, 3, "constant declaration opcode " + opcode);
+                define(word(code, start, cursor + 2), bound, resultIds, "constant declaration");
             } else if (opcode == OP_VARIABLE) {
-                if (wordCount < 4) {
-                    throw new IllegalArgumentException("Malformed OpVariable declaration");
-                }
-                define(code.getInt(start + (cursor + 2) * Integer.BYTES),
-                        bound, resultIds, "variable declaration");
+                requireMinimumWords(wordCount, 4, "OpVariable declaration");
+                define(word(code, start, cursor + 2), bound, resultIds, "variable declaration");
+            } else if (opcode == OP_STRING) {
+                requireMinimumWords(wordCount, 3, "OpString");
+                define(word(code, start, cursor + 1), bound, resultIds, "debug string");
+            } else if (opcode == OP_EXT_INST_IMPORT) {
+                requireMinimumWords(wordCount, 3, "OpExtInstImport");
+                define(word(code, start, cursor + 1), bound, resultIds, "extended instruction import");
+            } else if (opcode == OP_FUNCTION) {
+                requireMinimumWords(wordCount, 5, "OpFunction");
+                define(word(code, start, cursor + 2), bound, resultIds, "function");
+            } else if (opcode == OP_FUNCTION_PARAMETER) {
+                requireMinimumWords(wordCount, 3, "OpFunctionParameter");
+                define(word(code, start, cursor + 2), bound, resultIds, "function parameter");
+            } else if (opcode == OP_FUNCTION_CALL) {
+                requireMinimumWords(wordCount, 4, "OpFunctionCall");
+                define(word(code, start, cursor + 2), bound, resultIds, "function call");
+            } else if (opcode == OP_DECORATION_GROUP) {
+                requireMinimumWords(wordCount, 2, "OpDecorationGroup");
+                define(word(code, start, cursor + 1), bound, resultIds, "decoration group");
+            } else if (opcode == OP_LABEL) {
+                requireMinimumWords(wordCount, 2, "OpLabel");
+                define(word(code, start, cursor + 1), bound, resultIds, "basic block label");
             }
             cursor += wordCount;
+        }
+    }
+
+    private static int word(ByteBuffer code, int start, int index) {
+        return code.getInt(start + index * Integer.BYTES);
+    }
+
+    private static void requireMinimumWords(int actual, int minimum, String instruction) {
+        if (actual < minimum) {
+            throw new IllegalArgumentException("Malformed " + instruction);
         }
     }
 
@@ -74,7 +104,7 @@ final class SpirvDeclarationIds {
         }
         if (!resultIds.add(id)) {
             throw new IllegalArgumentException("Duplicate SPIR-V result id " + id
-                    + " among reflected declarations");
+                    + " among recognized result-producing instructions");
         }
     }
 }
