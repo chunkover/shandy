@@ -31,6 +31,36 @@ class SpirvDescriptorBindingsTest {
     }
 
     @Test
+    void rejectsDuplicateTypeIdsAcrossDifferentSpirvTypeDeclarations() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(9 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(4).putInt(0)
+                .putInt((3 << 16) | 22).putInt(2).putInt(32) // OpTypeFloat %2
+                .putInt((2 << 16) | 26).putInt(2) // OpTypeSampler %2
+                .flip();
+        assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
+    }
+
+    @Test
+    void rejectsDuplicateConstantIdAgainstTypeDeclaration() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(12 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 21).putInt(2).putInt(32).putInt(0) // OpTypeInt %2
+                .putInt((4 << 16) | 43).putInt(2).putInt(2).putInt(1) // OpConstant %2
+                .flip();
+        assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
+    }
+
+    @Test
+    void rejectsDuplicateVariableIdAgainstTypeDeclaration() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(10 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 32).putInt(2).putInt(2).putInt(2) // OpTypePointer %2
+                .putInt((4 << 16) | 59).putInt(2).putInt(2).putInt(2) // OpVariable %2
+                .flip();
+        assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
+    }
+
+    @Test
     void validatesExactDescriptorLocationAndUniformStorageClass() {
         var descriptors = SpirvDescriptorBindings.validate(module(0, 2, 2), uniformLayout(0, 2));
         assertEquals(1, descriptors.size());
