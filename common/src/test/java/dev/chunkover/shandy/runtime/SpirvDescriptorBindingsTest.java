@@ -55,6 +55,55 @@ class SpirvDescriptorBindingsTest {
                 () -> SpirvDescriptorBindings.validate(sampledImageModule(), uniformLayout(0, 2)));
     }
 
+    private static ByteBuffer storageImageModule(int format, int accessDecoration) {
+        int decorationWords = accessDecoration == 0 ? 0 : 3;
+        ByteBuffer module = ByteBuffer.allocateDirect((30 + decorationWords) * Integer.BYTES)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0);
+        if (accessDecoration != 0) {
+            module.putInt((3 << 16) | 71).putInt(4).putInt(accessDecoration);
+        }
+        return module
+                .putInt((9 << 16) | 25).putInt(2).putInt(1).putInt(1).putInt(0)
+                .putInt(0).putInt(0).putInt(2).putInt(format)
+                .putInt((4 << 16) | 32).putInt(3).putInt(0).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(0)
+                .flip();
+    }
+
+    private static ShaderBindingLayout storageImageLayout(RenderResourceDescriptor.Format format,
+            ShaderBindingLayout.Access access) {
+        return new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.storageTexture("output_image", 0, 2, Set.of(format),
+                        access, Set.of(ShaderStage.COMPUTE))));
+    }
+
+    @Test
+    void validatesStorageImageFormatAndWriteOnlyAccess() {
+        var descriptors = SpirvDescriptorBindings.validate(storageImageModule(4, 25),
+                storageImageLayout(RenderResourceDescriptor.Format.RGBA8, ShaderBindingLayout.Access.WRITE_ONLY));
+        assertEquals(SpirvDescriptorBindings.DescriptorKind.STORAGE_IMAGE, descriptors.getFirst().kind());
+        assertTrue(descriptors.getFirst().nonReadable());
+    }
+
+    @Test
+    void rejectsStorageImageFormatMismatch() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.validate(storageImageModule(2, 25),
+                        storageImageLayout(RenderResourceDescriptor.Format.RGBA8,
+                                ShaderBindingLayout.Access.WRITE_ONLY)));
+    }
+
+    @Test
+    void rejectsStorageImageAccessMismatch() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.validate(storageImageModule(4, 0),
+                        storageImageLayout(RenderResourceDescriptor.Format.RGBA8,
+                                ShaderBindingLayout.Access.WRITE_ONLY)));
+    }
+
     @Test
     void rejectsMissingDeclaredDescriptor() {
         assertThrows(IllegalArgumentException.class,
