@@ -349,6 +349,81 @@ class SpirvDescriptorBindingsTest {
         assertTrue(descriptors.getFirst().nonReadable());
     }
 
+    private static ByteBuffer nestedMemberAccessModule(boolean partial) {
+        ByteBuffer module = ByteBuffer.allocateDirect(96 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(8).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((4 << 16) | 72).putInt(6).putInt(0).putInt(24)
+                .putInt((5 << 16) | 72).putInt(6).putInt(0).putInt(35).putInt(0)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 22).putInt(1).putInt(32)
+                .putInt((3 << 16) | 30).putInt(6).putInt(1);
+        if (partial) {
+            module.putInt((5 << 16) | 72).putInt(2).putInt(1).putInt(35).putInt(4)
+                    .putInt((4 << 16) | 72).putInt(2).putInt(1).putInt(25)
+                    .putInt((3 << 16) | 30).putInt(2).putInt(1).putInt(1);
+        } else {
+            module.putInt((3 << 16) | 30).putInt(2).putInt(6);
+        }
+        module.putInt((4 << 16) | 32).putInt(3).putInt(12).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(12)
+                .flip();
+        return module;
+    }
+
+    @Test
+    void propagatesAccessRestrictionsFromNestedStructMembers() {
+        var descriptor = SpirvDescriptorBindings.validate(nestedMemberAccessModule(false),
+                storageBufferLayout(ShaderBindingLayout.Access.READ_ONLY)).getFirst();
+        assertTrue(descriptor.nonWritable());
+        assertFalse(descriptor.nonReadable());
+    }
+
+    @Test
+    void permitsReadWriteWhenDifferentMembersHaveOppositeAccessRestrictions() {
+        var descriptor = SpirvDescriptorBindings.validate(nestedMemberAccessModule(true),
+                storageBufferLayout(ShaderBindingLayout.Access.READ_WRITE)).getFirst();
+        assertFalse(descriptor.nonWritable());
+        assertFalse(descriptor.nonReadable());
+    }
+
+    @Test
+    void rejectsMemberAccessDecorationOutsideStructMemberRange() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(64 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
+                .putInt((4 << 16) | 72).putInt(2).putInt(1).putInt(24)
+                .putInt((3 << 16) | 22).putInt(1).putInt(32)
+                .putInt((3 << 16) | 30).putInt(2).putInt(1)
+                .flip();
+        assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
+    }
+
+    @Test
+    void rejectsDuplicateMemberAccessDecoration() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(64 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
+                .putInt((4 << 16) | 72).putInt(2).putInt(0).putInt(24)
+                .putInt((4 << 16) | 72).putInt(2).putInt(0).putInt(24)
+                .putInt((3 << 16) | 22).putInt(1).putInt(32)
+                .putInt((3 << 16) | 30).putInt(2).putInt(1)
+                .flip();
+        assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
+    }
+
+    @Test
+    void rejectsContradictoryMemberAccessDecorations() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(64 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
+                .putInt((4 << 16) | 72).putInt(2).putInt(0).putInt(24)
+                .putInt((4 << 16) | 72).putInt(2).putInt(0).putInt(25)
+                .putInt((3 << 16) | 22).putInt(1).putInt(32)
+                .putInt((3 << 16) | 30).putInt(2).putInt(1)
+                .flip();
+        assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
+    }
+
     @Test
     void validatesStorageBufferReadOnlyDecoration() {
         assertTrue(SpirvDescriptorBindings.validate(storageBufferModule(24),
