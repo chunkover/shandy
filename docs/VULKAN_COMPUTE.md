@@ -436,14 +436,28 @@ three steps in one operation:
    device.
 
 For a non-drainable dispatcher, `shutdownAsync()` performs the normal synchronous
-runtime close and returns an already-completed stage. Loader adapters still need
-to own the runtime and await the drain without blocking the render thread.
+runtime close and returns an already-completed stage. The Fabric and NeoForge adapters currently perform their existing
+shader-runtime, fullscreen-target, and GPU-backend cleanup from a mixin at the
+head of `Minecraft.close()`. This is deliberately later than Fabric's
+`CLIENT_STOPPING` callback (which runs from `Minecraft.stop()`, before an
+integrated server is stopped) and NeoForge's `ClientStoppingEvent`: the close
+hook runs on the client/render thread immediately before Minecraft begins
+closing renderer-owned resources.
 
-Do not block the render thread while awaiting the stage: queued cleanup tasks
-must be allowed to execute. The delegate must really marshal to the resource
-owner thread; wrapping `Runnable::run` does not provide that guarantee.
-If an existing completion callback cannot enqueue cleanup, its work reference
-is intentionally retained and the drain remains incomplete rather than
-performing unsafe off-thread destruction. Loader shutdown hooks have not yet
-been wired to this protocol, so this facility alone does not establish safe
-Minecraft client shutdown.
+This lifecycle move does **not** mean the loader adapters own a
+`ComputePipelineRuntime` or await its drain. No loader-created compute runtime
+is currently installed. When one is introduced, its shutdown must be integrated
+at this close boundary with a verified way to keep servicing render-thread
+cleanup until the drain completes; simply attaching an asynchronous continuation
+to `Minecraft.execute` is insufficient because the normal client loop has
+already stopped.
+
+Do not block the render thread while awaiting the stage unless the loader has
+verified a shutdown-specific task-pumping mechanism that preserves render-thread
+ownership and cannot deadlock on GPU completion. The delegate must really
+marshal to the resource owner thread; wrapping `Runnable::run` does not provide
+that guarantee. If an existing completion callback cannot enqueue cleanup, its
+work reference is intentionally retained rather than performing unsafe
+off-thread destruction. The current close hook only establishes the correct
+late lifecycle boundary for synchronous cleanup; it does not establish a
+complete asynchronous compute shutdown protocol.
