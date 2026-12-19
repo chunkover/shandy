@@ -70,6 +70,8 @@ public final class NeoForgeVulkanComputePipeline implements AutoCloseable {
             throw new IllegalArgumentException("Invalid SPIR-V magic number or byte order");
         }
 
+        dev.chunkover.shandy.runtime.SpirvComputeModule.inspect(code);
+
         List<NeoForgeVulkanDescriptorSetLayout> layouts = List.copyOf(descriptorLayouts);
         for (int i = 0; i < layouts.size(); i++) {
             NeoForgeVulkanDescriptorSetLayout layout = Objects.requireNonNull(layouts.get(i), "descriptor layout");
