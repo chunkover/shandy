@@ -417,17 +417,21 @@ is configured.
 A work reference remains held until GPU completion cleanup has run; nested
 pipeline-cache disposal tasks are counted as well.
 
-The required owner-controlled shutdown order is:
+The compute runtime exposes `shutdownAsync()` to enforce the first
+three steps in one operation:
 
-1. Stop application code from creating new graph executions and close the
-   compute runtime so its cache ownership is retired.
-2. Call `beginShutdown()` on the drainable dispatcher. This rejects new work
-   references but continues accepting cleanup tasks needed by existing work.
-3. Keep the delegate's render-thread scheduler alive while awaiting the returned
-   completion stage. It completes only after all work references and queued
-   disposal tasks, including nested pipeline destruction, have drained.
+1. Stop application code from creating new graph executions.
+2. Call `ComputePipelineRuntime.shutdownAsync()`. It retires cache ownership,
+   begins dispatcher shutdown, and returns a stage that completes only after
+   all admitted work references and queued disposal tasks (including nested
+   pipeline destruction) have drained.
+3. Keep the delegate's render-thread scheduler alive while awaiting that stage.
 4. Only then stop the underlying render-thread scheduler or tear down the GPU
    device.
+
+For a non-drainable dispatcher, `shutdownAsync()` performs the normal synchronous
+runtime close and returns an already-completed stage. Loader adapters still need
+to own the runtime and await the drain without blocking the render thread.
 
 Do not block the render thread while awaiting the stage: queued cleanup tasks
 must be allowed to execute. The delegate must really marshal to the resource
