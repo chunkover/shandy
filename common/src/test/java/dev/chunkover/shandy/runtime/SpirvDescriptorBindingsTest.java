@@ -200,6 +200,50 @@ class SpirvDescriptorBindingsTest {
                 () -> SpirvDescriptorBindings.inspect(runtimeArrayBufferModule(true, true, false)));
     }
 
+    private static ByteBuffer nestedStructBufferModule(boolean arrayOfNestedStructs) {
+        ByteBuffer module = ByteBuffer.allocateDirect(128 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(13).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((5 << 16) | 72).putInt(6).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 22).putInt(7).putInt(32)
+                .putInt((4 << 16) | 23).putInt(8).putInt(7).putInt(4)
+                .putInt((3 << 16) | 30).putInt(6).putInt(8);
+        if (arrayOfNestedStructs) {
+            module.putInt((4 << 16) | 71).putInt(9).putInt(6).putInt(16)
+                    .putInt((4 << 16) | 21).putInt(10).putInt(32).putInt(0)
+                    .putInt((4 << 16) | 43).putInt(10).putInt(11).putInt(3)
+                    .putInt((4 << 16) | 28).putInt(9).putInt(6).putInt(11)
+                    .putInt((3 << 16) | 30).putInt(2).putInt(9);
+        } else {
+            module.putInt((3 << 16) | 30).putInt(2).putInt(6);
+        }
+        module.putInt((4 << 16) | 32).putInt(3).putInt(2).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(2)
+                .flip();
+        return module;
+    }
+
+    @Test
+    void reflectsNestedStructMemberSize() {
+        var layout = new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.uniformBuffer("nested", 0, 2, 16,
+                        Set.of(ShaderStage.COMPUTE))));
+        assertEquals(16, SpirvDescriptorBindings.validate(nestedStructBufferModule(false), layout)
+                .getFirst().bufferSize());
+    }
+
+    @Test
+    void reflectsArrayOfNestedStructsUsingArrayStride() {
+        var layout = new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.uniformBuffer("nested_array", 0, 2, 48,
+                        Set.of(ShaderStage.COMPUTE))));
+        assertEquals(48, SpirvDescriptorBindings.validate(nestedStructBufferModule(true), layout)
+                .getFirst().bufferSize());
+    }
+
     private static ByteBuffer storageImageModule(int format, int accessDecoration) {
         int decorationWords = accessDecoration == 0 ? 0 : 3;
         ByteBuffer module = ByteBuffer.allocateDirect((30 + decorationWords) * Integer.BYTES)
