@@ -1,7 +1,11 @@
 package dev.chunkover.shandy.runtime;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -12,14 +16,21 @@ import java.util.function.Consumer;
  * <p>The cache may start empty so a runtime can be constructed before its
  * first resource-pack compilation succeeds. Until the first publication,
  * {@link #tryAcquire()} returns an empty result and {@link #acquire()} fails
- * fast. All values are closed exactly once. The disposal dispatcher controls
- * the thread on which native pipeline destruction occurs.</p>
+ * fast. Values are closed at most once. The disposal dispatcher controls the
+ * thread on which native pipeline destruction occurs.</p>
+ *
+ * <p>If dispatch rejects a disposal task before it starts, the retired
+ * generation remains owned by the cache. Calling {@link #close()} again
+ * retries those pending dispatches. A close operation that has started and
+ * then fails is not retried because an AutoCloseable may have partially
+ * released its native resources.</p>
  *
  * @param <T> compiled, closeable backend pipeline
  */
 public final class PipelineCache<T extends AutoCloseable> implements AutoCloseable {
     private final Object lock = new Object();
     private final Consumer<Runnable> disposalDispatcher;
+    private final Set<Generation<T>> retiredGenerations = new HashSet<>();
     private Generation<T> current;
     private long nextGeneration;
     private boolean closed;
@@ -99,9 +110,7 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
             generation = nextGeneration = Math.incrementExact(nextGeneration);
             retired = current;
             current = new Generation<>(generation, replacement);
-            if (retired != null) {
-                retired.retired = true;
-            }
+            retireLocked(retired);
         }
         if (retired != null) {
             disposeIfUnused(retired);
@@ -117,23 +126,48 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
         }
     }
 
-    /** Retires the current pipeline and rejects future acquisitions/replacements. */
+    /**
+     * Retires the current pipeline and rejects future acquisitions/replacements.
+     *
+     * <p>Repeated calls retry generations whose disposal dispatch was rejected
+     * before the task started. They do not retry a close operation that itself
+     * failed after starting.</p>
+     */
     @Override
     public void close() {
-        Generation<T> retired;
+        List<Generation<T>> pending;
         synchronized (lock) {
-            if (closed) {
-                return;
+            if (!closed) {
+                closed = true;
+                retireLocked(current);
+                current = null;
             }
-            closed = true;
-            retired = current;
-            current = null;
-            if (retired != null) {
-                retired.retired = true;
+            pending = new ArrayList<>(retiredGenerations);
+        }
+        RuntimeException runtimeFailure = null;
+        Error errorFailure = null;
+        for (Generation<T> generation : pending) {
+            try {
+                disposeIfUnused(generation);
+            } catch (RuntimeException failure) {
+                if (runtimeFailure == null) runtimeFailure = failure;
+                else runtimeFailure.addSuppressed(failure);
+            } catch (Error failure) {
+                if (errorFailure == null) errorFailure = failure;
+                else errorFailure.addSuppressed(failure);
             }
         }
-        if (retired != null) {
-            disposeIfUnused(retired);
+        if (errorFailure != null) {
+            if (runtimeFailure != null) errorFailure.addSuppressed(runtimeFailure);
+            throw errorFailure;
+        }
+        if (runtimeFailure != null) throw runtimeFailure;
+    }
+
+    private void retireLocked(Generation<T> generation) {
+        if (generation != null) {
+            generation.retired = true;
+            retiredGenerations.add(generation);
         }
     }
 
@@ -148,15 +182,47 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
     }
 
     private void disposeIfUnused(Generation<T> generation) {
-        boolean shouldDispose;
         synchronized (lock) {
-            shouldDispose = generation.retired && generation.leases == 0 && !generation.disposed;
-            if (shouldDispose) {
-                generation.disposed = true;
+            if (!generation.retired || generation.leases != 0
+                    || generation.disposalState != DisposalState.PENDING) {
+                return;
             }
+            generation.disposalState = DisposalState.SCHEDULED;
         }
-        if (shouldDispose) {
-            disposalDispatcher.accept(() -> closeValue(generation));
+
+        Runnable disposal = () -> {
+            synchronized (lock) {
+                if (generation.disposalState != DisposalState.SCHEDULED) {
+                    return;
+                }
+                generation.disposalState = DisposalState.DISPOSING;
+            }
+            try {
+                closeValue(generation);
+            } catch (RuntimeException | Error failure) {
+                synchronized (lock) {
+                    generation.disposalState = DisposalState.FAILED;
+                }
+                throw failure;
+            }
+            synchronized (lock) {
+                generation.disposalState = DisposalState.DISPOSED;
+                retiredGenerations.remove(generation);
+            }
+        };
+
+        try {
+            disposalDispatcher.accept(disposal);
+        } catch (RuntimeException | Error dispatchFailure) {
+            synchronized (lock) {
+                // If the task has not started, the dispatcher rejected it and a
+                // later close() may safely retry. Once started, ownership stays
+                // terminal even if the underlying close operation failed.
+                if (generation.disposalState == DisposalState.SCHEDULED) {
+                    generation.disposalState = DisposalState.PENDING;
+                }
+            }
+            throw dispatchFailure;
         }
     }
 
@@ -177,12 +243,20 @@ public final class PipelineCache<T extends AutoCloseable> implements AutoCloseab
         }
     }
 
+    private enum DisposalState {
+        PENDING,
+        SCHEDULED,
+        DISPOSING,
+        DISPOSED,
+        FAILED
+    }
+
     private static final class Generation<T extends AutoCloseable> {
         private final long id;
         private final T value;
         private int leases;
         private boolean retired;
-        private boolean disposed;
+        private DisposalState disposalState = DisposalState.PENDING;
 
         private Generation(long id, T value) {
             this.id = id;
