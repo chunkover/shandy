@@ -171,9 +171,9 @@ class ComputePipelineRuntimeTest {
         assertFalse(drained.toCompletableFuture().isDone(),
                 "candidate disposal must be included in the shutdown drain");
         assertEquals(1, pendingDisposals.size());
+        assertFalse(pipeline.closed, "unpublished pipeline candidate remains alive until its disposal task runs");
         pendingDisposals.remove().run();
-        assertFalse(pipeline.closed, "unpublished pipeline candidate is retired by its queued disposal task");
-        assertTrue(pipeline.closed);
+        assertTrue(pipeline.closed, "unpublished pipeline candidate is retired by its queued disposal task");
         assertFalse(reload.join().published());
         drained.toCompletableFuture().join();
         repository.close();
