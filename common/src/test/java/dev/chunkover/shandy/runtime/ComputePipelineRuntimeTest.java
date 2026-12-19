@@ -195,7 +195,12 @@ class ComputePipelineRuntimeTest {
 
         pendingDisposals.remove().run();
         gpuCompletion.toCompletableFuture().join();
-        assertTrue(pipeline.closed, "pipeline retires after dispatched cleanup executes");
+        assertFalse(pipeline.closed,
+                "pipeline destruction is separately queued by the cache disposal dispatcher");
+        assertEquals(1, pendingDisposals.size(),
+                "releasing the final pipeline lease should enqueue native pipeline disposal");
+        pendingDisposals.remove().run();
+        assertTrue(pipeline.closed, "pipeline retires after its disposal task executes");
 
         repository.close();
     }
