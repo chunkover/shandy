@@ -166,7 +166,7 @@ Acceptance criteria:
 - [x] Add a constrained Fabric/NeoForge Vulkan path for caller-supplied SPIR-V pipeline creation, descriptor-set binding, and dispatch recording through RenderPearl's active encoder when graphics and compute share a queue family.
 - [ ] Integrate the Vulkan path with `ComputePipelineRuntime`, native device-limit queries, graph resource binding, and completion-aware retention of all descriptor-referenced resources. Graph-derived buffer barriers are now recorded by the unified graph executor; keep compute capabilities disabled until the complete path is verified.
 - [x] Retain unified graph texture/buffer leases alongside compute pipeline leases until the native backend's GPU-completion stage settles; release on both successful and failed completion.
-- [x] Add a drainable common disposal dispatcher that tracks active compute work and nested disposal tasks, rejects new work during shutdown, and exposes an asynchronous drain barrier; loader shutdown hooks and real render-thread delegate wiring remain pending.
+- [x] Add a drainable common disposal dispatcher and `ComputePipelineRuntime.shutdownAsync()` that stop new work and await active compute work plus nested disposal tasks; loader-owned runtime wiring and shutdown integration remain pending.
 - [x] Map graph color/depth attachment LOAD, CLEAR, DONT_CARE, STORE, and DISCARD operations to RenderPearl attachment descriptors, with dedicated previous-version inputs for LOAD.
 - [x] Add loader-neutral configurable color/depth/stencil attachment clear values and map them to RenderPearl clear descriptors.
 - [x] Support in-place transient SSA version storage for attachment LOAD when the previous version has no later readers; reject unsafe overwrites.
