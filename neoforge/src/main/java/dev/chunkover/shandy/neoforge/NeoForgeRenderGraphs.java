@@ -242,6 +242,21 @@ public final class NeoForgeRenderGraphs {
             dev.chunkover.shandy.api.ShaderBindingLayout bindingLayout,
             List<NeoForgeVulkanDescriptorSetLayout> descriptorLayouts) {
         RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(descriptorLayouts, "descriptorLayouts");
+        java.util.List<dev.chunkover.shandy.api.ShaderBindingLayout.Binding> nativeBindings = new java.util.ArrayList<>();
+        for (int group = 0; group < descriptorLayouts.size(); group++) {
+            NeoForgeVulkanDescriptorSetLayout nativeLayout = Objects.requireNonNull(descriptorLayouts.get(group), "descriptor layout");
+            if (nativeLayout.group() != group) {
+                throw new IllegalArgumentException("Descriptor set layouts must cover groups 0..N-1 in order");
+            }
+            nativeBindings.addAll(nativeLayout.bindings());
+        }
+        java.util.List<dev.chunkover.shandy.api.ShaderBindingLayout.Binding> expectedBindings = bindingLayout.bindings();
+        nativeBindings.sort(java.util.Comparator.comparingInt(dev.chunkover.shandy.api.ShaderBindingLayout.Binding::group)
+                .thenComparingInt(dev.chunkover.shandy.api.ShaderBindingLayout.Binding::binding));
+        if (!nativeBindings.equals(expectedBindings)) {
+            throw new IllegalArgumentException("Native Vulkan descriptor-set layouts do not exactly match the logical shader binding layout");
+        }
         dev.chunkover.shandy.runtime.SpirvDescriptorBindings.validate(spirv, bindingLayout);
         return NeoForgeVulkanComputePipeline.create(spirv, descriptorLayouts);
     }
