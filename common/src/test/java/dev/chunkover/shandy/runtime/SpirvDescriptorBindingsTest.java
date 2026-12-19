@@ -203,6 +203,17 @@ class SpirvDescriptorBindingsTest {
     }
 
     @Test
+    void rejectsRecursiveBufferValueTypes() {
+        ByteBuffer recursive = ByteBuffer.allocateDirect(32 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(4).putInt(0)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 30).putInt(2).putInt(2)
+                .flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(recursive, 2, false));
+    }
+
+    @Test
     void validatesMatrixStrideForRuntimeArrayElements() {
         var descriptor = SpirvDescriptorBindings.inspect(runtimeMatrixArrayBufferModule()).getFirst();
         assertEquals(0, descriptor.bufferSize());
