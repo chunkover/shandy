@@ -51,6 +51,17 @@ class SpirvDescriptorBindingsTest {
     }
 
     @Test
+    void rejectsDuplicateFunctionResultIdAgainstTypeDeclaration() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(15 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((2 << 16) | 19).putInt(2) // OpTypeVoid %2
+                .putInt((3 << 16) | 33).putInt(3).putInt(2) // OpTypeFunction %3
+                .putInt((5 << 16) | 54).putInt(2).putInt(3).putInt(0).putInt(3) // OpFunction result %3
+                .flip();
+        assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
+    }
+
+    @Test
     void rejectsDuplicateVariableIdAgainstTypeDeclaration() {
         ByteBuffer malformed = ByteBuffer.allocateDirect(13 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
