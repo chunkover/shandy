@@ -25,7 +25,7 @@ class SpirvDeclarationIdsTest {
 
     @Test
     void rejectsDuplicateResultIdForOddTypedResultOpcode() {
-        ByteBuffer module = ByteBuffer.allocateDirect(17 * Integer.BYTES)
+        ByteBuffer module = ByteBuffer.allocateDirect(20 * Integer.BYTES)
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
                 .putInt((4 << 16) | 21).putInt(2).putInt(32).putInt(0) // OpTypeInt %2
