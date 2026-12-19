@@ -16,7 +16,6 @@ import dev.chunkover.shandy.runtime.PipelineCache;
 import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
 import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.Objects;
@@ -48,6 +47,7 @@ public final class NeoForgeRenderTargetEvents {
     private static NeoForgeGpuBackend backend;
     private static MinecraftFullscreenTarget fullscreenTarget;
     private static MinecraftFullscreenTargetPair fullscreenTargetPair;
+    private static boolean resourcesShutdown;
     private static boolean loggedFirstWorldRenderCallback;
     private static boolean loggedFirstEffectSubmission;
     private static boolean loggedFirstCompositeSubmission;
@@ -378,11 +378,6 @@ public final class NeoForgeRenderTargetEvents {
 
     static void install() {
         NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onAfterLevel);
-        NeoForge.EVENT_BUS.addListener(NeoForgeRenderTargetEvents::onClientStopping);
-    }
-
-    private static void onClientStopping(ClientStoppingEvent event) {
-        shutdownClientResources();
     }
 
     private static void onAfterLevel(RenderLevelStageEvent.AfterLevel event) {
@@ -529,7 +524,11 @@ public final class NeoForgeRenderTargetEvents {
         return true;
     }
 
-    private static void shutdownClientResources() {
+    /** Invoked at the beginning of Minecraft.close, while GPU resources are still valid. */
+    public static void onClientResourcesClosing() {
+        RenderSystem.assertOnRenderThread();
+        if (resourcesShutdown) return;
+        resourcesShutdown = true;
         runShutdownStep("NeoForgeShaderRuntimeService shutdown", NeoForgeShaderRuntimeService::shutdownIfInstalled);
         runShutdownStep("fullscreen target shutdown", NeoForgeRenderTargetEvents::closeFullscreenTarget);
         runShutdownStep("fullscreen target pair shutdown", NeoForgeRenderTargetEvents::closeFullscreenTargetPair);
