@@ -22,6 +22,7 @@ import java.util.function.Consumer;
  */
 public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
     private final Consumer<Runnable> delegate;
+    private final RenderThreadExecutor renderThreadExecutor;
     private final CompletableFuture<Void> drained = new CompletableFuture<>();
     private int activeWork;
     private int pendingTasks;
@@ -30,6 +31,16 @@ public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
 
     public DrainableDisposalDispatcher(Consumer<Runnable> delegate) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+        this.renderThreadExecutor = null;
+    }
+
+    /**
+     * Creates a dispatcher that uses the supplied render-thread executor and
+     * observes asynchronous scheduling failures as well as task failures.
+     */
+    public DrainableDisposalDispatcher(RenderThreadExecutor renderThreadExecutor) {
+        this.renderThreadExecutor = Objects.requireNonNull(renderThreadExecutor, "renderThreadExecutor");
+        this.delegate = null;
     }
 
     /** Acquires a work reference before starting a submission or other async GPU operation. */
@@ -84,11 +95,27 @@ public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
             }
         };
         try {
-            delegate.accept(tracked);
+            if (renderThreadExecutor == null) {
+                delegate.accept(tracked);
+            } else {
+                CompletableFuture<Void> dispatch = Objects.requireNonNull(
+                        renderThreadExecutor.submit(tracked), "render-thread executor returned null future");
+                dispatch.whenComplete((ignored, dispatchFailure) -> {
+                    if (dispatchFailure != null && completed.compareAndSet(false, true)) {
+                        finishTask(unwrap(dispatchFailure));
+                    }
+                });
+            }
         } catch (RuntimeException | Error failure) {
             if (completed.compareAndSet(false, true)) finishTask(failure);
             throw failure;
         }
+    }
+
+    private static Throwable unwrap(Throwable failure) {
+        if (failure instanceof java.util.concurrent.CompletionException completion
+                && completion.getCause() != null) return completion.getCause();
+        return failure;
     }
 
     private synchronized void releaseWork() {
