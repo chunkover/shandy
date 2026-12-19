@@ -45,7 +45,10 @@ final class SpirvBufferLayout {
                     int id = word(code, start, cursor + 1);
                     requireId(id, idBound, "buffer type id");
                     int width = word(code, start, cursor + 2);
-                    if (width <= 0 || (width & 7) != 0) throw new IllegalArgumentException("Unsupported SPIR-V scalar width");
+                    boolean supportedWidth = opcode == OP_TYPE_INT
+                            ? width == 8 || width == 16 || width == 32 || width == 64
+                            : width == 16 || width == 32 || width == 64;
+                    if (!supportedWidth) throw new IllegalArgumentException("Unsupported SPIR-V scalar width");
                     if (opcode == OP_TYPE_INT) {
                         int signedness = word(code, start, cursor + 3);
                         if (signedness != 0 && signedness != 1) {
