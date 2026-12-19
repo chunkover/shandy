@@ -175,11 +175,22 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
         if (backend == null) {
             throw new UnsupportedOperationException("No native compute execution backend is configured");
         }
-        PipelineLease<T> pipeline = acquire();
+        DrainableDisposalDispatcher.WorkLease workLease =
+                disposalDispatcher instanceof DrainableDisposalDispatcher drainable
+                        ? drainable.acquireWork() : null;
+        PipelineLease<T> pipeline = null;
         try {
-            return new ExecutionScope(pipeline, backend.beginBatch());
+            pipeline = acquire();
+            return new ExecutionScope(pipeline, backend.beginBatch(), workLease);
         } catch (RuntimeException | Error failure) {
-            pipeline.close();
+            if (pipeline != null) {
+                try { pipeline.close(); }
+                catch (RuntimeException | Error cleanup) { addSuppressedSafely(failure, cleanup); }
+            }
+            if (workLease != null) {
+                try { workLease.close(); }
+                catch (RuntimeException | Error cleanup) { addSuppressedSafely(failure, cleanup); }
+            }
             throw failure;
         }
     }
@@ -305,12 +316,15 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
     public final class ExecutionScope implements AutoCloseable {
         private final PipelineLease<T> pipeline;
         private final ComputeExecutionBackend.Batch<T> batch;
+        private final DrainableDisposalDispatcher.WorkLease workLease;
         private boolean submitted;
         private boolean closedScope;
 
-        private ExecutionScope(PipelineLease<T> pipeline, ComputeExecutionBackend.Batch<T> batch) {
+        private ExecutionScope(PipelineLease<T> pipeline, ComputeExecutionBackend.Batch<T> batch,
+                DrainableDisposalDispatcher.WorkLease workLease) {
             this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
             this.batch = Objects.requireNonNull(batch, "batch");
+            this.workLease = workLease;
         }
 
         public ComputeDispatch dispatch(
@@ -396,6 +410,14 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
                         if (cleanupFailure == null) cleanupFailure = failure;
                         else addSuppressedSafely(cleanupFailure, failure);
                     }
+                    if (workLease != null) {
+                        try {
+                            workLease.close();
+                        } catch (RuntimeException | Error failure) {
+                            if (cleanupFailure == null) cleanupFailure = failure;
+                            else addSuppressedSafely(cleanupFailure, failure);
+                        }
+                    }
 
                     if (completionFailure != null) {
                         if (cleanupFailure != null) addSuppressedSafely(completionFailure, cleanupFailure);
@@ -458,7 +480,11 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             try {
                 pipeline.close();
             } catch (RuntimeException | Error closeFailure) {
-                primary.addSuppressed(closeFailure);
+                addSuppressedSafely(primary, closeFailure);
+            }
+            if (workLease != null) {
+                try { workLease.close(); }
+                catch (RuntimeException | Error closeFailure) { addSuppressedSafely(primary, closeFailure); }
             }
         }
 
@@ -477,6 +503,13 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             } catch (RuntimeException | Error closeFailure) {
                 if (failure == null) failure = closeFailure;
                 else addSuppressedSafely(failure, closeFailure);
+            }
+            if (workLease != null) {
+                try { workLease.close(); }
+                catch (RuntimeException | Error closeFailure) {
+                    if (failure == null) failure = closeFailure;
+                    else addSuppressedSafely(failure, closeFailure);
+                }
             }
             if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
             if (failure instanceof Error errorFailure) throw errorFailure;
