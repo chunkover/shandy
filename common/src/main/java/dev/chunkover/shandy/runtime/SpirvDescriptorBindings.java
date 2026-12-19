@@ -5,6 +5,7 @@ import dev.chunkover.shandy.api.ShaderBindingLayout;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -12,20 +13,18 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Validates SPIR-V descriptor locations against Shandy's declared binding layout.
- *
- * <p>This first validation layer checks that every descriptor-decorated
- * {@code OpVariable} has both DescriptorSet and Binding decorations, that
- * descriptor locations are unique, and that the locations exactly match the
- * declared layout. It also checks the broad SPIR-V storage class for uniform
- * and storage buffers. Image, sampler, access-qualifier, and block-layout
- * reflection are intentionally not inferred here.</p>
- */
+/** Reflects descriptor variable types and validates them against Shandy's binding contract. */
 public final class SpirvDescriptorBindings {
     private static final int MAGIC = 0x07230203;
+    private static final int OP_TYPE_IMAGE = 25;
+    private static final int OP_TYPE_SAMPLER = 26;
+    private static final int OP_TYPE_SAMPLED_IMAGE = 27;
+    private static final int OP_TYPE_STRUCT = 30;
+    private static final int OP_TYPE_POINTER = 32;
     private static final int OP_VARIABLE = 59;
     private static final int OP_DECORATE = 71;
+    private static final int DECORATION_BLOCK = 2;
+    private static final int DECORATION_BUFFER_BLOCK = 3;
     private static final int DECORATION_BINDING = 33;
     private static final int DECORATION_DESCRIPTOR_SET = 34;
     private static final int STORAGE_UNIFORM_CONSTANT = 0;
@@ -49,38 +48,91 @@ public final class SpirvDescriptorBindings {
         Map<Integer, Integer> sets = new HashMap<>();
         Map<Integer, Integer> bindings = new HashMap<>();
         Map<Integer, Variable> variables = new HashMap<>();
+        Map<Integer, PointerType> pointers = new HashMap<>();
+        Map<Integer, ImageType> images = new HashMap<>();
+        Set<Integer> samplers = new HashSet<>();
+        Set<Integer> sampledImages = new HashSet<>();
+        Set<Integer> structures = new HashSet<>();
+        Set<Integer> blocks = new HashSet<>();
+        Set<Integer> bufferBlocks = new HashSet<>();
 
         for (int cursor = 5; cursor < words;) {
-            int instruction = code.getInt(start + cursor * Integer.BYTES);
+            int instruction = word(code, start, cursor);
             int count = instruction >>> 16;
             int opcode = instruction & 0xffff;
             if (count == 0 || count > words - cursor) {
                 throw new IllegalArgumentException("Malformed SPIR-V instruction at word " + cursor);
             }
-            if (opcode == OP_DECORATE) {
-                if (count < 3) throw new IllegalArgumentException("Malformed OpDecorate");
-                int target = word(code, start, cursor + 1);
-                int decoration = word(code, start, cursor + 2);
-                if (target <= 0 || target >= bound) {
-                    throw new IllegalArgumentException("SPIR-V decoration target exceeds id bound");
-                }
-                if (decoration == DECORATION_DESCRIPTOR_SET || decoration == DECORATION_BINDING) {
-                    if (count != 4) throw new IllegalArgumentException("Descriptor decoration requires one literal");
-                    Map<Integer, Integer> destination =
-                            decoration == DECORATION_DESCRIPTOR_SET ? sets : bindings;
-                    if (destination.putIfAbsent(target, word(code, start, cursor + 3)) != null) {
-                        throw new IllegalArgumentException("Duplicate descriptor decoration for id " + target);
+            switch (opcode) {
+                case OP_DECORATE -> {
+                    if (count < 3) throw new IllegalArgumentException("Malformed OpDecorate");
+                    int target = word(code, start, cursor + 1);
+                    int decoration = word(code, start, cursor + 2);
+                    requireId(target, bound, "decoration target");
+                    if (decoration == DECORATION_BINDING || decoration == DECORATION_DESCRIPTOR_SET) {
+                        if (count != 4) throw new IllegalArgumentException("Descriptor decoration requires one literal");
+                        Map<Integer, Integer> destination = decoration == DECORATION_DESCRIPTOR_SET ? sets : bindings;
+                        if (destination.putIfAbsent(target, word(code, start, cursor + 3)) != null) {
+                            throw new IllegalArgumentException("Duplicate descriptor decoration for id " + target);
+                        }
+                    } else if (decoration == DECORATION_BLOCK || decoration == DECORATION_BUFFER_BLOCK) {
+                        if (count != 3) throw new IllegalArgumentException("Block decoration takes no operands");
+                        (decoration == DECORATION_BLOCK ? blocks : bufferBlocks).add(target);
                     }
                 }
-            } else if (opcode == OP_VARIABLE) {
-                if (count < 4) throw new IllegalArgumentException("Malformed OpVariable");
-                int typeId = word(code, start, cursor + 1);
-                int resultId = word(code, start, cursor + 2);
-                int storageClass = word(code, start, cursor + 3);
-                if (resultId <= 0 || resultId >= bound || variables.putIfAbsent(
-                        resultId, new Variable(typeId, storageClass)) != null) {
-                    throw new IllegalArgumentException("Invalid or duplicate SPIR-V variable id " + resultId);
+                case OP_TYPE_IMAGE -> {
+                    if (count != 9 && count != 10) throw new IllegalArgumentException("Malformed OpTypeImage");
+                    int resultId = word(code, start, cursor + 1);
+                    requireId(resultId, bound, "image type id");
+                    int sampled = word(code, start, cursor + 7);
+                    if (sampled != 1 && sampled != 2 && sampled != 0) {
+                        throw new IllegalArgumentException("Invalid OpTypeImage Sampled operand");
+                    }
+                    if (images.putIfAbsent(resultId, new ImageType(sampled, word(code, start, cursor + 8))) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V type id " + resultId);
+                    }
                 }
+                case OP_TYPE_SAMPLER -> {
+                    if (count != 2) throw new IllegalArgumentException("Malformed OpTypeSampler");
+                    int id = word(code, start, cursor + 1);
+                    requireId(id, bound, "sampler type id");
+                    if (!samplers.add(id)) throw new IllegalArgumentException("Duplicate SPIR-V type id " + id);
+                }
+                case OP_TYPE_SAMPLED_IMAGE -> {
+                    if (count != 3) throw new IllegalArgumentException("Malformed OpTypeSampledImage");
+                    int id = word(code, start, cursor + 1);
+                    requireId(id, bound, "sampled image type id");
+                    if (!sampledImages.add(id)) throw new IllegalArgumentException("Duplicate SPIR-V type id " + id);
+                }
+                case OP_TYPE_STRUCT -> {
+                    if (count < 2) throw new IllegalArgumentException("Malformed OpTypeStruct");
+                    int id = word(code, start, cursor + 1);
+                    requireId(id, bound, "struct type id");
+                    if (!structures.add(id)) throw new IllegalArgumentException("Duplicate SPIR-V type id " + id);
+                }
+                case OP_TYPE_POINTER -> {
+                    if (count != 4) throw new IllegalArgumentException("Malformed OpTypePointer");
+                    int id = word(code, start, cursor + 1);
+                    int storage = word(code, start, cursor + 2);
+                    int pointee = word(code, start, cursor + 3);
+                    requireId(id, bound, "pointer type id");
+                    requireId(pointee, bound, "pointer pointee id");
+                    if (pointers.putIfAbsent(id, new PointerType(storage, pointee)) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V type id " + id);
+                    }
+                }
+                case OP_VARIABLE -> {
+                    if (count < 4) throw new IllegalArgumentException("Malformed OpVariable");
+                    int typeId = word(code, start, cursor + 1);
+                    int resultId = word(code, start, cursor + 2);
+                    int storageClass = word(code, start, cursor + 3);
+                    requireId(typeId, bound, "variable type id");
+                    requireId(resultId, bound, "variable result id");
+                    if (variables.putIfAbsent(resultId, new Variable(typeId, storageClass)) != null) {
+                        throw new IllegalArgumentException("Duplicate SPIR-V variable id " + resultId);
+                    }
+                }
+                default -> { }
             }
             cursor += count;
         }
@@ -93,25 +145,50 @@ public final class SpirvDescriptorBindings {
             Integer set = sets.get(id);
             Integer binding = bindings.get(id);
             if (set == null || binding == null) {
-                throw new IllegalArgumentException(
-                        "Descriptor variable " + id + " must declare both DescriptorSet and Binding");
+                throw new IllegalArgumentException("Descriptor variable " + id
+                        + " must declare both DescriptorSet and Binding");
             }
             Variable variable = variables.get(id);
-            if (variable == null) {
-                throw new IllegalArgumentException("Descriptor decorations target non-variable id " + id);
+            if (variable == null) throw new IllegalArgumentException("Descriptor decorations target non-variable id " + id);
+            if (set < 0 || binding < 0) throw new IllegalArgumentException("Descriptor set and binding must be non-negative");
+            PointerType pointer = pointers.get(variable.typeId());
+            if (pointer == null) throw new IllegalArgumentException("Descriptor variable " + id + " does not use an OpTypePointer");
+            if (pointer.storageClass() != variable.storageClass()) {
+                throw new IllegalArgumentException("Descriptor variable and pointer storage classes differ for id " + id);
             }
-            if (set < 0 || binding < 0) {
-                throw new IllegalArgumentException("Descriptor set and binding must be non-negative");
+            int pointee = pointer.pointeeType();
+            DescriptorKind kind;
+            if (variable.storageClass() == STORAGE_UNIFORM_CONSTANT) {
+                if (images.containsKey(pointee)) {
+                    ImageType image = images.get(pointee);
+                    kind = image.sampled() == 2 ? DescriptorKind.STORAGE_IMAGE
+                            : image.sampled() == 1 ? DescriptorKind.SAMPLED_IMAGE : DescriptorKind.UNKNOWN_IMAGE;
+                } else if (samplers.contains(pointee)) {
+                    kind = DescriptorKind.SAMPLER;
+                } else if (sampledImages.contains(pointee)) {
+                    kind = DescriptorKind.COMBINED_IMAGE_SAMPLER;
+                } else {
+                    throw new IllegalArgumentException("Unsupported UniformConstant descriptor pointee type " + pointee);
+                }
+            } else if (variable.storageClass() == STORAGE_UNIFORM) {
+                if (!structures.contains(pointee) || !blocks.contains(pointee)) {
+                    throw new IllegalArgumentException("Uniform buffer descriptor must point to a Block-decorated struct");
+                }
+                kind = bufferBlocks.contains(pointee) ? DescriptorKind.LEGACY_STORAGE_BUFFER : DescriptorKind.UNIFORM_BUFFER;
+            } else if (variable.storageClass() == STORAGE_STORAGE_BUFFER) {
+                if (!structures.contains(pointee) || !blocks.contains(pointee)) {
+                    throw new IllegalArgumentException("Storage buffer descriptor must point to a Block-decorated struct");
+                }
+                kind = DescriptorKind.STORAGE_BUFFER;
+            } else {
+                throw new IllegalArgumentException("Unsupported descriptor storage class " + variable.storageClass());
             }
-            long location = ((long) set << 32) | Integer.toUnsignedLong(binding);
-            if (!locations.add(location)) {
-                throw new IllegalArgumentException("Duplicate SPIR-V descriptor location set="
-                        + set + ", binding=" + binding);
-            }
-            descriptors.add(new Descriptor(id, set, binding, variable.storageClass()));
+            long location = location(set, binding);
+            if (!locations.add(location)) throw new IllegalArgumentException("Duplicate SPIR-V descriptor location set="
+                    + set + ", binding=" + binding);
+            descriptors.add(new Descriptor(id, set, binding, variable.storageClass(), kind));
         }
-        descriptors.sort(java.util.Comparator.comparingInt(Descriptor::set)
-                .thenComparingInt(Descriptor::binding));
+        descriptors.sort(Comparator.comparingInt(Descriptor::set).thenComparingInt(Descriptor::binding));
         return List.copyOf(descriptors);
     }
 
@@ -119,9 +196,7 @@ public final class SpirvDescriptorBindings {
         Objects.requireNonNull(layout, "layout");
         List<Descriptor> descriptors = inspect(input);
         Map<Long, Descriptor> actual = new HashMap<>();
-        for (Descriptor descriptor : descriptors) {
-            actual.put(location(descriptor.set(), descriptor.binding()), descriptor);
-        }
+        for (Descriptor descriptor : descriptors) actual.put(location(descriptor.set(), descriptor.binding()), descriptor);
         Map<Long, ShaderBindingLayout.Binding> expected = new HashMap<>();
         for (ShaderBindingLayout.Binding binding : layout.bindings()) {
             expected.put(location(binding.group(), binding.binding()), binding);
@@ -133,32 +208,34 @@ public final class SpirvDescriptorBindings {
                 throw new IllegalArgumentException("SPIR-V declares undeclared descriptor set="
                         + descriptor.set() + ", binding=" + descriptor.binding());
             }
-            validateStorageClass(entry.getValue(), declaration);
+            validateKind(entry.getValue(), declaration);
         }
         for (var entry : expected.entrySet()) {
             if (!actual.containsKey(entry.getKey())) {
                 ShaderBindingLayout.Binding binding = entry.getValue();
                 throw new IllegalArgumentException("SPIR-V is missing declared descriptor set="
-                        + binding.group() + ", binding=" + binding.binding()
-                        + " (" + binding.name() + ")");
+                        + binding.group() + ", binding=" + binding.binding() + " (" + binding.name() + ")");
             }
         }
         return descriptors;
     }
 
-    private static void validateStorageClass(
-            Descriptor descriptor, ShaderBindingLayout.Binding binding) {
-        int storage = descriptor.storageClass();
+    private static void validateKind(Descriptor descriptor, ShaderBindingLayout.Binding binding) {
         boolean compatible = switch (binding.kind()) {
-            case UNIFORM_BUFFER -> storage == STORAGE_UNIFORM;
-            case STORAGE_BUFFER -> storage == STORAGE_STORAGE_BUFFER;
-            case SAMPLED_TEXTURE, STORAGE_TEXTURE, SAMPLER -> storage == STORAGE_UNIFORM_CONSTANT;
+            case UNIFORM_BUFFER -> descriptor.kind() == DescriptorKind.UNIFORM_BUFFER;
+            case STORAGE_BUFFER -> descriptor.kind() == DescriptorKind.STORAGE_BUFFER
+                    || descriptor.kind() == DescriptorKind.LEGACY_STORAGE_BUFFER;
+            case SAMPLED_TEXTURE -> descriptor.kind() == DescriptorKind.SAMPLED_IMAGE;
+            case STORAGE_TEXTURE -> descriptor.kind() == DescriptorKind.STORAGE_IMAGE;
+            case SAMPLER -> descriptor.kind() == DescriptorKind.SAMPLER;
         };
-        if (!compatible) {
-            throw new IllegalArgumentException("SPIR-V storage class " + storage
-                    + " is incompatible with " + binding.kind() + " at set="
-                    + descriptor.set() + ", binding=" + descriptor.binding());
-        }
+        if (!compatible) throw new IllegalArgumentException("SPIR-V descriptor type " + descriptor.kind()
+                + " is incompatible with " + binding.kind() + " at set=" + descriptor.set()
+                + ", binding=" + descriptor.binding());
+    }
+
+    private static void requireId(int id, int bound, String description) {
+        if (id <= 0 || id >= bound) throw new IllegalArgumentException("SPIR-V " + description + " exceeds id bound");
     }
 
     private static long location(int set, int binding) {
@@ -170,12 +247,20 @@ public final class SpirvDescriptorBindings {
     }
 
     private record Variable(int typeId, int storageClass) {}
+    private record PointerType(int storageClass, int pointeeType) {}
+    private record ImageType(int sampled, int format) {}
 
-    public record Descriptor(int variableId, int set, int binding, int storageClass) {
+    public enum DescriptorKind {
+        UNIFORM_BUFFER, STORAGE_BUFFER, LEGACY_STORAGE_BUFFER,
+        SAMPLED_IMAGE, STORAGE_IMAGE, UNKNOWN_IMAGE, SAMPLER, COMBINED_IMAGE_SAMPLER
+    }
+
+    public record Descriptor(int variableId, int set, int binding, int storageClass, DescriptorKind kind) {
         public Descriptor {
             if (variableId <= 0 || set < 0 || binding < 0 || storageClass < 0) {
                 throw new IllegalArgumentException("Invalid SPIR-V descriptor metadata");
             }
+            Objects.requireNonNull(kind, "kind");
         }
     }
 }
