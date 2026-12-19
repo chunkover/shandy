@@ -22,6 +22,7 @@ public final class SpirvDescriptorBindings {
     private static final int OP_TYPE_SAMPLED_IMAGE = 27;
     private static final int OP_TYPE_STRUCT = 30;
     private static final int OP_TYPE_POINTER = 32;
+    private static final int OP_MEMBER_DECORATE = 72;
     private static final int OP_VARIABLE = 59;
     private static final int OP_DECORATE = 71;
     private static final int DECORATION_BLOCK = 2;
@@ -60,6 +61,9 @@ public final class SpirvDescriptorBindings {
         Set<Integer> bufferBlocks = new HashSet<>();
         Set<Integer> nonWritable = new HashSet<>();
         Set<Integer> nonReadable = new HashSet<>();
+        Map<Integer, int[]> structMembers = new HashMap<>();
+        Set<Long> memberNonWritable = new HashSet<>();
+        Set<Long> memberNonReadable = new HashSet<>();
 
         for (int cursor = 5; cursor < words;) {
             int instruction = word(code, start, cursor);
@@ -117,6 +121,26 @@ public final class SpirvDescriptorBindings {
                     int id = word(code, start, cursor + 1);
                     requireId(id, bound, "struct type id");
                     if (!structures.add(id)) throw new IllegalArgumentException("Duplicate SPIR-V type id " + id);
+                    int[] memberTypes = new int[count - 2];
+                    for (int i = 0; i < memberTypes.length; i++) {
+                        memberTypes[i] = word(code, start, cursor + 2 + i);
+                        requireId(memberTypes[i], bound, "struct member type id");
+                    }
+                    structMembers.put(id, memberTypes);
+                }
+                case OP_MEMBER_DECORATE -> {
+                    if (count < 4) throw new IllegalArgumentException("Malformed OpMemberDecorate");
+                    int structId = word(code, start, cursor + 1);
+                    int memberIndex = word(code, start, cursor + 2);
+                    int decoration = word(code, start, cursor + 3);
+                    requireId(structId, bound, "member decoration struct id");
+                    if (decoration == DECORATION_NON_WRITABLE || decoration == DECORATION_NON_READABLE) {
+                        if (count != 4) throw new IllegalArgumentException("Member access decoration takes no operands");
+                        long key = memberKey(structId, memberIndex);
+                        Set<Long> target = decoration == DECORATION_NON_WRITABLE
+                                ? memberNonWritable : memberNonReadable;
+                        if (!target.add(key)) throw new IllegalArgumentException("Duplicate SPIR-V member access decoration");
+                    }
                 }
                 case OP_TYPE_POINTER -> {
                     if (count != 4) throw new IllegalArgumentException("Malformed OpTypePointer");
@@ -145,6 +169,16 @@ public final class SpirvDescriptorBindings {
             cursor += count;
         }
 
+        Set<Long> decoratedMembers = new HashSet<>(memberNonWritable);
+        decoratedMembers.addAll(memberNonReadable);
+        for (long key : decoratedMembers) {
+            int structId = (int) (key >>> 32);
+            int memberIndex = (int) key;
+            int[] memberTypes = structMembers.get(structId);
+            if (memberTypes == null || memberIndex < 0 || memberIndex >= memberTypes.length) {
+                throw new IllegalArgumentException("SPIR-V member access decoration targets an invalid struct member");
+            }
+        }
         Set<Integer> decoratedIds = new HashSet<>(sets.keySet());
         decoratedIds.addAll(bindings.keySet());
         List<Descriptor> descriptors = new ArrayList<>();
@@ -197,13 +231,21 @@ public final class SpirvDescriptorBindings {
             if (nonWritable.contains(id) && nonReadable.contains(id)) {
                 throw new IllegalArgumentException("Descriptor variable cannot be both NonWritable and NonReadable");
             }
+            boolean reflectedNonWritable = nonWritable.contains(id);
+            boolean reflectedNonReadable = nonReadable.contains(id);
+            if (kind == DescriptorKind.STORAGE_BUFFER || kind == DescriptorKind.LEGACY_STORAGE_BUFFER) {
+                AccessSummary summary = summarizeAccess(pointee, structMembers, memberNonWritable,
+                        memberNonReadable, 0);
+                reflectedNonWritable |= !summary.writable();
+                reflectedNonReadable |= !summary.readable();
+            }
             int imageFormat = images.containsKey(pointee) ? images.get(pointee).format() : -1;
             long bufferSize = kind == DescriptorKind.UNIFORM_BUFFER
                     || kind == DescriptorKind.STORAGE_BUFFER || kind == DescriptorKind.LEGACY_STORAGE_BUFFER
                     ? SpirvBufferLayout.requiredSize(input, pointee,
                             kind == DescriptorKind.STORAGE_BUFFER || kind == DescriptorKind.LEGACY_STORAGE_BUFFER) : -1;
             descriptors.add(new Descriptor(id, set, binding, variable.storageClass(), kind,
-                    imageFormat, nonWritable.contains(id), nonReadable.contains(id), bufferSize));
+                    imageFormat, reflectedNonWritable, reflectedNonReadable, bufferSize));
         }
         descriptors.sort(Comparator.comparingInt(Descriptor::set).thenComparingInt(Descriptor::binding));
         return List.copyOf(descriptors);
@@ -288,6 +330,30 @@ public final class SpirvDescriptorBindings {
         }
     }
 
+
+    private static AccessSummary summarizeAccess(int typeId, Map<Integer, int[]> structures,
+            Set<Long> nonWritable, Set<Long> nonReadable, int depth) {
+        if (depth > 32) throw new IllegalArgumentException("SPIR-V access layout nesting is too deep");
+        int[] members = structures.get(typeId);
+        if (members == null) return new AccessSummary(true, true);
+        boolean readable = false;
+        boolean writable = false;
+        for (int i = 0; i < members.length; i++) {
+            long key = memberKey(typeId, i);
+            if (nonWritable.contains(key) && nonReadable.contains(key)) {
+                throw new IllegalArgumentException("SPIR-V struct member cannot be both NonWritable and NonReadable");
+            }
+            AccessSummary child = summarizeAccess(members[i], structures, nonWritable, nonReadable, depth + 1);
+            readable |= child.readable() && !nonReadable.contains(key);
+            writable |= child.writable() && !nonWritable.contains(key);
+        }
+        return new AccessSummary(readable, writable);
+    }
+
+    private static long memberKey(int structId, int memberIndex) {
+        return ((long) structId << 32) | Integer.toUnsignedLong(memberIndex);
+    }
+
     private static void requireId(int id, int bound, String description) {
         if (id <= 0 || id >= bound) throw new IllegalArgumentException("SPIR-V " + description + " exceeds id bound");
     }
@@ -300,6 +366,7 @@ public final class SpirvDescriptorBindings {
         return code.getInt(start + index * Integer.BYTES);
     }
 
+    private record AccessSummary(boolean readable, boolean writable) {}
     private record Variable(int typeId, int storageClass) {}
     private record PointerType(int storageClass, int pointeeType) {}
     private record ImageType(int sampled, int format) {}
