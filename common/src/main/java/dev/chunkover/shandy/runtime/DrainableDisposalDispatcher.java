@@ -17,7 +17,8 @@ import java.util.function.Consumer;
  *
  * <p>The delegate is responsible for executing tasks on the required resource
  * owner thread. This class tracks ordering; it does not create a render thread
- * or make an arbitrary executor thread-safe.</p>
+ * or make an arbitrary executor thread-safe. Disposal failures are retained
+ * and make the shutdown stage fail after all admitted work has drained.</p>
  */
 public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
     private final Consumer<Runnable> delegate;
@@ -25,6 +26,7 @@ public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
     private int activeWork;
     private int pendingTasks;
     private boolean shutdownRequested;
+    private Throwable disposalFailure;
 
     public DrainableDisposalDispatcher(Consumer<Runnable> delegate) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
@@ -42,6 +44,7 @@ public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
     /**
      * Stops admission of new work and returns a stage completed after every
      * previously acquired work lease and every queued disposal task is drained.
+     * The stage completes exceptionally if any admitted disposal task failed.
      */
     public synchronized CompletionStage<Void> beginShutdown() {
         shutdownRequested = true;
@@ -70,16 +73,20 @@ public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
         AtomicBoolean completed = new AtomicBoolean();
         Runnable tracked = () -> {
             if (!completed.compareAndSet(false, true)) return;
+            Throwable failure = null;
             try {
                 task.run();
+            } catch (RuntimeException | Error taskFailure) {
+                failure = taskFailure;
+                throw taskFailure;
             } finally {
-                finishTask();
+                finishTask(failure);
             }
         };
         try {
             delegate.accept(tracked);
         } catch (RuntimeException | Error failure) {
-            if (completed.compareAndSet(false, true)) finishTask();
+            if (completed.compareAndSet(false, true)) finishTask(failure);
             throw failure;
         }
     }
@@ -92,17 +99,25 @@ public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
         completeIfDrained();
     }
 
-    private synchronized void finishTask() {
+    private synchronized void finishTask(Throwable failure) {
         if (pendingTasks <= 0) {
             throw new IllegalStateException("Disposal dispatcher task count underflow");
         }
         pendingTasks--;
+        if (failure != null) {
+            if (disposalFailure == null) {
+                disposalFailure = failure;
+            } else if (disposalFailure != failure) {
+                disposalFailure.addSuppressed(failure);
+            }
+        }
         completeIfDrained();
     }
 
     private void completeIfDrained() {
         if (shutdownRequested && activeWork == 0 && pendingTasks == 0) {
-            drained.complete(null);
+            if (disposalFailure == null) drained.complete(null);
+            else drained.completeExceptionally(disposalFailure);
         }
     }
 
