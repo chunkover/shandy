@@ -61,10 +61,6 @@ public final class SpirvComputeModule {
         }
 
         int mainFunction = -1;
-        int localX = -1;
-        int localY = -1;
-        int localZ = -1;
-        boolean localSizeFound = false;
         for (int cursor = 5; cursor < words;) {
             int instruction = code.getInt(start + cursor * Integer.BYTES);
             int wordCount = instruction >>> 16;
@@ -88,24 +84,6 @@ public final class SpirvComputeModule {
                     }
                     mainFunction = function;
                 }
-            } else if (opcode == OP_EXECUTION_MODE && wordCount >= 3) {
-                int mode = word(code, start, cursor + 2);
-                if (mode == EXECUTION_MODE_LOCAL_SIZE && wordCount == 6) {
-                    int target = word(code, start, cursor + 1);
-                    if (target == mainFunction || mainFunction == -1) {
-                        // The target is checked again after the complete module
-                        // has been scanned, because OpExecutionMode ordering is
-                        // not constrained relative to OpEntryPoint.
-                        if (localSizeFound) {
-                            throw new IllegalArgumentException(
-                                    "SPIR-V module contains duplicate LocalSize execution modes");
-                        }
-                        localX = word(code, start, cursor + 3);
-                        localY = word(code, start, cursor + 4);
-                        localZ = word(code, start, cursor + 5);
-                        localSizeFound = true;
-                    }
-                }
             } else if (opcode == OP_EXECUTION_MODE_ID && wordCount >= 3
                     && word(code, start, cursor + 2) == EXECUTION_MODE_LOCAL_SIZE_ID) {
                 throw new IllegalArgumentException(
@@ -119,9 +97,12 @@ public final class SpirvComputeModule {
                     "SPIR-V module has no GLCompute entry point named main");
         }
 
-        // Re-scan execution modes to bind the LocalSize declaration to main.
+        // Scan execution modes after finding the entry point: SPIR-V does not
+        // require OpEntryPoint to precede its OpExecutionMode instructions.
         int matchingLocalSizeCount = 0;
-        localX = localY = localZ = -1;
+        int localX = -1;
+        int localY = -1;
+        int localZ = -1;
         for (int cursor = 5; cursor < words;) {
             int instruction = code.getInt(start + cursor * Integer.BYTES);
             int wordCount = instruction >>> 16;
@@ -139,6 +120,9 @@ public final class SpirvComputeModule {
         if (matchingLocalSizeCount != 1) {
             throw new IllegalArgumentException(
                     "Expected exactly one literal LocalSize execution mode for main");
+        }
+        if (mainFunction >= bound) {
+            throw new IllegalArgumentException("SPIR-V main entry point id exceeds the declared id bound");
         }
         if (localX <= 0 || localY <= 0 || localZ <= 0) {
             throw new IllegalArgumentException("SPIR-V LocalSize dimensions must be positive");
