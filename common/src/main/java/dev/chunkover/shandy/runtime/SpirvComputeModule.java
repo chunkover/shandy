@@ -4,7 +4,9 @@ import dev.chunkover.shandy.api.ComputePipelineDescriptor;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Performs structural validation of a SPIR-V compute module before native
@@ -61,6 +63,7 @@ public final class SpirvComputeModule {
         }
 
         int mainFunction = -1;
+        Set<Integer> localSizeIdTargets = new HashSet<>();
         for (int cursor = 5; cursor < words;) {
             int instruction = code.getInt(start + cursor * Integer.BYTES);
             int wordCount = instruction >>> 16;
@@ -86,8 +89,7 @@ public final class SpirvComputeModule {
                 }
             } else if (opcode == OP_EXECUTION_MODE_ID && wordCount >= 3
                     && word(code, start, cursor + 2) == EXECUTION_MODE_LOCAL_SIZE_ID) {
-                throw new IllegalArgumentException(
-                        "LocalSizeId specialization is not supported; use literal LocalSize");
+                localSizeIdTargets.add(word(code, start, cursor + 1));
             }
             cursor += wordCount;
         }
@@ -95,6 +97,11 @@ public final class SpirvComputeModule {
         if (mainFunction == -1) {
             throw new IllegalArgumentException(
                     "SPIR-V module has no GLCompute entry point named main");
+        }
+
+        if (localSizeIdTargets.contains(mainFunction)) {
+            throw new IllegalArgumentException(
+                    "LocalSizeId specialization is not supported; use literal LocalSize");
         }
 
         // Scan execution modes after finding the entry point: SPIR-V does not
