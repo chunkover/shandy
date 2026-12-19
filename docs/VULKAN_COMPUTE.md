@@ -413,9 +413,11 @@ that need an explicit shutdown barrier. Supply the actual render-thread
 scheduler as its delegate and pass the dispatcher to the compute runtime.
 Acquire-work references are created automatically for asynchronous pipeline
 reloads and by `ComputePipelineRuntime.beginExecution()` when this dispatcher
-is configured.
-A work reference remains held until GPU completion cleanup has run; nested
-pipeline-cache disposal tasks are counted as well.
+is configured. A work reference remains held until GPU completion cleanup has run;
+nested pipeline-cache disposal tasks are counted as well. If an admitted disposal
+task throws, the dispatcher still waits for every other task and work reference,
+then completes the shutdown stage exceptionally with the first failure and
+subsequent failures attached as suppressed exceptions.
 
 The compute runtime exposes `shutdownAsync()` to enforce the first
 three steps in one operation:
