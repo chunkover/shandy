@@ -13,11 +13,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SpirvDescriptorBindingsTest {
     private static ByteBuffer module(int set, int binding, int storageClass) {
-        return ByteBuffer.allocateDirect(17 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
-                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(3).putInt(0)
-                .putInt((4 << 16) | 71).putInt(1).putInt(33).putInt(binding) // Binding
-                .putInt((4 << 16) | 71).putInt(1).putInt(34).putInt(set) // DescriptorSet
-                .putInt((4 << 16) | 59).putInt(2).putInt(1).putInt(storageClass) // OpVariable
+        return ByteBuffer.allocateDirect(26 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(binding) // Binding
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(set) // DescriptorSet
+                .putInt((3 << 16) | 71).putInt(2).putInt(2) // Block
+                .putInt((2 << 16) | 30).putInt(2) // OpTypeStruct
+                .putInt((4 << 16) | 32).putInt(3).putInt(storageClass).putInt(2) // OpTypePointer
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(storageClass) // OpVariable
                 .flip();
     }
 
@@ -54,10 +57,13 @@ class SpirvDescriptorBindingsTest {
 
     @Test
     void rejectsDescriptorVariableMissingOneDecoration() {
-        ByteBuffer malformed = ByteBuffer.allocateDirect(13 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
-                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(3).putInt(0)
-                .putInt((4 << 16) | 71).putInt(1).putInt(33).putInt(0)
-                .putInt((4 << 16) | 59).putInt(2).putInt(1).putInt(2)
+        ByteBuffer malformed = ByteBuffer.allocateDirect(22 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((2 << 16) | 30).putInt(2)
+                .putInt((4 << 16) | 32).putInt(3).putInt(2).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(2)
                 .flip();
         assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
     }
