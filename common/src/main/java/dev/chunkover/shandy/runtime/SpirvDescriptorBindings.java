@@ -48,6 +48,7 @@ public final class SpirvDescriptorBindings {
         int words = code.remaining() / Integer.BYTES;
         int bound = code.getInt(start + 12);
         SpirvDeclarationIds.validate(code);
+        SpirvIdReferences.validate(code);
         if (bound <= 0) throw new IllegalArgumentException("SPIR-V id bound must be positive");
 
         Map<Integer, Integer> sets = new HashMap<>();
