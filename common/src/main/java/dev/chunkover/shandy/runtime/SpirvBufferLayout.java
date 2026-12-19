@@ -202,7 +202,7 @@ final class SpirvBufferLayout {
                 if (stride == null || stride <= 0) {
                     throw new IllegalArgumentException("SPIR-V runtime array is missing a valid ArrayStride");
                 }
-                long elementSize = sizeOf(type.elementType(), -1, false, depth + 1, false);
+                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1, false);
                 if (stride < elementSize) {
                     throw new IllegalArgumentException("SPIR-V runtime ArrayStride is smaller than its element layout");
                 }
