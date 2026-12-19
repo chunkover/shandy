@@ -182,6 +182,32 @@ class SpirvDescriptorBindingsTest {
         assertEquals(16, descriptors.getFirst().bufferSize());
     }
 
+    private static ByteBuffer runtimeMatrixArrayBufferModule() {
+        return ByteBuffer.allocateDirect(96 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(9).putInt(0)
+                .putInt((4 << 16) | 71).putInt(6).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(6).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((4 << 16) | 71).putInt(8).putInt(6).putInt(64)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(7).putInt(16)
+                .putInt((4 << 16) | 72).putInt(2).putInt(0).putInt(5)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 22).putInt(1).putInt(32)
+                .putInt((4 << 16) | 23).putInt(3).putInt(1).putInt(4)
+                .putInt((4 << 16) | 24).putInt(4).putInt(3).putInt(4)
+                .putInt((3 << 16) | 29).putInt(8).putInt(4)
+                .putInt((3 << 16) | 30).putInt(2).putInt(8)
+                .putInt((4 << 16) | 32).putInt(5).putInt(12).putInt(2)
+                .putInt((4 << 16) | 59).putInt(5).putInt(6).putInt(12)
+                .flip();
+    }
+
+    @Test
+    void validatesMatrixStrideForRuntimeArrayElements() {
+        var descriptor = SpirvDescriptorBindings.inspect(runtimeMatrixArrayBufferModule()).getFirst();
+        assertEquals(0, descriptor.bufferSize());
+    }
+
     @Test
     void rejectsRuntimeArrayInUniformBuffer() {
         assertThrows(IllegalArgumentException.class,
