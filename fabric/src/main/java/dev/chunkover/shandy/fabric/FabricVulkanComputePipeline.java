@@ -70,6 +70,8 @@ public final class FabricVulkanComputePipeline implements AutoCloseable {
             throw new IllegalArgumentException("Invalid SPIR-V magic number or byte order");
         }
 
+        dev.chunkover.shandy.runtime.SpirvComputeModule.inspect(code);
+
         List<FabricVulkanDescriptorSetLayout> layouts = List.copyOf(descriptorLayouts);
         for (int i = 0; i < layouts.size(); i++) {
             FabricVulkanDescriptorSetLayout layout = Objects.requireNonNull(layouts.get(i), "descriptor layout");
