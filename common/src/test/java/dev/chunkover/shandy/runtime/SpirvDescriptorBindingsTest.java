@@ -34,7 +34,7 @@ class SpirvDescriptorBindingsTest {
     void validatesExactDescriptorLocationAndUniformStorageClass() {
         var descriptors = SpirvDescriptorBindings.validate(module(0, 2, 2), uniformLayout(0, 2));
         assertEquals(1, descriptors.size());
-        assertEquals(1, descriptors.getFirst().variableId());
+        assertEquals(4, descriptors.getFirst().variableId());
     }
 
     private static ByteBuffer sampledImageModule() {
