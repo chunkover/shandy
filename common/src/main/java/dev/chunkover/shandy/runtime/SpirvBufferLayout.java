@@ -16,6 +16,7 @@ final class SpirvBufferLayout {
             DECORATION_ROW_MAJOR = 4, DECORATION_COL_MAJOR = 5, DECORATION_OFFSET = 35;
 
     private final Map<Integer, Type> types = new HashMap<>();
+    private final Set<Integer> reflectedResultIds = new HashSet<>();
     private final Map<Integer, Long> constants = new HashMap<>();
     private final Map<Integer, Integer> constantTypes = new HashMap<>();
     private final Map<Integer, Integer> integerSignedness = new HashMap<>();
@@ -45,6 +46,7 @@ final class SpirvBufferLayout {
                     if (count != (opcode == OP_TYPE_INT ? 4 : 3)) throw malformed(opcode);
                     int id = word(code, start, cursor + 1);
                     requireId(id, idBound, "buffer type id");
+                    defineResultId(id);
                     int width = word(code, start, cursor + 2);
                     boolean supportedWidth = opcode == OP_TYPE_INT
                             ? width == 8 || width == 16 || width == 32 || width == 64
@@ -79,6 +81,7 @@ final class SpirvBufferLayout {
                     int elementType = word(code, start, cursor + 2);
                     int lengthId = word(code, start, cursor + 3);
                     requireId(id, idBound, "array type id");
+                    defineResultId(id);
                     requireId(elementType, idBound, "array element type id");
                     requireId(lengthId, idBound, "array length constant id");
                     if (types.putIfAbsent(id,
@@ -91,6 +94,7 @@ final class SpirvBufferLayout {
                     int id = word(code, start, cursor + 1);
                     int elementType = word(code, start, cursor + 2);
                     requireId(id, idBound, "runtime array type id");
+                    defineResultId(id);
                     requireId(elementType, idBound, "runtime array element type id");
                     if (types.putIfAbsent(id, new Type(opcode, 0, elementType, 0)) != null) {
                         throw new IllegalArgumentException("Duplicate SPIR-V buffer type id " + id);
@@ -100,6 +104,7 @@ final class SpirvBufferLayout {
                     if (count < 2) throw malformed(opcode);
                     int id = word(code, start, cursor + 1);
                     requireId(id, idBound, "struct type id");
+                    defineResultId(id);
                     int[] fields = new int[count - 2];
                     for (int i = 0; i < fields.length; i++) {
                         fields[i] = word(code, start, cursor + 2 + i);
@@ -115,6 +120,7 @@ final class SpirvBufferLayout {
                     int id = word(code, start, cursor + 2);
                     requireId(typeId, idBound, "constant type id");
                     requireId(id, idBound, "constant result id");
+                    defineResultId(id);
                     Type type = types.get(typeId);
                     if (type == null || type.opcode() != OP_TYPE_INT) {
                         throw new IllegalArgumentException("SPIR-V array length constant must have an integer type");
@@ -138,7 +144,7 @@ final class SpirvBufferLayout {
                     } else if (signedness == 0 && value < 0) {
                         throw new IllegalArgumentException("Unsigned SPIR-V integer constant exceeds the supported signed 64-bit range");
                     }
-                    if (types.containsKey(id) || constants.putIfAbsent(id, value) != null) {
+                    if (constants.putIfAbsent(id, value) != null) {
                         throw new IllegalArgumentException("Duplicate SPIR-V constant id " + id);
                     }
                     constantTypes.put(id, typeId);
@@ -187,11 +193,6 @@ final class SpirvBufferLayout {
                 default -> { }
             }
             cursor += count;
-        }
-        for (int constantId : constants.keySet()) {
-            if (types.containsKey(constantId)) {
-                throw new IllegalArgumentException("SPIR-V result id is defined by both a type and a constant");
-            }
         }
         for (Type type : types.values()) {
             if (type.opcode() == OP_TYPE_VECTOR || type.opcode() == OP_TYPE_MATRIX
@@ -337,6 +338,13 @@ final class SpirvBufferLayout {
 
     private static long memberKey(int structId, int memberIndex) {
         return ((long) structId << 32) | Integer.toUnsignedLong(memberIndex);
+    }
+
+    private void defineResultId(int id) {
+        if (!reflectedResultIds.add(id)) {
+            throw new IllegalArgumentException("Duplicate SPIR-V result id " + id
+                    + " among reflected buffer declarations");
+        }
     }
 
     private static void requireId(int id, int bound, String description) {
