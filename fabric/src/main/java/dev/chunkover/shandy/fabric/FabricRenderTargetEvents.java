@@ -14,7 +14,6 @@ import dev.chunkover.shandy.runtime.FullscreenChainTargetSnapshot;
 import dev.chunkover.shandy.api.FullscreenEffectChainPlan;
 import dev.chunkover.shandy.runtime.PipelineCache;
 import dev.chunkover.shandy.runtime.RenderTargetSnapshot;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 
@@ -47,6 +46,7 @@ public final class FabricRenderTargetEvents {
     private static FabricGpuBackend backend;
     private static MinecraftFullscreenTarget fullscreenTarget;
     private static MinecraftFullscreenTargetPair fullscreenTargetPair;
+    private static boolean resourcesShutdown;
     private static boolean loggedFirstWorldRenderCallback;
     private static boolean loggedFirstEffectSubmission;
     private static boolean loggedFirstCompositeSubmission;
@@ -377,7 +377,6 @@ public final class FabricRenderTargetEvents {
 
     static void install() {
         LevelRenderEvents.AFTER_RENDER_PASS.register(context -> captureMainColorTarget());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> shutdownClientResources());
     }
 
     private static void captureMainColorTarget() {
@@ -524,7 +523,11 @@ public final class FabricRenderTargetEvents {
         return true;
     }
 
-    private static void shutdownClientResources() {
+    /** Invoked at the beginning of Minecraft.close, while GPU resources are still valid. */
+    public static void onClientResourcesClosing() {
+        RenderSystem.assertOnRenderThread();
+        if (resourcesShutdown) return;
+        resourcesShutdown = true;
         runShutdownStep("FabricShaderRuntimeService shutdown", FabricShaderRuntimeService::shutdownIfInstalled);
         runShutdownStep("fullscreen target shutdown", FabricRenderTargetEvents::closeFullscreenTarget);
         runShutdownStep("fullscreen target pair shutdown", FabricRenderTargetEvents::closeFullscreenTargetPair);
