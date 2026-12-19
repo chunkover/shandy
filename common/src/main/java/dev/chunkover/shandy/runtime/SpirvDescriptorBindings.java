@@ -198,8 +198,11 @@ public final class SpirvDescriptorBindings {
                 throw new IllegalArgumentException("Descriptor variable cannot be both NonWritable and NonReadable");
             }
             int imageFormat = images.containsKey(pointee) ? images.get(pointee).format() : -1;
+            long bufferSize = kind == DescriptorKind.UNIFORM_BUFFER
+                    || kind == DescriptorKind.STORAGE_BUFFER || kind == DescriptorKind.LEGACY_STORAGE_BUFFER
+                    ? SpirvBufferLayout.requiredSize(input, pointee) : -1;
             descriptors.add(new Descriptor(id, set, binding, variable.storageClass(), kind,
-                    imageFormat, nonWritable.contains(id), nonReadable.contains(id)));
+                    imageFormat, nonWritable.contains(id), nonReadable.contains(id), bufferSize));
         }
         descriptors.sort(Comparator.comparingInt(Descriptor::set).thenComparingInt(Descriptor::binding));
         return List.copyOf(descriptors);
@@ -222,6 +225,12 @@ public final class SpirvDescriptorBindings {
                         + descriptor.set() + ", binding=" + descriptor.binding());
             }
             validateKind(entry.getValue(), declaration);
+            if (entry.getValue().bufferSize() >= 0
+                    && entry.getValue().bufferSize() > declaration.minBindingSize()) {
+                throw new IllegalArgumentException("SPIR-V buffer requires " + entry.getValue().bufferSize()
+                        + " bytes but binding " + declaration.name() + " declares minBindingSize "
+                        + declaration.minBindingSize());
+            }
         }
         for (var entry : expected.entrySet()) {
             if (!actual.containsKey(entry.getKey())) {
@@ -300,12 +309,13 @@ public final class SpirvDescriptorBindings {
     }
 
     public record Descriptor(int variableId, int set, int binding, int storageClass, DescriptorKind kind,
-            int imageFormat, boolean nonWritable, boolean nonReadable) {
+            int imageFormat, boolean nonWritable, boolean nonReadable, long bufferSize) {
         public Descriptor {
             if (variableId <= 0 || set < 0 || binding < 0 || storageClass < 0) {
                 throw new IllegalArgumentException("Invalid SPIR-V descriptor metadata");
             }
             Objects.requireNonNull(kind, "kind");
+            if (bufferSize < -1) throw new IllegalArgumentException("Invalid reflected buffer size");
         }
     }
 }
