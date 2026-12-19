@@ -177,4 +177,34 @@ class PipelineCacheTest {
         queue.remove().run();
         assertEquals(1, second.closeCount.get());
     }
+
+    @Test
+    void retriesDisposalWhenDispatcherRejectsBeforeTaskStarts() {
+        FakePipeline pipeline = new FakePipeline("retry-dispatch");
+        java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+        AtomicInteger dispatchCount = new AtomicInteger();
+        PipelineCache<FakePipeline> cache = new PipelineCache<>(pipeline, task -> {
+            if (dispatchCount.incrementAndGet() == 1) {
+                throw new IllegalStateException("render thread is not accepting tasks");
+            }
+            queue.add(task);
+        });
+
+        assertThrows(IllegalStateException.class, cache::close);
+        assertEquals(1, dispatchCount.get());
+        assertEquals(0, pipeline.closeCount.get());
+        assertTrue(queue.isEmpty());
+
+        assertDoesNotThrow(cache::close);
+        assertEquals(2, dispatchCount.get());
+        assertEquals(1, queue.size());
+        assertEquals(0, pipeline.closeCount.get());
+
+        queue.remove().run();
+        assertEquals(1, pipeline.closeCount.get());
+        assertDoesNotThrow(cache::close);
+        assertEquals(2, dispatchCount.get());
+        assertEquals(1, pipeline.closeCount.get());
+    }
+
 }
