@@ -311,10 +311,41 @@ class SpirvDescriptorBindingsTest {
                 .flip();
     }
 
+    private static ByteBuffer memberDecoratedStorageBufferModule(int memberDecoration) {
+        return ByteBuffer.allocateDirect(64 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((4 << 16) | 72).putInt(2).putInt(0).putInt(memberDecoration)
+                .putInt((3 << 16) | 22).putInt(1).putInt(32)
+                .putInt((3 << 16) | 30).putInt(2).putInt(1)
+                .putInt((4 << 16) | 32).putInt(3).putInt(12).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(12)
+                .flip();
+    }
+
     private static ShaderBindingLayout storageBufferLayout(ShaderBindingLayout.Access access) {
         return new ShaderBindingLayout(java.util.List.of(
                 ShaderBindingLayout.Binding.storageBuffer("data", 0, 2, 16, access,
                         Set.of(ShaderStage.COMPUTE))));
+    }
+
+
+    @Test
+    void reflectsNonWritableDecorationOnStorageBufferMember() {
+        var descriptors = SpirvDescriptorBindings.validate(
+                memberDecoratedStorageBufferModule(24),
+                storageBufferLayout(ShaderBindingLayout.Access.READ_ONLY));
+        assertTrue(descriptors.getFirst().nonWritable());
+    }
+
+    @Test
+    void reflectsNonReadableDecorationOnStorageBufferMember() {
+        var descriptors = SpirvDescriptorBindings.validate(
+                memberDecoratedStorageBufferModule(25),
+                storageBufferLayout(ShaderBindingLayout.Access.WRITE_ONLY));
+        assertTrue(descriptors.getFirst().nonReadable());
     }
 
     @Test
