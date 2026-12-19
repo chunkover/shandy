@@ -593,4 +593,48 @@ class SpirvDescriptorBindingsTest {
                 () -> SpirvBufferLayout.requiredSize(malformed, 4, false));
     }
 
+
+
+    private static ByteBuffer arrayLengthModule(int width, int signedness, long literal) {
+        ByteBuffer module = ByteBuffer.allocateDirect(64 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
+                .putInt((4 << 16) | 21).putInt(1).putInt(width).putInt(signedness);
+        if (width == 64) {
+            module.putInt((5 << 16) | 43).putInt(1).putInt(2)
+                    .putInt((int) literal).putInt((int) (literal >>> 32));
+        } else {
+            module.putInt((4 << 16) | 43).putInt(1).putInt(2).putInt((int) literal);
+        }
+        return module.putInt((3 << 16) | 22).putInt(3).putInt(32)
+                .putInt((4 << 16) | 28).putInt(4).putInt(3).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(6).putInt(4)
+                .putInt((5 << 16) | 72).putInt(5).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 30).putInt(5).putInt(4)
+                .flip();
+    }
+
+    @Test
+    void rejectsNegativeSignedArrayLengthConstants() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(arrayLengthModule(32, 1, -1), 5, false));
+    }
+
+    @Test
+    void rejectsZeroArrayLengthConstants() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(arrayLengthModule(32, 0, 0), 5, false));
+    }
+
+    @Test
+    void rejectsUnsignedArrayLengthsOutsideSupportedRange() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(arrayLengthModule(32, 0, 0x80000000L), 5, false));
+    }
+
+    @Test
+    void rejectsUnsigned64BitArrayLengthsOutsideSupportedRange() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(arrayLengthModule(64, 0, Long.MIN_VALUE), 5, false));
+    }
+
 }
