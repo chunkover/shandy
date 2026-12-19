@@ -52,7 +52,7 @@ class SpirvDescriptorBindingsTest {
 
     @Test
     void rejectsDuplicateArithmeticResultIdAgainstTypeDeclaration() {
-        ByteBuffer malformed = ByteBuffer.allocateDirect(11 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        ByteBuffer malformed = ByteBuffer.allocateDirect(14 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
                 .putInt((4 << 16) | 21).putInt(2).putInt(32).putInt(1) // OpTypeInt %2
                 .putInt((5 << 16) | 128).putInt(2).putInt(2).putInt(3).putInt(4) // OpIAdd result %2
