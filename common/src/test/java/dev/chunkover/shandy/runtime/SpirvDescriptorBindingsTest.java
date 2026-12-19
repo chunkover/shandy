@@ -389,7 +389,7 @@ class SpirvDescriptorBindingsTest {
         if (partial) {
             module.putInt((5 << 16) | 72).putInt(2).putInt(1).putInt(35).putInt(4)
                     .putInt((4 << 16) | 72).putInt(2).putInt(1).putInt(25)
-                    .putInt((3 << 16) | 30).putInt(2).putInt(1).putInt(1);
+                    .putInt((4 << 16) | 30).putInt(2).putInt(1).putInt(1);
         } else {
             module.putInt((3 << 16) | 30).putInt(2).putInt(6);
         }
