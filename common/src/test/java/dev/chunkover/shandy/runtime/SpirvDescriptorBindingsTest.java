@@ -37,6 +37,24 @@ class SpirvDescriptorBindingsTest {
         assertEquals(1, descriptors.getFirst().variableId());
     }
 
+    private static ByteBuffer sampledImageModule() {
+        return ByteBuffer.allocateDirect(30 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
+                .putInt((9 << 16) | 25).putInt(2).putInt(1).putInt(1).putInt(0)
+                .putInt(0).putInt(0).putInt(1).putInt(0) // OpTypeImage, sampled image
+                .putInt((4 << 16) | 32).putInt(3).putInt(0).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(0)
+                .flip();
+    }
+
+    @Test
+    void rejectsSampledImageWhenUniformBufferWasDeclared() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.validate(sampledImageModule(), uniformLayout(0, 2)));
+    }
+
     @Test
     void rejectsMissingDeclaredDescriptor() {
         assertThrows(IllegalArgumentException.class,
