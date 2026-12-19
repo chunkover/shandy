@@ -214,6 +214,28 @@ class SpirvDescriptorBindingsTest {
     }
 
     @Test
+    void rejectsUndefinedBufferMemberTypeIds() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(32 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(4).putInt(0)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 30).putInt(2).putInt(3)
+                .flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(malformed, 2, false));
+    }
+
+    @Test
+    void rejectsBufferTypeIdsOutsideModuleBound() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(32 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(4).putInt(0)
+                .putInt((3 << 16) | 22).putInt(4).putInt(32)
+                .putInt((3 << 16) | 30).putInt(2).putInt(4)
+                .flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(malformed, 2, false));
+    }
+
+    @Test
     void validatesMatrixStrideForRuntimeArrayElements() {
         var descriptor = SpirvDescriptorBindings.inspect(runtimeMatrixArrayBufferModule()).getFirst();
         assertEquals(0, descriptor.bufferSize());
