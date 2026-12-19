@@ -104,6 +104,56 @@ class SpirvDescriptorBindingsTest {
                                 ShaderBindingLayout.Access.WRITE_ONLY)));
     }
 
+    private static ByteBuffer storageBufferModule(int accessDecoration) {
+        int decorationWords = accessDecoration == 0 ? 0 : 3;
+        ByteBuffer module = ByteBuffer.allocateDirect((26 + decorationWords) * Integer.BYTES)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0);
+        if (accessDecoration != 0) {
+            module.putInt((3 << 16) | 71).putInt(4).putInt(accessDecoration);
+        }
+        return module
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((2 << 16) | 30).putInt(2)
+                .putInt((4 << 16) | 32).putInt(3).putInt(12).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(12)
+                .flip();
+    }
+
+    private static ShaderBindingLayout storageBufferLayout(ShaderBindingLayout.Access access) {
+        return new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.storageBuffer("data", 0, 2, 16, access,
+                        Set.of(ShaderStage.COMPUTE))));
+    }
+
+    @Test
+    void validatesStorageBufferReadOnlyDecoration() {
+        assertTrue(SpirvDescriptorBindings.validate(storageBufferModule(24),
+                storageBufferLayout(ShaderBindingLayout.Access.READ_ONLY)).getFirst().nonWritable());
+    }
+
+    @Test
+    void validatesStorageBufferWriteOnlyDecoration() {
+        assertTrue(SpirvDescriptorBindings.validate(storageBufferModule(25),
+                storageBufferLayout(ShaderBindingLayout.Access.WRITE_ONLY)).getFirst().nonReadable());
+    }
+
+    @Test
+    void rejectsStorageBufferAccessMismatch() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.validate(storageBufferModule(0),
+                        storageBufferLayout(ShaderBindingLayout.Access.READ_ONLY)));
+    }
+
+    @Test
+    void rejectsOneWayDecorationForReadWriteStorageBuffer() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvDescriptorBindings.validate(storageBufferModule(24),
+                        storageBufferLayout(ShaderBindingLayout.Access.READ_WRITE)));
+    }
+
     @Test
     void rejectsMissingDeclaredDescriptor() {
         assertThrows(IllegalArgumentException.class,
