@@ -152,17 +152,21 @@ final class SpirvBufferLayout {
     }
 
     static long requiredSize(ByteBuffer input, int structId, boolean allowRuntimeArray) {
-        return new SpirvBufferLayout(input).sizeOf(structId, -1, false, 0, allowRuntimeArray);
+        return new SpirvBufferLayout(input).sizeOf(structId, -1, false, 0, allowRuntimeArray, new HashSet<>());
     }
 
     private long sizeOf(int id, long matrixStride, boolean rowMajor, int depth,
-            boolean allowRuntimeArray) {
+            boolean allowRuntimeArray, Set<Integer> activeTypes) {
         if (depth > 32) throw new IllegalArgumentException("SPIR-V buffer type nesting is too deep");
-        Type type = types.get(id);
-        if (type == null) throw new IllegalArgumentException("Missing SPIR-V buffer type " + id);
-        return switch (type.opcode()) {
+        if (!activeTypes.add(id)) {
+            throw new IllegalArgumentException("SPIR-V buffer type graph contains a recursive value type " + id);
+        }
+        try {
+            Type type = types.get(id);
+            if (type == null) throw new IllegalArgumentException("Missing SPIR-V buffer type " + id);
+            return switch (type.opcode()) {
             case OP_TYPE_INT, OP_TYPE_FLOAT -> type.size();
-            case OP_TYPE_VECTOR -> Math.multiplyExact(sizeOf(type.elementType(), -1, false, depth + 1, false), type.length());
+            case OP_TYPE_VECTOR -> Math.multiplyExact(sizeOf(type.elementType(), -1, false, depth + 1, false, activeTypes), type.length());
             case OP_TYPE_MATRIX -> {
                 if (matrixStride <= 0) throw new IllegalArgumentException("SPIR-V matrix member is missing MatrixStride");
                 Type column = types.get(type.elementType());
@@ -188,7 +192,7 @@ final class SpirvBufferLayout {
                     throw new IllegalArgumentException("SPIR-V array is missing a constant length or ArrayStride");
                 }
                 if (length <= 0 || length > Integer.MAX_VALUE) throw new IllegalArgumentException("SPIR-V array length is invalid or too large");
-                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1, false);
+                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1, false, activeTypes);
                 if (stride < elementSize) {
                     throw new IllegalArgumentException("SPIR-V ArrayStride is smaller than its element layout");
                 }
@@ -202,7 +206,7 @@ final class SpirvBufferLayout {
                 if (stride == null || stride <= 0) {
                     throw new IllegalArgumentException("SPIR-V runtime array is missing a valid ArrayStride");
                 }
-                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1, false);
+                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1, false, activeTypes);
                 if (stride < elementSize) {
                     throw new IllegalArgumentException("SPIR-V runtime ArrayStride is smaller than its element layout");
                 }
@@ -219,13 +223,16 @@ final class SpirvBufferLayout {
                     boolean runtimeTail = allowRuntimeArray && i == type.members().length - 1
                             && memberType != null && memberType.opcode() == OP_TYPE_RUNTIME_ARRAY;
                     long memberSize = sizeOf(type.members()[i], layout.matrixStride(),
-                            layout.rowMajor(), depth + 1, runtimeTail);
+                            layout.rowMajor(), depth + 1, runtimeTail, activeTypes);
                     end = Math.max(end, Math.addExact(layout.offset(), memberSize));
                 }
                 yield end;
             }
             default -> throw new IllegalArgumentException("Unsupported SPIR-V buffer type opcode " + type.opcode());
-        };
+            };
+        } finally {
+            activeTypes.remove(id);
+        }
     }
 
     private static long memberKey(int structId, int memberIndex) {
