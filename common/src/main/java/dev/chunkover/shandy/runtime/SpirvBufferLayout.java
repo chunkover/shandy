@@ -129,6 +129,10 @@ final class SpirvBufferLayout {
                     throw new IllegalArgumentException("SPIR-V array is missing a constant length or ArrayStride");
                 }
                 if (length > Integer.MAX_VALUE) throw new IllegalArgumentException("SPIR-V array length is too large");
+                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1);
+                if (stride < elementSize) {
+                    throw new IllegalArgumentException("SPIR-V ArrayStride is smaller than its element layout");
+                }
                 yield Math.multiplyExact(stride, length);
             }
             case OP_TYPE_RUNTIME_ARRAY -> 0L;
