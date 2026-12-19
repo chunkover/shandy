@@ -409,8 +409,12 @@ provide and verify an orderly drain during shutdown.
 ### Drainable disposal shutdown
 
 The common runtime provides `DrainableDisposalDispatcher` for applications
-that need an explicit shutdown barrier. Supply the actual render-thread
-scheduler as its delegate and pass the dispatcher to the compute runtime.
+that need an explicit shutdown barrier. Prefer constructing it directly with a
+`RenderThreadExecutor`; this adapter observes both task failures and
+asynchronous scheduling rejection, so a rejected event-loop task cannot leave
+the drain pending forever. The `Consumer<Runnable>` constructor remains
+available for synchronous dispatchers whose rejection is reported by throwing.
+Pass the dispatcher to the compute runtime.
 Acquire-work references are created automatically for asynchronous pipeline
 reloads and by `ComputePipelineRuntime.beginExecution()` when this dispatcher
 is configured. A work reference remains held until GPU completion cleanup has run;
