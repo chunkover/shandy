@@ -70,6 +70,58 @@ class SpirvDescriptorBindingsTest {
         assertEquals(16, descriptors.getFirst().bufferSize());
     }
 
+    private static ByteBuffer uniformArrayModule() {
+        return ByteBuffer.allocateDirect(80 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(10).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((4 << 16) | 71).putInt(9).putInt(6).putInt(16)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 22).putInt(5).putInt(32)
+                .putInt((4 << 16) | 23).putInt(6).putInt(5).putInt(4)
+                .putInt((4 << 16) | 21).putInt(8).putInt(32).putInt(0)
+                .putInt((4 << 16) | 43).putInt(8).putInt(7).putInt(3)
+                .putInt((4 << 16) | 28).putInt(9).putInt(6).putInt(7)
+                .putInt((3 << 16) | 30).putInt(2).putInt(9)
+                .putInt((4 << 16) | 32).putInt(3).putInt(2).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(2)
+                .flip();
+    }
+
+    private static ByteBuffer uniformMatrixModule() {
+        return ByteBuffer.allocateDirect(80 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(8).putInt(0)
+                .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
+                .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
+                .putInt((3 << 16) | 71).putInt(2).putInt(2)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(7).putInt(16)
+                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(5).putInt(0)
+                .putInt((3 << 16) | 22).putInt(5).putInt(32)
+                .putInt((4 << 16) | 23).putInt(6).putInt(5).putInt(4)
+                .putInt((4 << 16) | 24).putInt(7).putInt(6).putInt(4)
+                .putInt((3 << 16) | 30).putInt(2).putInt(7)
+                .putInt((4 << 16) | 32).putInt(3).putInt(2).putInt(2)
+                .putInt((4 << 16) | 59).putInt(3).putInt(4).putInt(2)
+                .flip();
+    }
+
+    @Test
+    void reflectsArrayStrideAndConstantArrayLength() {
+        ShaderBindingLayout layout = new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.uniformBuffer("parameters", 0, 2, 48,
+                        Set.of(ShaderStage.COMPUTE))));
+        assertEquals(48, SpirvDescriptorBindings.validate(uniformArrayModule(), layout).getFirst().bufferSize());
+    }
+
+    @Test
+    void reflectsMatrixStrideAndColumnMajorExtent() {
+        ShaderBindingLayout layout = new ShaderBindingLayout(java.util.List.of(
+                ShaderBindingLayout.Binding.uniformBuffer("parameters", 0, 2, 64,
+                        Set.of(ShaderStage.COMPUTE))));
+        assertEquals(64, SpirvDescriptorBindings.validate(uniformMatrixModule(), layout).getFirst().bufferSize());
+    }
+
     @Test
     void rejectsBindingMinimumSmallerThanReflectedBufferLayout() {
         ShaderBindingLayout tooSmall = new ShaderBindingLayout(java.util.List.of(
