@@ -113,7 +113,7 @@ final class SpirvBufferLayout {
                     }
                     long value = Integer.toUnsignedLong(word(code, start, cursor + 3));
                     if (count == 5) value |= Integer.toUnsignedLong(word(code, start, cursor + 4)) << 32;
-                    if (constants.putIfAbsent(id, value) != null) {
+                    if (types.containsKey(id) || constants.putIfAbsent(id, value) != null) {
                         throw new IllegalArgumentException("Duplicate SPIR-V constant id " + id);
                     }
                     constantTypes.put(id, typeId);
@@ -162,6 +162,11 @@ final class SpirvBufferLayout {
                 default -> { }
             }
             cursor += count;
+        }
+        for (int constantId : constants.keySet()) {
+            if (types.containsKey(constantId)) {
+                throw new IllegalArgumentException("SPIR-V result id is defined by both a type and a constant");
+            }
         }
         for (Type type : types.values()) {
             if (type.opcode() == OP_TYPE_VECTOR || type.opcode() == OP_TYPE_MATRIX
