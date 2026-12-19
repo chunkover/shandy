@@ -98,18 +98,43 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
     public synchronized CompletableFuture<ReloadResult> reload(ComputePipelineDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
         ensureOpen();
-        publication.invalidatePending();
+        DrainableDisposalDispatcher.WorkLease reloadWorkLease;
+        try {
+            reloadWorkLease = disposalDispatcher instanceof DrainableDisposalDispatcher drainable
+                    ? drainable.acquireWork() : null;
+        } catch (RuntimeException | Error failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+        try {
+            publication.invalidatePending();
+        } catch (RuntimeException | Error failure) {
+            closeWorkLease(reloadWorkLease, failure);
+            return CompletableFuture.failedFuture(failure);
+        }
 
-        ShaderSourceRepository.SnapshotLease sourceLease = sources.acquire();
+        ShaderSourceRepository.SnapshotLease sourceLease;
+        try {
+            sourceLease = sources.acquire();
+        } catch (RuntimeException | Error failure) {
+            closeWorkLease(reloadWorkLease, failure);
+            return CompletableFuture.failedFuture(failure);
+        }
         ComputePipelinePreparer.Result prepared;
         try {
             prepared = ComputePipelinePreparer.prepare(descriptor, sourceLease.snapshot());
         } catch (RuntimeException | Error failure) {
             closeLease(sourceLease, failure);
+            closeWorkLease(reloadWorkLease, failure);
             return CompletableFuture.failedFuture(failure);
         }
         if (!prepared.successful()) {
-            sourceLease.close();
+            try {
+                sourceLease.close();
+            } catch (RuntimeException | Error failure) {
+                closeWorkLease(reloadWorkLease, failure);
+                return CompletableFuture.failedFuture(failure);
+            }
+            closeWorkLease(reloadWorkLease, null);
             return CompletableFuture.completedFuture(new ReloadResult(false,
                     prepared.preprocessingDiagnostics(), prepared.validationDiagnostic()));
         }
@@ -121,6 +146,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
                     "compute compiler returned a null future");
         } catch (RuntimeException | Error failure) {
             closeLease(sourceLease, failure);
+            closeWorkLease(reloadWorkLease, failure);
             return CompletableFuture.failedFuture(failure);
         }
 
@@ -146,8 +172,12 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             return candidate;
         });
         try {
-            return publication.submit(leasedCompilation)
+            CompletableFuture<ReloadResult> result = publication.submit(leasedCompilation)
                     .thenApply(published -> new ReloadResult(published, List.of(), Optional.empty()));
+            if (reloadWorkLease != null) {
+                result.whenComplete((ignored, failure) -> closeWorkLease(reloadWorkLease, failure));
+            }
+            return result;
         } catch (RuntimeException | Error failure) {
             // Submission can race runtime shutdown. If the coordinator rejected
             // the future, it never assumes ownership of a successfully compiled
@@ -155,6 +185,7 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
             leasedCompilation.whenComplete((candidate, compilationFailure) -> {
                 if (compilationFailure == null) disposeCandidate(candidate, failure);
                 else addSuppressedSafely(failure, unwrapCompletionFailure(compilationFailure));
+                closeWorkLease(reloadWorkLease, failure);
             });
             return CompletableFuture.failedFuture(failure);
         }
@@ -243,6 +274,15 @@ public final class ComputePipelineRuntime<T extends AutoCloseable> implements Au
 
     private static void addSuppressedSafely(Throwable primary, Throwable secondary) {
         if (primary != null && primary != secondary) primary.addSuppressed(secondary);
+    }
+
+    private static void closeWorkLease(DrainableDisposalDispatcher.WorkLease lease, Throwable failure) {
+        if (lease == null) return;
+        try {
+            lease.close();
+        } catch (RuntimeException | Error closeFailure) {
+            addSuppressedSafely(failure, closeFailure);
+        }
     }
 
     private static void closeLease(ShaderSourceRepository.SnapshotLease lease, Throwable failure) {
