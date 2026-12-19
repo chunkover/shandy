@@ -507,6 +507,40 @@ class ComputePipelineRuntimeTest {
         repository.close();
     }
 
+    @Test
+    void shutdownAsyncStopsAdmissionAndWaitsForCompilationCandidateDisposal() {
+        var repository = new ShaderSourceRepository();
+        repository.publish(sources("void main() {}"));
+        var candidate = new TestPipeline();
+        var compilation = new CompletableFuture<Optional<TestPipeline>>();
+        var pendingDisposals = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+        var dispatcher = new DrainableDisposalDispatcher(pendingDisposals::add);
+        var runtime = new ComputePipelineRuntime<TestPipeline>(
+                repository, Runnable::run, dispatcher, (ignored, source) -> compilation);
+
+        var reload = runtime.reload(descriptor());
+        var shutdown = runtime.shutdownAsync();
+        assertFalse(shutdown.toCompletableFuture().isDone(),
+                "shutdown must wait for work admitted before shutdown");
+        assertThrows(IllegalStateException.class, () -> runtime.reload(descriptor()),
+                "closed runtimes must reject new reloads");
+
+        compilation.complete(Optional.of(candidate));
+        assertFalse(shutdown.toCompletableFuture().isDone(),
+                "shutdown must wait for disposal of an unpublished compile candidate");
+        assertEquals(1, pendingDisposals.size());
+        assertFalse(candidate.closed);
+
+        pendingDisposals.remove().run();
+        assertFalse(reload.join().published());
+        assertTrue(candidate.closed);
+        shutdown.toCompletableFuture().join();
+        assertEquals(0, dispatcher.activeWorkCount());
+        assertEquals(0, dispatcher.pendingTaskCount());
+
+        repository.close();
+    }
+
     private static final class TestPipeline implements AutoCloseable {
         private boolean closed;
         @Override public void close() { closed = true; }
