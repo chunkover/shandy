@@ -96,7 +96,7 @@ class SpirvDescriptorBindingsTest {
                 .putInt((4 << 16) | 71).putInt(4).putInt(34).putInt(0)
                 .putInt((3 << 16) | 71).putInt(2).putInt(2)
                 .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(7).putInt(16)
-                .putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 72).putInt(2).putInt(0).putInt(5)
                 .putInt((3 << 16) | 22).putInt(5).putInt(32)
                 .putInt((4 << 16) | 23).putInt(6).putInt(5).putInt(4)
                 .putInt((4 << 16) | 24).putInt(7).putInt(6).putInt(4)
