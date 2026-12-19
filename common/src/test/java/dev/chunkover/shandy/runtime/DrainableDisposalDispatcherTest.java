@@ -67,4 +67,58 @@ class DrainableDisposalDispatcherTest {
         assertSame(failure, observed.getCause());
         assertEquals(0, dispatcher.pendingTaskCount());
     }
+    @Test
+    void asynchronousRenderThreadDispatchRejectionFailsShutdownInsteadOfHanging() {
+        var failure = new IllegalStateException("client event loop rejected disposal");
+        RenderThreadExecutor executor = new RenderThreadExecutor() {
+            @Override public boolean isRenderThread() { return false; }
+            @Override public java.util.concurrent.CompletableFuture<Void> submit(Runnable task) {
+                return java.util.concurrent.CompletableFuture.failedFuture(failure);
+            }
+        };
+        var dispatcher = new DrainableDisposalDispatcher(executor);
+
+        dispatcher.accept(() -> fail("rejected task must not run"));
+        assertEquals(0, dispatcher.pendingTaskCount());
+
+        var shutdown = dispatcher.beginShutdown();
+        var observed = assertThrows(CompletionException.class,
+                () -> shutdown.toCompletableFuture().join());
+        assertSame(failure, observed.getCause());
+    }
+
+    @Test
+    void renderThreadExecutorRunsDisposalAndCompletesDrainAfterTask() {
+        var queued = new ArrayDeque<Runnable>();
+        RenderThreadExecutor executor = new RenderThreadExecutor() {
+            @Override public boolean isRenderThread() { return false; }
+            @Override public java.util.concurrent.CompletableFuture<Void> submit(Runnable task) {
+                var completion = new java.util.concurrent.CompletableFuture<Void>();
+                queued.add(() -> {
+                    try {
+                        task.run();
+                        completion.complete(null);
+                    } catch (RuntimeException | Error failure) {
+                        completion.completeExceptionally(failure);
+                        throw failure;
+                    }
+                });
+                return completion;
+            }
+        };
+        var dispatcher = new DrainableDisposalDispatcher(executor);
+        var disposed = new java.util.concurrent.atomic.AtomicBoolean();
+
+        dispatcher.accept(() -> disposed.set(true));
+        var shutdown = dispatcher.beginShutdown();
+        assertFalse(shutdown.toCompletableFuture().isDone());
+        assertFalse(disposed.get());
+
+        queued.removeFirst().run();
+
+        assertTrue(disposed.get());
+        shutdown.toCompletableFuture().join();
+        assertEquals(0, dispatcher.pendingTaskCount());
+    }
+
 }
