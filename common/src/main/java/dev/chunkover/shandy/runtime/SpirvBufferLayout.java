@@ -67,6 +67,7 @@ final class SpirvBufferLayout {
                     if (count != 4) throw malformed(opcode);
                     int id = word(code, start, cursor + 1);
                     requireId(id, idBound, "buffer type id");
+                    defineResultId(id);
                     int component = word(code, start, cursor + 2);
                     requireId(component, idBound, "component type id");
                     int length = word(code, start, cursor + 3);
