@@ -151,7 +151,7 @@ final class SpirvDeclarationIds {
         }
     }
 
-    private static int resultWordIndex(int opcode) {
+    static int resultWordIndex(int opcode) {
         int typed = (opcode << 2) | 2;
         int index = java.util.Arrays.binarySearch(CORE_RESULT_ID_INSTRUCTIONS, typed);
         if (index >= 0) {
