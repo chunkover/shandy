@@ -151,6 +151,35 @@ class ComputePipelineRuntimeTest {
     }
 
     @Test
+    void drainWaitsForPendingCompilationAndCandidateRetirement() {
+        var repository = new ShaderSourceRepository();
+        repository.publish(sources("void main() {}"));
+        var pipeline = new TestPipeline();
+        var compilation = new CompletableFuture<Optional<TestPipeline>>();
+        var pendingDisposals = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+        var dispatcher = new DrainableDisposalDispatcher(pendingDisposals::add);
+        var runtime = new ComputePipelineRuntime<TestPipeline>(
+                repository, Runnable::run, dispatcher, (ignored, source) -> compilation);
+
+        var reload = runtime.reload(descriptor());
+        runtime.close();
+        var drained = dispatcher.beginShutdown();
+        assertFalse(drained.toCompletableFuture().isDone(),
+                "shutdown must account for an outstanding asynchronous compilation");
+
+        compilation.complete(Optional.of(pipeline));
+        assertFalse(drained.toCompletableFuture().isDone(),
+                "candidate disposal must be included in the shutdown drain");
+        assertEquals(1, pendingDisposals.size());
+        pendingDisposals.remove().run();
+        assertFalse(pipeline.closed, "unpublished pipeline candidate is retired by its queued disposal task");
+        assertTrue(pipeline.closed);
+        assertFalse(reload.join().published());
+        drained.toCompletableFuture().join();
+        repository.close();
+    }
+
+    @Test
     void drainsComputeWorkAndNestedPipelineDisposalBeforeShutdownCompletes() {
         var repository = new ShaderSourceRepository();
         repository.publish(sources("void main() {}"));
