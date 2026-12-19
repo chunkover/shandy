@@ -4,6 +4,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Computes the statically required byte span of SPIR-V buffer block types. */
 final class SpirvBufferLayout {
@@ -17,6 +19,10 @@ final class SpirvBufferLayout {
     private final Map<Integer, Long> constants = new HashMap<>();
     private final Map<Integer, Long> arrayStrides = new HashMap<>();
     private final Map<Long, MemberLayout> members = new HashMap<>();
+    private final Set<Integer> arrayStrideDecorations = new HashSet<>();
+    private final Set<Long> offsetDecorations = new HashSet<>();
+    private final Set<Long> matrixStrideDecorations = new HashSet<>();
+    private final Set<Long> majorOrderDecorations = new HashSet<>();
 
     private SpirvBufferLayout(ByteBuffer input) {
         ByteBuffer code = input.duplicate().order(ByteOrder.LITTLE_ENDIAN);
@@ -71,9 +77,14 @@ final class SpirvBufferLayout {
                     constants.put(id, value);
                 }
                 case OP_DECORATE -> {
-                    if (count >= 4 && word(code, start, cursor + 2) == DECORATION_ARRAY_STRIDE) {
-                        arrayStrides.put(word(code, start, cursor + 1),
-                                Integer.toUnsignedLong(word(code, start, cursor + 3)));
+                    if (count >= 3 && word(code, start, cursor + 2) == DECORATION_ARRAY_STRIDE) {
+                        if (count != 4) throw malformed(opcode);
+                        int target = word(code, start, cursor + 1);
+                        long stride = Integer.toUnsignedLong(word(code, start, cursor + 3));
+                        if (stride == 0 || !arrayStrideDecorations.add(target)) {
+                            throw new IllegalArgumentException("Invalid or duplicate SPIR-V ArrayStride decoration");
+                        }
+                        arrayStrides.put(target, stride);
                     }
                 }
                 case OP_MEMBER_DECORATE -> {
@@ -86,11 +97,19 @@ final class SpirvBufferLayout {
                     if (decoration == DECORATION_OFFSET || decoration == DECORATION_MATRIX_STRIDE) {
                         if (count != 5) throw new IllegalArgumentException("SPIR-V buffer layout decoration requires one literal");
                         long value = Integer.toUnsignedLong(word(code, start, cursor + 4));
+                        Set<Long> seen = decoration == DECORATION_OFFSET
+                                ? offsetDecorations : matrixStrideDecorations;
+                        if ((decoration == DECORATION_MATRIX_STRIDE && value == 0) || !seen.add(key)) {
+                            throw new IllegalArgumentException("Invalid or duplicate SPIR-V member layout decoration");
+                        }
                         current = decoration == DECORATION_OFFSET
                                 ? new MemberLayout(value, current.matrixStride(), current.rowMajor())
                                 : new MemberLayout(current.offset(), value, current.rowMajor());
                     } else if (decoration == DECORATION_ROW_MAJOR || decoration == DECORATION_COL_MAJOR) {
                         if (count != 4) throw malformed(opcode);
+                        if (!majorOrderDecorations.add(key)) {
+                            throw new IllegalArgumentException("Duplicate or conflicting SPIR-V matrix major-order decoration");
+                        }
                         current = new MemberLayout(current.offset(), current.matrixStride(),
                                 decoration == DECORATION_ROW_MAJOR);
                     }
@@ -102,17 +121,18 @@ final class SpirvBufferLayout {
         }
     }
 
-    static long requiredSize(ByteBuffer input, int structId) {
-        return new SpirvBufferLayout(input).sizeOf(structId, -1, false, 0);
+    static long requiredSize(ByteBuffer input, int structId, boolean allowRuntimeArray) {
+        return new SpirvBufferLayout(input).sizeOf(structId, -1, false, 0, allowRuntimeArray);
     }
 
-    private long sizeOf(int id, long matrixStride, boolean rowMajor, int depth) {
+    private long sizeOf(int id, long matrixStride, boolean rowMajor, int depth,
+            boolean allowRuntimeArray) {
         if (depth > 32) throw new IllegalArgumentException("SPIR-V buffer type nesting is too deep");
         Type type = types.get(id);
         if (type == null) throw new IllegalArgumentException("Missing SPIR-V buffer type " + id);
         return switch (type.opcode()) {
             case OP_TYPE_INT, OP_TYPE_FLOAT -> type.size();
-            case OP_TYPE_VECTOR -> Math.multiplyExact(sizeOf(type.elementType(), -1, false, depth + 1), type.length());
+            case OP_TYPE_VECTOR -> Math.multiplyExact(sizeOf(type.elementType(), -1, false, depth + 1, false), type.length());
             case OP_TYPE_MATRIX -> {
                 if (matrixStride <= 0) throw new IllegalArgumentException("SPIR-V matrix member is missing MatrixStride");
                 Type column = types.get(type.elementType());
@@ -129,13 +149,26 @@ final class SpirvBufferLayout {
                     throw new IllegalArgumentException("SPIR-V array is missing a constant length or ArrayStride");
                 }
                 if (length > Integer.MAX_VALUE) throw new IllegalArgumentException("SPIR-V array length is too large");
-                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1);
+                long elementSize = sizeOf(type.elementType(), matrixStride, rowMajor, depth + 1, false);
                 if (stride < elementSize) {
                     throw new IllegalArgumentException("SPIR-V ArrayStride is smaller than its element layout");
                 }
                 yield Math.multiplyExact(stride, length);
             }
-            case OP_TYPE_RUNTIME_ARRAY -> 0L;
+            case OP_TYPE_RUNTIME_ARRAY -> {
+                if (!allowRuntimeArray) {
+                    throw new IllegalArgumentException("SPIR-V runtime array is only valid as the final member of a storage-buffer block");
+                }
+                Long stride = arrayStrides.get(id);
+                if (stride == null || stride <= 0) {
+                    throw new IllegalArgumentException("SPIR-V runtime array is missing a valid ArrayStride");
+                }
+                long elementSize = sizeOf(type.elementType(), -1, false, depth + 1, false);
+                if (stride < elementSize) {
+                    throw new IllegalArgumentException("SPIR-V runtime ArrayStride is smaller than its element layout");
+                }
+                yield 0L;
+            }
             case OP_TYPE_STRUCT -> {
                 long end = 0;
                 for (int i = 0; i < type.members().length; i++) {
@@ -143,8 +176,11 @@ final class SpirvBufferLayout {
                     if (layout == null || layout.offset() < 0) {
                         throw new IllegalArgumentException("SPIR-V buffer struct member is missing Offset");
                     }
+                    Type memberType = types.get(type.members()[i]);
+                    boolean runtimeTail = allowRuntimeArray && i == type.members().length - 1
+                            && memberType != null && memberType.opcode() == OP_TYPE_RUNTIME_ARRAY;
                     long memberSize = sizeOf(type.members()[i], layout.matrixStride(),
-                            layout.rowMajor(), depth + 1);
+                            layout.rowMajor(), depth + 1, runtimeTail);
                     end = Math.max(end, Math.addExact(layout.offset(), memberSize));
                 }
                 yield end;
