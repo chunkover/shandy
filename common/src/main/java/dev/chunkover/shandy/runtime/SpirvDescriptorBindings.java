@@ -339,6 +339,7 @@ public final class SpirvDescriptorBindings {
         if (depth > 32) throw new IllegalArgumentException("SPIR-V access layout nesting is too deep");
         int[] members = structures.get(typeId);
         if (members == null) return new AccessSummary(true, true);
+        if (members.length == 0) return new AccessSummary(true, true);
         boolean readable = false;
         boolean writable = false;
         for (int i = 0; i < members.length; i++) {
