@@ -29,12 +29,26 @@ final class SpirvBufferLayout {
 
     private SpirvBufferLayout(ByteBuffer input) {
         ByteBuffer code = input.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+        if (code.remaining() < 5 * Integer.BYTES
+                || (code.remaining() & (Integer.BYTES - 1)) != 0) {
+            throw new IllegalArgumentException(
+                    "SPIR-V buffer reflection requires a five-word header and whole 32-bit words");
+        }
         int start = code.position(), words = code.remaining() / Integer.BYTES;
-        if (words < 5 || code.getInt(start) != 0x07230203) {
+        if (code.getInt(start) != 0x07230203) {
             throw new IllegalArgumentException("Invalid SPIR-V module header for buffer reflection");
         }
-        int idBound = code.getInt(start + 12);
+        int version = code.getInt(start + Integer.BYTES);
+        int major = (version >>> 16) & 0xff;
+        int minor = (version >>> 8) & 0xff;
+        if (major != 1 || minor > 6 || (version & 0xff00_00ff) != 0) {
+            throw new IllegalArgumentException("Unsupported or malformed SPIR-V version word");
+        }
+        int idBound = code.getInt(start + 3 * Integer.BYTES);
         if (idBound <= 0) throw new IllegalArgumentException("SPIR-V id bound must be positive");
+        if (code.getInt(start + 4 * Integer.BYTES) != 0) {
+            throw new IllegalArgumentException("SPIR-V reserved schema word must be zero");
+        }
         for (int cursor = 5; cursor < words;) {
             int header = code.getInt(start + cursor * 4);
             int count = header >>> 16, opcode = header & 0xffff;

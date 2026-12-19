@@ -640,6 +640,31 @@ class SpirvDescriptorBindingsTest {
 
 
     @Test
+    void rejectsTrailingPartialWordDuringBufferReflection() {
+        ByteBuffer malformed = ByteBuffer.allocate(21).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(1).putInt(0).put((byte) 1);
+        malformed.flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(malformed, 1, false));
+    }
+
+    @Test
+    void rejectsUnsupportedVersionDuringBufferReflection() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(5 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00020000).putInt(0).putInt(1).putInt(0).flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(malformed, 1, false));
+    }
+
+    @Test
+    void rejectsNonzeroSchemaDuringBufferReflection() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(5 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(1).putInt(1).flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(malformed, 1, false));
+    }
+
+    @Test
     void rejectsDuplicateResultIdsAcrossReflectedTypeDeclarations() {
         ByteBuffer module = ByteBuffer.allocateDirect(13 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(4).putInt(0)
