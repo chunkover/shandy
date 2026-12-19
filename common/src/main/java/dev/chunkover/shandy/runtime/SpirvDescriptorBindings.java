@@ -259,16 +259,20 @@ public final class SpirvDescriptorBindings {
                 throw new IllegalArgumentException("SPIR-V storage image format " + descriptor.imageFormat()
                         + " is not accepted by binding " + binding.name());
             }
+        }
+        if (descriptor.kind() == DescriptorKind.STORAGE_IMAGE
+                || descriptor.kind() == DescriptorKind.STORAGE_BUFFER
+                || descriptor.kind() == DescriptorKind.LEGACY_STORAGE_BUFFER) {
             boolean readOnly = descriptor.nonWritable();
             boolean writeOnly = descriptor.nonReadable();
             if (binding.access() == ShaderBindingLayout.Access.READ_ONLY && !readOnly) {
-                throw new IllegalArgumentException("Storage image binding " + binding.name() + " must be NonWritable");
+                throw new IllegalArgumentException("Storage binding " + binding.name() + " must be NonWritable");
             }
             if (binding.access() == ShaderBindingLayout.Access.WRITE_ONLY && !writeOnly) {
-                throw new IllegalArgumentException("Storage image binding " + binding.name() + " must be NonReadable");
+                throw new IllegalArgumentException("Storage binding " + binding.name() + " must be NonReadable");
             }
             if (binding.access() == ShaderBindingLayout.Access.READ_WRITE && (readOnly || writeOnly)) {
-                throw new IllegalArgumentException("Read-write storage image binding " + binding.name()
+                throw new IllegalArgumentException("Read-write storage binding " + binding.name()
                         + " cannot carry a one-way access decoration");
             }
         }
