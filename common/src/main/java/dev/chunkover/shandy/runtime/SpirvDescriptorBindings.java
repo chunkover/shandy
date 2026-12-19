@@ -169,6 +169,11 @@ public final class SpirvDescriptorBindings {
             cursor += count;
         }
 
+        Set<Long> contradictoryMembers = new HashSet<>(memberNonWritable);
+        contradictoryMembers.retainAll(memberNonReadable);
+        if (!contradictoryMembers.isEmpty()) {
+            throw new IllegalArgumentException("SPIR-V struct member cannot be both NonWritable and NonReadable");
+        }
         Set<Long> decoratedMembers = new HashSet<>(memberNonWritable);
         decoratedMembers.addAll(memberNonReadable);
         for (long key : decoratedMembers) {
