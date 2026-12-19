@@ -637,4 +637,17 @@ class SpirvDescriptorBindingsTest {
                 () -> SpirvBufferLayout.requiredSize(arrayLengthModule(64, 0, Long.MIN_VALUE), 5, false));
     }
 
+
+
+    @Test
+    void rejectsDuplicateResultIdsAcrossReflectedTypeDeclarations() {
+        ByteBuffer module = ByteBuffer.allocateDirect(13 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(4).putInt(0)
+                .putInt((4 << 16) | 21).putInt(1).putInt(32).putInt(0)
+                .putInt((4 << 16) | 23).putInt(1).putInt(1).putInt(4)
+                .flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(module, 1, false));
+    }
+
 }
