@@ -1,0 +1,166 @@
+package dev.chunkover.shandy.runtime;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Validates references for the core SPIR-V instruction families whose ID
+ * operand positions are currently modeled here.
+ *
+ * <p>This is intentionally a partial grammar-driven check, not a complete
+ * SPIR-V grammar interpreter. Instructions and operand forms not listed below
+ * are left untouched. Definitions are collected before references are checked,
+ * so legal forward references in the modeled declarations are supported.</p>
+ */
+final class SpirvIdReferences {
+    private static final int MAGIC = 0x07230203;
+
+    private SpirvIdReferences() {}
+
+    static void validate(ByteBuffer input) {
+        ByteBuffer code = input.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+        int start = code.position();
+        if (code.remaining() < 20 || (code.remaining() & 3) != 0
+                || code.getInt(start) != MAGIC) {
+            throw new IllegalArgumentException("Invalid SPIR-V module framing");
+        }
+
+        int words = code.remaining() / Integer.BYTES;
+        int bound = code.getInt(start + 3 * Integer.BYTES);
+        if (bound <= 0) throw new IllegalArgumentException("SPIR-V id bound must be positive");
+
+        // Reuse the complete core result-id table and its duplicate/bound checks.
+        SpirvDeclarationIds.validate(code);
+
+        Set<Integer> definitions = new HashSet<>();
+        List<Integer> references = new ArrayList<>();
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (count == 0 || count > words - cursor) {
+                throw new IllegalArgumentException("Malformed SPIR-V instruction at word " + cursor);
+            }
+
+            int resultIndex = SpirvDeclarationIds.resultWordIndex(opcode);
+            if (resultIndex != 0) {
+                requireOperands(count, resultIndex + 1, opcode);
+                addId(definitions, word(code, start, cursor + resultIndex), bound,
+                        "result", opcode);
+            }
+            collectReferences(code, start, cursor, count, opcode, references, bound);
+            cursor += count;
+        }
+
+        for (int id : references) {
+            if (!definitions.contains(id)) {
+                throw new IllegalArgumentException("Undefined SPIR-V ID reference " + id);
+            }
+        }
+    }
+
+    private static void collectReferences(ByteBuffer code, int start, int cursor, int count,
+            int opcode, List<Integer> references, int bound) {
+        switch (opcode) {
+            case 23, 24, 25, 27, 29 -> reference(code, start, cursor, count, 2,
+                    opcode, references, bound);
+            case 28 -> {
+                reference(code, start, cursor, count, 2, opcode, references, bound);
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+            }
+            case 30, 33 -> {
+                for (int index = 2; index < count; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
+            case 32 -> reference(code, start, cursor, count, 3, opcode, references, bound);
+            case 39 -> reference(code, start, cursor, count, 1, opcode, references, bound);
+            case 43, 44, 45, 46, 48, 49, 50 ->
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+            case 54 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                reference(code, start, cursor, count, 4, opcode, references, bound);
+            }
+            case 55 -> reference(code, start, cursor, count, 1, opcode, references, bound);
+            case 57 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+                for (int index = 4; index < count; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
+            case 59 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                if (count > 4) reference(code, start, cursor, count, 4, opcode, references, bound);
+            }
+            case 61 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+            }
+            case 62 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                reference(code, start, cursor, count, 2, opcode, references, bound);
+            }
+            case 65, 66, 67, 70 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+                for (int index = 4; index < count; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
+            case 71, 72 -> reference(code, start, cursor, count, 1,
+                    opcode, references, bound);
+            case 245 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                for (int index = 3; index < count; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
+            case 249 -> reference(code, start, cursor, count, 1, opcode, references, bound);
+            case 250 -> {
+                for (int index = 1; index <= 3; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
+            default -> {
+                // Operand positions for this opcode are not modeled yet.
+            }
+        }
+    }
+
+    private static void reference(ByteBuffer code, int start, int cursor, int count,
+            int index, int opcode, List<Integer> references, int bound) {
+        requireOperands(count, index + 1, opcode);
+        addId(references, word(code, start, cursor + index), bound, "reference", opcode);
+    }
+
+    private static void addId(Set<Integer> ignored, int id, int bound, String role, int opcode) {
+        if (id <= 0 || id >= bound) {
+            throw new IllegalArgumentException("SPIR-V " + role + " for opcode " + opcode
+                    + " exceeds id bound");
+        }
+        ignored.add(id);
+    }
+
+    private static void addId(List<Integer> ids, int id, int bound, String role, int opcode) {
+        if (id <= 0 || id >= bound) {
+            throw new IllegalArgumentException("SPIR-V " + role + " for opcode " + opcode
+                    + " exceeds id bound");
+        }
+        ids.add(id);
+    }
+
+    private static void requireOperands(int count, int required, int opcode) {
+        if (count < required) {
+            throw new IllegalArgumentException("Malformed SPIR-V instruction opcode " + opcode);
+        }
+    }
+
+    private static int word(ByteBuffer code, int start, int index) {
+        return code.getInt(start + index * Integer.BYTES);
+    }
+}
