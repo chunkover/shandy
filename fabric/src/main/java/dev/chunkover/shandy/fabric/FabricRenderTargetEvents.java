@@ -527,41 +527,48 @@ public final class FabricRenderTargetEvents {
     public static void onClientResourcesClosing() {
         RenderSystem.assertOnRenderThread();
         if (resourcesShutdown) return;
-        resourcesShutdown = true;
-        runShutdownStep("FabricShaderRuntimeService shutdown", FabricShaderRuntimeService::shutdownIfInstalled);
-        runShutdownStep("fullscreen target shutdown", FabricRenderTargetEvents::closeFullscreenTarget);
-        runShutdownStep("fullscreen target pair shutdown", FabricRenderTargetEvents::closeFullscreenTargetPair);
-        if (backend != null && backend.state() != dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
-            runShutdownStep("GPU backend shutdown", backend::close);
+
+        // Keep failed owners reachable so a repeated close hook can retry them.
+        // Every step is attempted even when an earlier step fails.
+        boolean complete = true;
+        complete &= runShutdownStep("FabricShaderRuntimeService shutdown", FabricShaderRuntimeService::shutdownIfInstalled);
+        complete &= runShutdownStep("fullscreen target shutdown", FabricRenderTargetEvents::closeFullscreenTarget);
+        complete &= runShutdownStep("fullscreen target pair shutdown", FabricRenderTargetEvents::closeFullscreenTargetPair);
+        if (backend != null) {
+            if (backend.state() == dev.chunkover.shandy.runtime.BackendState.UNINITIALIZED) {
+                backend = null;
+            } else if (runShutdownStep("GPU backend shutdown", backend::close)) {
+                backend = null;
+            } else {
+                complete = false;
+            }
         }
-        backend = null;
+        resourcesShutdown = complete;
     }
 
-    private static void runShutdownStep(String operation, Runnable action) {
+    private static boolean runShutdownStep(String operation, Runnable action) {
         try {
             action.run();
+            return true;
         } catch (RuntimeException | Error failure) {
             Shandy.LOGGER.log(
                     System.Logger.Level.ERROR,
-                    "Failed during " + operation,
+                    "Failed during " + operation + "; retaining the owner for a possible retry",
                     failure
             );
+            return false;
         }
     }
 
     private static void closeFullscreenTargetPair() {
         if (fullscreenTargetPair == null) return;
-        try { fullscreenTargetPair.close(); } finally { fullscreenTargetPair = null; }
+        fullscreenTargetPair.close();
+        fullscreenTargetPair = null;
     }
 
     private static void closeFullscreenTarget() {
-        if (fullscreenTarget == null) {
-            return;
-        }
-        try {
-            fullscreenTarget.close();
-        } finally {
-            fullscreenTarget = null;
-        }
+        if (fullscreenTarget == null) return;
+        fullscreenTarget.close();
+        fullscreenTarget = null;
     }
 }
