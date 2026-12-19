@@ -539,4 +539,58 @@ class SpirvDescriptorBindingsTest {
                 .flip();
         assertThrows(IllegalArgumentException.class, () -> SpirvDescriptorBindings.inspect(malformed));
     }
+
+    private static ByteBuffer scalarLayoutModule(int opcode, int width, int signedness) {
+        ByteBuffer module = ByteBuffer.allocateDirect(32 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(4).putInt(0);
+        if (opcode == 21) {
+            module.putInt((4 << 16) | 21).putInt(1).putInt(width).putInt(signedness);
+        } else {
+            module.putInt((3 << 16) | 22).putInt(1).putInt(width);
+        }
+        return module.putInt((5 << 16) | 72).putInt(2).putInt(0).putInt(35).putInt(0)
+                .putInt((3 << 16) | 30).putInt(2).putInt(1).flip();
+    }
+
+    @Test
+    void rejectsInvalidIntegerSignedness() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(scalarLayoutModule(21, 32, 2), 2, false));
+    }
+
+    @Test
+    void rejectsUnsupportedFloatingPointWidths() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(scalarLayoutModule(22, 8, 0), 2, false));
+    }
+
+    @Test
+    void rejectsVectorWithNonScalarComponentType() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(32 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
+                .putInt((4 << 16) | 22).putInt(1).putInt(32)
+                .putInt((4 << 16) | 23).putInt(2).putInt(3).putInt(4)
+                .putInt((3 << 16) | 30).putInt(3).putInt(2)
+                .putInt((5 << 16) | 72).putInt(3).putInt(0).putInt(35).putInt(0)
+                .putInt((2 << 16) | 30).putInt(4)
+                .flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(malformed, 3, false));
+    }
+
+    @Test
+    void rejectsMatrixWithIntegerComponents() {
+        ByteBuffer malformed = ByteBuffer.allocateDirect(40 * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(6).putInt(0)
+                .putInt((4 << 16) | 21).putInt(1).putInt(32).putInt(0)
+                .putInt((4 << 16) | 23).putInt(2).putInt(1).putInt(4)
+                .putInt((4 << 16) | 24).putInt(3).putInt(2).putInt(4)
+                .putInt((3 << 16) | 30).putInt(4).putInt(3)
+                .putInt((5 << 16) | 72).putInt(4).putInt(0).putInt(7).putInt(16)
+                .putInt((5 << 16) | 72).putInt(4).putInt(0).putInt(35).putInt(0)
+                .flip();
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvBufferLayout.requiredSize(malformed, 4, false));
+    }
+
 }
