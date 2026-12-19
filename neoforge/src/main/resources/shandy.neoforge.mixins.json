@@ -4,6 +4,7 @@
   "package": "dev.chunkover.shandy.neoforge.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "MinecraftCloseMixin",
     "FrontendGpuDeviceAccessor",
     "VulkanDeviceAccessor",
     "VulkanDeviceComputeLimitsMixin",
