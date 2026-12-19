@@ -79,7 +79,7 @@ final class SpirvIdReferences {
             }
             case 32 -> reference(code, start, cursor, count, 3, opcode, references, bound);
             case 39 -> reference(code, start, cursor, count, 1, opcode, references, bound);
-            case 43, 44, 45, 46, 48, 49, 50 ->
+            case 1, 41, 42, 43, 44, 45, 46, 48, 49, 50 ->
                 reference(code, start, cursor, count, 1, opcode, references, bound);
             case 54 -> {
                 reference(code, start, cursor, count, 1, opcode, references, bound);
