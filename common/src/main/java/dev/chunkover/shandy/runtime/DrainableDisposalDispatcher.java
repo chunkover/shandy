@@ -1,0 +1,122 @@
+package dev.chunkover.shandy.runtime;
+
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+/**
+ * Tracks render-thread disposal tasks and submitted GPU work so shutdown can
+ * wait until both have drained before stopping the underlying dispatcher.
+ *
+ * <p>Call {@link #acquireWork()} before starting work that may later enqueue
+ * completion cleanup. Once {@link #beginShutdown()} is called, new work is
+ * rejected, but cleanup tasks remain admissible while an existing work lease
+ * or disposal task is outstanding.</p>
+ *
+ * <p>The delegate is responsible for executing tasks on the required resource
+ * owner thread. This class tracks ordering; it does not create a render thread
+ * or make an arbitrary executor thread-safe.</p>
+ */
+public final class DrainableDisposalDispatcher implements Consumer<Runnable> {
+    private final Consumer<Runnable> delegate;
+    private final CompletableFuture<Void> drained = new CompletableFuture<>();
+    private int activeWork;
+    private int pendingTasks;
+    private boolean shutdownRequested;
+
+    public DrainableDisposalDispatcher(Consumer<Runnable> delegate) {
+        this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    /** Acquires a work reference before starting a submission or other async GPU operation. */
+    public synchronized WorkLease acquireWork() {
+        if (shutdownRequested) {
+            throw new IllegalStateException("Disposal dispatcher is shutting down; new GPU work is rejected");
+        }
+        activeWork++;
+        return new WorkLease(this);
+    }
+
+    /**
+     * Stops admission of new work and returns a stage completed after every
+     * previously acquired work lease and every queued disposal task is drained.
+     */
+    public synchronized CompletionStage<Void> beginShutdown() {
+        shutdownRequested = true;
+        completeIfDrained();
+        return drained;
+    }
+
+    public synchronized int activeWorkCount() {
+        return activeWork;
+    }
+
+    public synchronized int pendingTaskCount() {
+        return pendingTasks;
+    }
+
+    @Override
+    public void accept(Runnable task) {
+        Objects.requireNonNull(task, "task");
+        synchronized (this) {
+            if (shutdownRequested && activeWork == 0 && pendingTasks == 0) {
+                throw new IllegalStateException("Disposal dispatcher has already drained");
+            }
+            pendingTasks++;
+        }
+
+        AtomicBoolean completed = new AtomicBoolean();
+        Runnable tracked = () -> {
+            if (!completed.compareAndSet(false, true)) return;
+            try {
+                task.run();
+            } finally {
+                finishTask();
+            }
+        };
+        try {
+            delegate.accept(tracked);
+        } catch (RuntimeException | Error failure) {
+            if (completed.compareAndSet(false, true)) finishTask();
+            throw failure;
+        }
+    }
+
+    private synchronized void releaseWork() {
+        if (activeWork <= 0) {
+            throw new IllegalStateException("Disposal dispatcher work reference underflow");
+        }
+        activeWork--;
+        completeIfDrained();
+    }
+
+    private synchronized void finishTask() {
+        if (pendingTasks <= 0) {
+            throw new IllegalStateException("Disposal dispatcher task count underflow");
+        }
+        pendingTasks--;
+        completeIfDrained();
+    }
+
+    private void completeIfDrained() {
+        if (shutdownRequested && activeWork == 0 && pendingTasks == 0) {
+            drained.complete(null);
+        }
+    }
+
+    public static final class WorkLease implements AutoCloseable {
+        private final DrainableDisposalDispatcher owner;
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        private WorkLease(DrainableDisposalDispatcher owner) {
+            this.owner = owner;
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) owner.releaseWork();
+        }
+    }
+}
