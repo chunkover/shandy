@@ -710,4 +710,19 @@ class SpirvIdReferencesTest {
                 instruction(5, 65), 7, 8, 5, 6);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
+
+    @Test
+    void acceptsAccessChainThroughMatrixColumnAndVectorComponent() {
+        ByteBuffer code = module(14,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 23), 3, 2, 4,
+                instruction(4, 24), 4, 3, 3,
+                instruction(4, 32), 5, 12, 4,
+                instruction(4, 59), 5, 6, 12,
+                instruction(4, 43), 1, 7, 1,
+                instruction(4, 32), 8, 12, 2,
+                instruction(6, 65), 8, 9, 6, 7, 7);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
 }
