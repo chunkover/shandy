@@ -42,6 +42,8 @@ final class SpirvIdReferences {
         List<Integer> references = new ArrayList<>();
         Map<Integer, Integer> forwardPointerStorageClasses = new HashMap<>();
         Map<Integer, Integer> pointerStorageClasses = new HashMap<>();
+        Map<Integer, Integer> resultTypes = new HashMap<>();
+        Map<Integer, Integer> integerWidths = new HashMap<>();
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -53,8 +55,20 @@ final class SpirvIdReferences {
             int resultIndex = SpirvDeclarationIds.resultWordIndex(opcode);
             if (resultIndex != 0) {
                 requireOperands(count, resultIndex + 1, opcode);
-                addId(definitions, word(code, start, cursor + resultIndex), bound,
-                        "result", opcode);
+                int resultId = word(code, start, cursor + resultIndex);
+                addId(definitions, resultId, bound, "result", opcode);
+                if (resultIndex == 2) {
+                    requireOperands(count, 3, opcode);
+                    resultTypes.put(resultId, word(code, start, cursor + 1));
+                }
+                if (opcode == 21) {
+                    requireOperands(count, 4, opcode);
+                    int width = word(code, start, cursor + 2);
+                    if (width <= 0) {
+                        throw new IllegalArgumentException("SPIR-V integer type width must be positive");
+                    }
+                    integerWidths.put(resultId, width);
+                }
             }
             collectReferences(code, start, cursor, count, opcode, references, bound);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
@@ -63,6 +77,19 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
+
+        // OpSwitch case literals consume one or more words according to the
+        // integer width of the selector's result type.
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 251) {
+                collectSwitchReferences(code, start, cursor, count,
+                        resultTypes, integerWidths, references, bound);
+            }
+            cursor += count;
+        }
 
         for (int id : references) {
             if (!definitions.contains(id)) {
@@ -173,6 +200,33 @@ final class SpirvIdReferences {
             default -> {
                 // Operand positions for this opcode are not modeled yet.
             }
+        }
+    }
+
+    private static void collectSwitchReferences(ByteBuffer code, int start, int cursor,
+            int count, Map<Integer, Integer> resultTypes, Map<Integer, Integer> integerWidths,
+            List<Integer> references, int bound) {
+        requireOperands(count, 3, 251);
+        int selectorId = word(code, start, cursor + 1);
+        int defaultLabelId = word(code, start, cursor + 2);
+        addId(references, selectorId, bound, "selector", 251);
+        addId(references, defaultLabelId, bound, "default label", 251);
+
+        Integer selectorType = resultTypes.get(selectorId);
+        Integer bitWidth = selectorType == null ? null : integerWidths.get(selectorType);
+        if (bitWidth == null || bitWidth <= 0) {
+            throw new IllegalArgumentException(
+                    "SPIR-V OpSwitch selector must have a known integer result type");
+        }
+        int literalWordCount = (int) (((long) bitWidth + Integer.SIZE - 1) / Integer.SIZE);
+        int pairWordCount = literalWordCount + 1;
+        int caseWords = count - 3;
+        if (caseWords % pairWordCount != 0) {
+            throw new IllegalArgumentException("Malformed SPIR-V OpSwitch case literal/label pairs");
+        }
+        for (int index = 3; index < count; index += pairWordCount) {
+            addId(references, word(code, start, cursor + index + literalWordCount),
+                    bound, "case label", 251);
         }
     }
 
