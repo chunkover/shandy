@@ -152,6 +152,13 @@ final class SpirvOperandGrammar {
 
         int next = index + 1;
         for (String parameter : parameters) {
+            if ("ExecutionMode".equals(kind) && opcode == 16 && "IdRef".equals(parameter)) {
+                throw malformed(opcode, "OpExecutionMode requires literal execution-mode parameters");
+            }
+            if ("ExecutionMode".equals(kind) && opcode == 331
+                    && !"IdRef".equals(parameter)) {
+                throw malformed(opcode, "OpExecutionModeId requires ID execution-mode parameters");
+            }
             next = switch (parameter) {
                 case "IdRef" -> {
                     requireWords(next, count, 1, opcode);
