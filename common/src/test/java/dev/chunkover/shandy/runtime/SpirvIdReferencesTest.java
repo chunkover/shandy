@@ -117,6 +117,21 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void accepts64BitIntegerConstantAsStructAccessIndex() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 64, 0, // OpTypeInt %1 64 0
+                instruction(3, 22), 2, 32, // OpTypeFloat %2
+                instruction(3, 30), 3, 2, // OpTypeStruct %3 %2
+                instruction(4, 32), 4, 0, 3, // OpTypePointer %4 Uniform %3
+                instruction(4, 32), 5, 0, 2, // OpTypePointer %5 Uniform %2
+                instruction(4, 59), 4, 6, 0, // OpVariable %4 %6 Uniform
+                instruction(5, 43), 1, 7, 0, 0, // OpConstant %1 %7 0 (64-bit)
+                instruction(5, 65), 5, 8, 6, 7); // OpAccessChain %5 %8 %6 %7
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsAccessChainWithMismatchedPointerStorageClasses() {
         ByteBuffer code = module(8,
                 instruction(4, 21), 1, 32, 0,
