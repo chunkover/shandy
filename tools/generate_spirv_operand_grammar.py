@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Generate Shandy's focused SPIR-V operand-enumerant metadata.
+"""Generate Shandy's SPIR-V operand metadata from the Khronos core grammar.
 
 Usage:
     python tools/generate_spirv_operand_grammar.py \
         path/to/spirv.core.grammar.json \
         common/src/main/java/dev/chunkover/shandy/runtime/SpirvOperandGrammarData.java
 
-The input is the Khronos SPIR-V core machine-readable grammar. The generated
-class deliberately includes only the enum kinds currently consumed by
-SpirvOperandGrammar; extend ENUM_KINDS as parser coverage grows.
+The generated metadata is pinned to SPIR-V 1.6 revision 9. Update the
+version check deliberately when adopting a newer Khronos grammar.
 """
 
 from __future__ import annotations
@@ -17,64 +16,133 @@ import json
 import sys
 from pathlib import Path
 
-ENUM_KINDS = (
-    "ExecutionMode",
-    "ExecutionModel",
-    "NamedMaximumNumberOfRegisters",
-)
 PACKAGE = "dev.chunkover.shandy.runtime"
 
 
-def java_string_array(parameters: list[dict[str, str]]) -> str:
+def java_string(value: str) -> str:
+    return json.dumps(value)
+
+
+def java_value(value: int | str) -> int:
+    return int(value, 0) if isinstance(value, str) else int(value)
+
+
+def parameter_token(parameter: dict[str, str]) -> str:
+    return parameter["kind"] + parameter.get("quantifier", "")
+
+
+def parameter_array(parameters: list[dict[str, str]]) -> str:
     if not parameters:
-        return "new String[0]"
-    values = ", ".join(json.dumps(parameter["kind"]) for parameter in parameters)
+        return "EMPTY"
+    values = ", ".join(java_string(parameter_token(item)) for item in parameters)
     return f"new String[] {{ {values} }}"
 
 
 def generate(grammar_path: Path) -> str:
     grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
-    if (grammar.get("major_version"), grammar.get("minor_version"), grammar.get("revision")) != (1, 6, 9):
-        raise SystemExit("Expected the pinned Khronos SPIR-V 1.6 revision 9 grammar")
+    version = (grammar.get("major_version"), grammar.get("minor_version"), grammar.get("revision"))
+    if version != (1, 6, 9):
+        raise SystemExit(f"Expected SPIR-V 1.6 revision 9, got {version}")
 
-    operand_kinds = {operand["kind"]: operand for operand in grammar["operand_kinds"]}
+    operand_kinds = grammar["operand_kinds"]
+    category_cases = [
+        f'            case {java_string(item["kind"])} -> {java_string(item["category"])};'
+        for item in operand_kinds
+    ]
+    composite_cases = [
+        f'            case {java_string(item["kind"])} -> new String[] {{ '
+        + ", ".join(java_string(base) for base in item["bases"])
+        + " };"
+        for item in operand_kinds if item["category"] == "Composite"
+    ]
+
+    value_enum_cases: list[str] = []
+    bit_enum_cases: list[str] = []
+    for item in operand_kinds:
+        category = item["category"]
+        if category == "ValueEnum":
+            value_enum_cases.append(
+                f'            case {java_string(item["kind"])} -> switch (value) {{'
+            )
+            for enumerant in item.get("enumerants", []):
+                value = java_value(enumerant["value"])
+                parameters = parameter_array(enumerant.get("parameters", []))
+                value_enum_cases.append(f"                case {value} -> {parameters};")
+            value_enum_cases.extend(("                default -> null;", "            };"))
+        elif category == "BitEnum":
+            enumerants = [
+                entry for entry in item.get("enumerants", [])
+                if java_value(entry["value"]) != 0
+            ]
+            masks = [java_value(entry["value"]) for entry in enumerants]
+            parameters = [parameter_array(entry.get("parameters", [])) for entry in enumerants]
+            bit_enum_cases.append(
+                f'            case {java_string(item["kind"])} -> bitParameters(value,'
+            )
+            bit_enum_cases.append(
+                "                    new int[] { " + ", ".join(map(str, masks)) + " },"
+            )
+            bit_enum_cases.append(
+                "                    new String[][] { " + ", ".join(parameters) + " });"
+            )
+
     output = [
         f"package {PACKAGE};",
         "",
+        "import java.util.ArrayList;",
+        "import java.util.List;",
+        "",
         "/**",
-        " * Generated operand-enumerant metadata from Khronos SPIR-V 1.6 revision 9.",
+        " * Generated operand metadata from Khronos SPIR-V 1.6 revision 9.",
         " *",
-        " * <p>Source: KhronosGroup/SPIRV-Headers",
-        " * include/spirv/unified1/spirv.core.grammar.json.",
-        " * Regenerate with tools/generate_spirv_operand_grammar.py.</p>",
+        " * <p>Source: KhronosGroup/SPIRV-Headers,",
+        " * include/spirv/unified1/spirv.core.grammar.json. Regenerate with",
+        " * tools/generate_spirv_operand_grammar.py.</p>",
         " */",
         "final class SpirvOperandGrammarData {",
+        "    private static final String[] EMPTY = new String[0];",
+        "",
         "    private SpirvOperandGrammarData() {}",
         "",
-        "    /** Returns parameters for an enumerant, or null for an unknown value. */",
-        "    static String[] parameters(String kind, int value) {",
+        "    static String category(String kind) {",
         "        return switch (kind) {",
-    ]
-
-    for kind in ENUM_KINDS:
-        definition = operand_kinds.get(kind)
-        if definition is None or definition.get("category") not in ("ValueEnum", "BitEnum"):
-            raise SystemExit(f"Missing expected enum operand kind: {kind}")
-        output.append(f'            case "{kind}" -> switch (value) {{')
-        for enumerant in definition.get("enumerants", []):
-            raw_value = enumerant["value"]
-            numeric_value = int(raw_value, 0) if isinstance(raw_value, str) else int(raw_value)
-            parameters = java_string_array(enumerant.get("parameters", []))
-            output.append(f"                case {numeric_value} -> {parameters};")
-        output.extend(("                default -> null;", "            };"))
-
-    output.extend((
+        *category_cases,
         "            default -> null;",
         "        };",
         "    }",
+        "",
+        "    static String[] composite(String kind) {",
+        "        return switch (kind) {",
+        *composite_cases,
+        "            default -> null;",
+        "        };",
+        "    }",
+        "",
+        "    /** Returns enumerant parameters, or null when the value is unknown. */",
+        "    static String[] parameters(String kind, int value) {",
+        "        return switch (kind) {",
+        *value_enum_cases,
+        *bit_enum_cases,
+        "            default -> null;",
+        "        };",
+        "    }",
+        "",
+        "    private static String[] bitParameters(int value, int[] masks, String[][] parameters) {",
+        "        if (value == 0) return EMPTY;",
+        "        int remaining = value;",
+        "        List<String> result = new ArrayList<>();",
+        "        for (int index = 0; index < masks.length; index++) {",
+        "            int mask = masks[index];",
+        "            if ((remaining & mask) == mask) {",
+        "                for (String parameter : parameters[index]) result.add(parameter);",
+        "                remaining &= ~mask;",
+        "            }",
+        "        }",
+        "        return remaining == 0 ? result.toArray(String[]::new) : null;",
+        "    }",
         "}",
         "",
-    ))
+    ]
     return "\n".join(output)
 
 
