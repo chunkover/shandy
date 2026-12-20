@@ -506,7 +506,47 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            if (opcode == 104) { // OpImageQuerySize
+            if (opcode == 103) { // OpImageQuerySizeLod
+                if (count != 5) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpImageQuerySizeLod");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int imageId = word(code, start, cursor + 3);
+                int lodId = word(code, start, cursor + 4);
+                Integer imageType = resultTypes.get(imageId);
+                if (!Integer.valueOf(25).equals(imageType == null ? null : typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQuerySizeLod operand must have OpTypeImage");
+                }
+                requireImageQueryIntegerScalar(resultType, typeOpcodes, integerWidths,
+                        "OpImageQuerySizeLod result");
+                requireImageQueryIntegerScalar(resultTypes.getOrDefault(lodId, 0),
+                        typeOpcodes, integerWidths, "OpImageQuerySizeLod Lod");
+                validateImageQuerySizeResult(resultType, imageParameters.get(imageType),
+                        typeOpcodes, typeCounts, integerWidths, elementTypes);
+            } else if (opcode == 106 || opcode == 107) { // OpImageQueryLevels / OpImageQuerySamples
+                if (count != 4) {
+                    throw new IllegalArgumentException("Malformed SPIR-V image query scalar instruction");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int imageId = word(code, start, cursor + 3);
+                Integer imageType = resultTypes.get(imageId);
+                if (!Integer.valueOf(25).equals(imageType == null ? null : typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image query operand must have OpTypeImage");
+                }
+                requireImageQueryIntegerScalar(resultType, typeOpcodes, integerWidths,
+                        opcode == 106 ? "OpImageQueryLevels result" : "OpImageQuerySamples result");
+                int[] imageInfo = imageParameters.get(imageType);
+                if (opcode == 106 && imageInfo[3] != 0) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQueryLevels cannot query a multisampled image");
+                }
+                if (opcode == 107 && imageInfo[3] != 1) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQuerySamples requires a multisampled image");
+                }
+            } else if (opcode == 104) { // OpImageQuerySize
                 if (count != 4) {
                     throw new IllegalArgumentException("Malformed SPIR-V OpImageQuerySize");
                 }
@@ -674,6 +714,40 @@ final class SpirvIdReferences {
                 }
             }
             cursor += count;
+        }
+    }
+
+    private static void requireImageQueryIntegerScalar(int typeId,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
+            String description) {
+        if (!Integer.valueOf(21).equals(typeOpcodes.get(typeId))
+                || !Integer.valueOf(32).equals(integerWidths.get(typeId))) {
+            throw new IllegalArgumentException(
+                    "SPIR-V " + description + " must be a 32-bit integer scalar");
+        }
+    }
+
+    private static void validateImageQuerySizeResult(int resultType, int[] imageInfo,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> typeCounts,
+            Map<Integer, Integer> integerWidths, Map<Integer, Integer> elementTypes) {
+        int expectedComponents = imageCoordinateComponents(imageInfo[0]);
+        if (expectedComponents <= 0) {
+            throw new IllegalArgumentException(
+                    "SPIR-V image size query does not support this image dimension");
+        }
+        expectedComponents += imageInfo[2];
+        Integer resultComponent = numericComponentType(resultType, typeOpcodes, elementTypes);
+        if (resultComponent == null
+                || !Integer.valueOf(21).equals(typeOpcodes.get(resultComponent))
+                || !Integer.valueOf(32).equals(integerWidths.get(resultComponent))) {
+            throw new IllegalArgumentException(
+                    "SPIR-V image size query result must use 32-bit integer components");
+        }
+        int actualComponents = Integer.valueOf(23).equals(typeOpcodes.get(resultType))
+                ? typeCounts.getOrDefault(resultType, 0) : 1;
+        if (actualComponents != expectedComponents) {
+            throw new IllegalArgumentException(
+                    "SPIR-V image size query result component count does not match image Dim and Arrayed");
         }
     }
 
