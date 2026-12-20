@@ -356,7 +356,7 @@ class SpirvDescriptorBindingsTest {
 
     private static ByteBuffer storageImageModule(int format, int accessDecoration) {
         int decorationWords = accessDecoration == 0 ? 0 : 3;
-        ByteBuffer module = ByteBuffer.allocateDirect((30 + decorationWords) * Integer.BYTES)
+        ByteBuffer module = ByteBuffer.allocateDirect((33 + decorationWords) * Integer.BYTES)
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(5).putInt(0)
                 .putInt((4 << 16) | 71).putInt(4).putInt(33).putInt(2)
@@ -365,6 +365,7 @@ class SpirvDescriptorBindingsTest {
             module.putInt((3 << 16) | 71).putInt(4).putInt(accessDecoration);
         }
         return module
+                .putInt((3 << 16) | 22).putInt(1).putInt(32) // OpTypeFloat sampled component
                 .putInt((9 << 16) | 25).putInt(2).putInt(1).putInt(1).putInt(0)
                 .putInt(0).putInt(0).putInt(2).putInt(format)
                 .putInt((4 << 16) | 32).putInt(3).putInt(0).putInt(2)
