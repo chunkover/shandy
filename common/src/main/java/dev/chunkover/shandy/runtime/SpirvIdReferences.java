@@ -863,7 +863,7 @@ final class SpirvIdReferences {
                 int imageOperandMask = count == maskIndex ? 0 : word(code, start, cursor + maskIndex);
                 validateTexelImageOperands(code, start, cursor, count, maskIndex,
                         opcode, imageOperandMask, imageInfo, resultTypes,
-                        typeOpcodes, integerWidths, elementTypes);
+                        typeOpcodes, integerWidths, integerSignedness, elementTypes);
                 if (opcode == 98) {
                     int resultType = word(code, start, cursor + 1);
                     Integer resultComponent = numericComponentType(
@@ -1262,7 +1262,7 @@ final class SpirvIdReferences {
             int cursor, int count, int maskIndex, int opcode, int mask,
             int[] imageInfo, Map<Integer, Integer> resultTypes,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
-            Map<Integer, Integer> elementTypes) {
+            Map<Integer, Integer> integerSignedness, Map<Integer, Integer> elementTypes) {
         if (count == maskIndex) {
             if (imageInfo[3] != 0) {
                 throw new IllegalArgumentException(
@@ -1335,6 +1335,11 @@ final class SpirvIdReferences {
             if (component == null || !Integer.valueOf(21).equals(typeOpcodes.get(component))) {
                 throw new IllegalArgumentException(
                         "SPIR-V SignExtend/ZeroExtend requires an integer texel type");
+            }
+            if ((mask & zeroExtend) != 0
+                    && !Integer.valueOf(0).equals(integerSignedness.get(component))) {
+                throw new IllegalArgumentException(
+                        "SPIR-V ZeroExtend requires an unsigned integer texel type");
             }
         }
     }
