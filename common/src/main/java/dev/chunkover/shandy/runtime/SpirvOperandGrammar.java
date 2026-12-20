@@ -23,6 +23,9 @@ final class SpirvOperandGrammar {
         DECORATION,
         STORAGE_CLASS,
         MEMORY_ACCESS,
+        FUNCTION_CONTROL,
+        SELECTION_CONTROL,
+        LOOP_CONTROL,
         PAIR_ID_ID,
         PAIR_LITERAL_ID,
         PAIR_ID_LITERAL,
@@ -82,7 +85,14 @@ final class SpirvOperandGrammar {
             Map.entry(65, instruction(65, 3, ID, Operand.many(Kind.ID))),
             Map.entry(66, instruction(66, 3, ID, Operand.many(Kind.ID))),
             Map.entry(67, instruction(67, 3, ID, ID, Operand.many(Kind.ID))),
-            Map.entry(70, instruction(70, 3, ID, LITERAL))
+            Map.entry(70, instruction(70, 3, ID, LITERAL)),
+            // Function and structured-control-flow instructions.
+            Map.entry(54, instruction(54, 3, Operand.one(Kind.FUNCTION_CONTROL), ID)),
+            Map.entry(55, instruction(55, 3)),
+            Map.entry(57, instruction(57, 3, ID, Operand.many(Kind.ID))),
+            Map.entry(246, instruction(246, 1, ID, ID, Operand.one(Kind.LOOP_CONTROL))),
+            Map.entry(247, instruction(247, 1, ID, Operand.one(Kind.SELECTION_CONTROL))),
+            Map.entry(254, instruction(254, 1, ID))
     );
 
     private SpirvOperandGrammar() {}
@@ -146,6 +156,12 @@ final class SpirvOperandGrammar {
                     "StorageClass", index, bound, references);
             case MEMORY_ACCESS -> consumeEnum(code, start, cursor, count, opcode,
                     "MemoryAccess", index, bound, references);
+            case FUNCTION_CONTROL -> consumeEnum(code, start, cursor, count, opcode,
+                    "FunctionControl", index, bound, references);
+            case SELECTION_CONTROL -> consumeEnum(code, start, cursor, count, opcode,
+                    "SelectionControl", index, bound, references);
+            case LOOP_CONTROL -> consumeEnum(code, start, cursor, count, opcode,
+                    "LoopControl", index, bound, references);
             case PAIR_ID_ID -> {
                 requireWords(index, count, 2, opcode);
                 addReference(word(code, start, cursor + index), bound, opcode, references);
