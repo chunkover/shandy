@@ -39,6 +39,14 @@ final class SpirvOperandGrammarData {
             case 72 -> new InstructionLayout(1, new String[] { "IdRef", "LiteralInteger", "Decoration" });
             case 74 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef*" });
             case 75 -> new InstructionLayout(1, new String[] { "IdRef", "PairIdRefLiteralInteger*" });
+            case 87 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "ImageOperands?" });
+            case 88 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "ImageOperands" });
+            case 89 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "IdRef", "ImageOperands?" });
+            case 90 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "IdRef", "ImageOperands" });
+            case 91 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "ImageOperands?" });
+            case 92 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "ImageOperands" });
+            case 93 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "IdRef", "ImageOperands?" });
+            case 94 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "IdRef", "ImageOperands" });
             case 245 -> new InstructionLayout(3, new String[] { "PairIdRefIdRef*" });
             case 246 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef", "LoopControl" });
             case 247 -> new InstructionLayout(1, new String[] { "IdRef", "SelectionControl" });
