@@ -852,6 +852,7 @@ class SpirvIdReferencesTest {
     void rejectsStructMemberThatIsNotAType() {
         ByteBuffer code = module(6,
                 instruction(3, 22), 1, 32,
+                instruction(4, 43), 1, 3, 0,
                 instruction(3, 30), 2, 3);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
@@ -859,7 +860,9 @@ class SpirvIdReferencesTest {
     @Test
     void rejectsPointerPointeeThatIsNotAType() {
         ByteBuffer code = module(5,
-                instruction(4, 32), 1, 12, 2);
+                instruction(3, 22), 1, 32,
+                instruction(4, 43), 1, 2, 0,
+                instruction(4, 32), 3, 12, 2);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
 }
