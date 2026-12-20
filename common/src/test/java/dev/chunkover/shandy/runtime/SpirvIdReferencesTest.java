@@ -1771,4 +1771,52 @@ class SpirvIdReferencesTest {
     }
 
 
+
+    @Test
+    void acceptsImageGatherWithMatchingSampledImageTypes() {
+        ByteBuffer code = module(16,
+                instruction(3, 22), 1, 32,
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 1, 2,
+                instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 26), 5,
+                instruction(4, 27), 6, 4,
+                instruction(3, 1), 4, 7,
+                instruction(3, 21), 8, 32, 0,
+                instruction(5, 86), 6, 9, 7, 5,
+                instruction(6, 96), 2, 10, 9, 7, 8);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageGatherWithWrongCoordinateComponentType() {
+        ByteBuffer code = module(16,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 1, 2,
+                instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 26), 5,
+                instruction(4, 27), 6, 4,
+                instruction(3, 1), 4, 7,
+                instruction(3, 21), 8, 32, 0,
+                instruction(5, 86), 6, 9, 7, 5,
+                instruction(6, 96), 2, 10, 9, 7, 8);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageDrefGatherWithDepthImage() {
+        ByteBuffer code = module(14,
+                instruction(3, 22), 1, 32,
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 1, 2,
+                instruction(9, 25), 4, 1, 1, 1, 0, 1, 0, 0,
+                instruction(3, 26), 5,
+                instruction(4, 27), 6, 4,
+                instruction(3, 1), 4, 7,
+                instruction(5, 86), 6, 8, 7, 5,
+                instruction(6, 97), 2, 9, 8, 7, 7);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
 }
