@@ -51,6 +51,7 @@ class SpirvIdReferencesTest {
     @Test
     void validatesDecorationGroupAndMemberTargetIds() {
         ByteBuffer valid = module(5,
+                instruction(2, 19), 2, // OpTypeVoid %2
                 instruction(2, 73), 1, // OpDecorationGroup %1
                 instruction(3, 74), 1, 2, // OpGroupDecorate %1 %2
                 instruction(4, 75), 1, 2, 0); // OpGroupMemberDecorate %1 %2 member 0
@@ -74,7 +75,7 @@ class SpirvIdReferencesTest {
     @Test
     void validatesExtendedInstructionSetAndOperandIds() {
         ByteBuffer valid = module(5,
-                instruction(2, 11), 1, 0x4c534c47, // OpExtInstImport %1 "GLSL"
+                instruction(3, 11), 1, 0x4c534c47, 0, // OpExtInstImport %1 "GLSL"
                 instruction(2, 19), 2,
                 instruction(5, 12), 2, 3, 1, 1); // OpExtInst %2 %3 %1 instruction 1
         assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
