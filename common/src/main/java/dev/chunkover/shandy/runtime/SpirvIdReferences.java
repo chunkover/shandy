@@ -218,7 +218,7 @@ final class SpirvIdReferences {
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
         validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,
                 structMembers, pointerPointeeTypes, imageSampledTypes, imageParameters,
-                sampledImageImageTypes, functionTypeMembers, moduleVersion);
+                sampledImageImageTypes, functionTypeMembers, moduleVersion, capabilities);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
@@ -260,7 +260,8 @@ final class SpirvIdReferences {
             Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes,
-            Map<Integer, List<Integer>> functionTypeMembers, int moduleVersion) {
+            Map<Integer, List<Integer>> functionTypeMembers, int moduleVersion,
+            Set<Integer> capabilities) {
         for (Map.Entry<Integer, Integer> type : typeOpcodes.entrySet()) {
             int typeId = type.getKey();
             int opcode = type.getValue();
@@ -317,6 +318,15 @@ final class SpirvIdReferences {
                 int sampled = parameters[4];
                 int format = parameters[5];
                 int accessQualifier = parameters[6];
+                if (format < 0 || format > 39) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image format is not a supported core enumerant");
+                }
+                if (requiresStorageImageExtendedFormats(format)
+                        && !capabilities.contains(49)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image format requires StorageImageExtendedFormats capability");
+                }
                 if (depth < 0 || depth > 2) {
                     throw new IllegalArgumentException("SPIR-V image Depth must be zero, one, or two");
                 }
@@ -477,6 +487,12 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
+    }
+
+    private static boolean requiresStorageImageExtendedFormats(int format) {
+        return (format >= 6 && format <= 20)
+                || (format >= 25 && format <= 29)
+                || (format >= 34 && format <= 39);
     }
 
     private static void validateImageOperations(ByteBuffer code, int start, int words,
