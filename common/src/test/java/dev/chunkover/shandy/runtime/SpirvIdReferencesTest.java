@@ -1788,7 +1788,7 @@ class SpirvIdReferencesTest {
                 instruction(2, 26), 5,
                 instruction(3, 27), 6, 4,
                 instruction(3, 1), 4, 7,
-                instruction(3, 21), 8, 32, 0,
+                instruction(4, 21), 8, 32, 0,
                 instruction(3, 1), 5, 12,
                 instruction(5, 86), 6, 9, 7, 12,
                 instruction(3, 1), 3, 11,
