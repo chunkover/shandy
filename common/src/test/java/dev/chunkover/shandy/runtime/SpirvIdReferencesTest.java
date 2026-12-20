@@ -384,6 +384,27 @@ class SpirvIdReferencesTest {
         assertDoesNotThrow(() -> SpirvIdReferences.validate(arrayLength));
     }
 
+
+    @Test
+    void validatesMemoryAccessScopeIdParameters() {
+        ByteBuffer valid = module(8,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 21), 4, 32, 0,
+                instruction(4, 43), 4, 5, 1,
+                instruction(6, 61), 1, 6, 3, 8, 5); // MakePointerAvailable %5
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer undefinedScope = module(8,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(6, 61), 1, 6, 3, 8, 7);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(undefinedScope));
+    }
+
     @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
