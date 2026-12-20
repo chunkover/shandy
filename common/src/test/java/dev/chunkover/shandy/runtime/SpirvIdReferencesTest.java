@@ -1729,4 +1729,38 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(code));
     }
 
+
+    @Test
+    void acceptsImageFetchWithIntegerCoordinates() {
+        ByteBuffer code = module(11,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 23), 2, 1, 2,
+                instruction(9, 25), 3, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 3, 4,
+                instruction(5, 95), 2, 5, 4, 4);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageFetchWithFloatingPointCoordinates() {
+        ByteBuffer code = module(11,
+                instruction(3, 22), 1, 32,
+                instruction(4, 23), 2, 1, 2,
+                instruction(9, 25), 3, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 3, 4,
+                instruction(5, 95), 2, 5, 4, 4);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageFetchWithCoordinateDimensionMismatch() {
+        ByteBuffer code = module(12,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 23), 2, 1, 3,
+                instruction(9, 25), 3, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 3, 4,
+                instruction(5, 95), 2, 5, 4, 4);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
 }
