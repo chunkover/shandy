@@ -570,6 +570,10 @@ final class SpirvIdReferences {
                 if (count > 6) {
                     int mask = word(code, start, cursor + 6);
                     validateGatherImageOperands(mask);
+                    if ((mask & (0x10 | 0x20)) != 0 && !capabilities.contains(25)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V Offset and ConstOffsets require ImageGatherExtended capability");
+                    }
                     if ((mask & (0x8 | 0x10)) != 0) {
                         int offsetBit = (mask & 0x8) != 0 ? 0x8 : 0x10;
                         validateImageOffsetOperand(code, start, cursor, 6, mask,
@@ -1130,9 +1134,9 @@ final class SpirvIdReferences {
             Map<Integer, Integer> elementTypes, Map<Integer, Integer> typeCounts,
             Map<Integer, Integer> integerWidths, Set<Integer> constantInstructionIds,
             Map<Integer, BigInteger> arrayLengths) {
-        if (imageInfo[0] != 1) {
+        if (imageInfo[0] == 3) {
             throw new IllegalArgumentException(
-                    "SPIR-V ConstOffsets requires a 2D image");
+                    "SPIR-V ConstOffsets is not valid for Cube images");
         }
         int offsetsId = imageOperandId(code, start, cursor, maskIndex, mask, 0x20);
         if (!constantInstructionIds.contains(offsetsId)) {
@@ -1160,7 +1164,7 @@ final class SpirvIdReferences {
     }
 
     private static void validateGatherImageOperands(int mask) {
-        int allowed = 0x1 | 0x2 | 0x8 | 0x10 | 0x20 | 0x8000;
+        int allowed = 0x1 | 0x2 | 0x8 | 0x10 | 0x20;
         if (mask == 0 || (mask & ~allowed) != 0
                 || Integer.bitCount(mask & (0x8 | 0x10 | 0x20)) > 1) {
             throw new IllegalArgumentException("SPIR-V image gather has invalid Image Operands");
