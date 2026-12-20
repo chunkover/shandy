@@ -506,7 +506,59 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            if (opcode == 95) { // OpImageFetch
+            if (opcode == 96 || opcode == 97) { // OpImageGather / OpImageDrefGather
+                if (count < 6) throw new IllegalArgumentException("Malformed SPIR-V image gather instruction");
+                int resultType = word(code, start, cursor + 1);
+                int sampledImageId = word(code, start, cursor + 3);
+                int coordinateId = word(code, start, cursor + 4);
+                Integer sampledImageType = resultTypes.get(sampledImageId);
+                if (!Integer.valueOf(27).equals(sampledImageType == null ? null : typeOpcodes.get(sampledImageType))) {
+                    throw new IllegalArgumentException("SPIR-V image gather requires an OpTypeSampledImage operand");
+                }
+                Integer imageType = sampledImageImageTypes.get(sampledImageType);
+                if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException("SPIR-V image gather has an invalid image type");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                if (imageInfo[4] != 1 || imageInfo[3] != 0
+                        || (imageInfo[0] != 1 && imageInfo[0] != 2 && imageInfo[0] != 4)) {
+                    throw new IllegalArgumentException("SPIR-V image gather requires a sampled, non-multisampled 2D, Cube, or Rect image");
+                }
+                int coordinateType = resultTypes.getOrDefault(coordinateId, 0);
+                Integer coordinateComponent = numericComponentType(coordinateType, typeOpcodes, elementTypes);
+                if (coordinateComponent == null || !isFloat32(coordinateComponent, typeOpcodes, floatWidths)) {
+                    throw new IllegalArgumentException("SPIR-V image gather coordinates must use 32-bit floating-point components");
+                }
+                int expectedCoordinates = imageCoordinateComponents(imageInfo[0]) + imageInfo[2];
+                int actualCoordinates = Integer.valueOf(23).equals(typeOpcodes.get(coordinateType))
+                        ? typeCounts.getOrDefault(coordinateType, 0) : 1;
+                if (actualCoordinates != expectedCoordinates) {
+                    throw new IllegalArgumentException("SPIR-V image gather coordinate dimension does not match image Dim and Arrayed");
+                }
+                Integer resultComponent = numericComponentType(resultType, typeOpcodes, elementTypes);
+                if (!Integer.valueOf(23).equals(typeOpcodes.get(resultType))
+                        || typeCounts.getOrDefault(resultType, 0) != 4
+                        || resultComponent == null || !resultComponent.equals(imageSampledTypes.get(imageType))) {
+                    throw new IllegalArgumentException("SPIR-V image gather result must be a four-component vector matching the sampled type");
+                }
+                if (opcode == 96) {
+                    Integer componentType = resultTypes.get(word(code, start, cursor + 5));
+                    if (componentType == null || !Integer.valueOf(21).equals(typeOpcodes.get(componentType))
+                            || !Integer.valueOf(32).equals(integerWidths.get(componentType))) {
+                        throw new IllegalArgumentException("SPIR-V OpImageGather Component must be a 32-bit integer scalar");
+                    }
+                } else {
+                    Integer drefType = resultTypes.get(word(code, start, cursor + 5));
+                    if (drefType == null || !drefType.equals(imageSampledTypes.get(imageType))
+                            || !isFloat32(drefType, typeOpcodes, floatWidths)) {
+                        throw new IllegalArgumentException("SPIR-V OpImageDrefGather Dref must match the image's 32-bit floating-point sampled type");
+                    }
+                    if (imageInfo[1] != 1) {
+                        throw new IllegalArgumentException("SPIR-V OpImageDrefGather requires a depth-reference image");
+                    }
+                }
+                if (count > 6) validateGatherImageOperands(word(code, start, cursor + 6));
+            } else if (opcode == 95) { // OpImageFetch
                 if (count < 5) throw new IllegalArgumentException("Malformed SPIR-V OpImageFetch");
                 int resultType = word(code, start, cursor + 1);
                 int imageId = word(code, start, cursor + 3);
@@ -845,6 +897,14 @@ final class SpirvIdReferences {
         };
     }
 
+    private static void validateGatherImageOperands(int mask) {
+        int allowed = 0x1 | 0x2 | 0x8 | 0x10 | 0x20 | 0x8000;
+        if (mask == 0 || (mask & ~allowed) != 0
+                || Integer.bitCount(mask & (0x8 | 0x10 | 0x20)) > 1) {
+            throw new IllegalArgumentException("SPIR-V image gather has invalid Image Operands");
+        }
+    }
+
     private static void validateFetchImageOperands(ByteBuffer code, int start,
             int cursor, int count, int maskIndex, int mask, int[] imageInfo,
             Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
@@ -1024,6 +1084,13 @@ final class SpirvIdReferences {
             case 86 -> {
                 reference(code, start, cursor, count, 3, opcode, references, bound);
                 reference(code, start, cursor, count, 4, opcode, references, bound);
+            }
+            case 96, 97 -> {
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+                reference(code, start, cursor, count, 4, opcode, references, bound);
+                reference(code, start, cursor, count, 5, opcode, references, bound);
+                collectImageOperandReferences(code, start, cursor, count, 6,
+                        opcode, references, bound);
             }
             case 95 -> {
                 reference(code, start, cursor, count, 3, opcode, references, bound);
