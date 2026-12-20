@@ -1270,19 +1270,6 @@ final class SpirvIdReferences {
                 reference(code, start, cursor, count, 3, opcode, references, bound);
                 reference(code, start, cursor, count, 4, opcode, references, bound);
             }
-            case 87, 88, 91, 92 -> {
-                reference(code, start, cursor, count, 3, opcode, references, bound);
-                reference(code, start, cursor, count, 4, opcode, references, bound);
-                collectImageOperandReferences(code, start, cursor, count, 5,
-                        opcode, references, bound);
-            }
-            case 89, 90, 93, 94 -> {
-                reference(code, start, cursor, count, 3, opcode, references, bound);
-                reference(code, start, cursor, count, 4, opcode, references, bound);
-                reference(code, start, cursor, count, 5, opcode, references, bound);
-                collectImageOperandReferences(code, start, cursor, count, 6,
-                        opcode, references, bound);
-            }
             case 96, 97 -> {
                 reference(code, start, cursor, count, 3, opcode, references, bound);
                 reference(code, start, cursor, count, 4, opcode, references, bound);
