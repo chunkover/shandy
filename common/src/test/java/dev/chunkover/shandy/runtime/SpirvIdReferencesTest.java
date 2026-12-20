@@ -126,6 +126,36 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesMultipleGroupMemberDecorationPairs() {
+        ByteBuffer code = module(8,
+                instruction(3, 22), 2, 32,
+                instruction(4, 30), 3, 2, 2,
+                instruction(2, 73), 1,
+                instruction(3, 75), 1, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+
+        ByteBuffer multiplePairs = module(8,
+                instruction(3, 22), 2, 32,
+                instruction(4, 30), 3, 2, 2,
+                instruction(2, 73), 1,
+                instruction(5, 75), 1, 3, 0, 3, 1);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(multiplePairs));
+    }
+
+    @Test
+    void validatesEntryPointWithMultipleInterfaceIds() {
+        ByteBuffer code = module(8,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 54), 1, 3, 0, 2,
+                instruction(7, 15), 5, 3, 0x6e69616d, 0, 4, 6,
+                instruction(3, 22), 4, 32,
+                instruction(3, 22), 6, 32);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void validatesExtendedInstructionSetAndOperandIds() {
         ByteBuffer valid = module(5,
                 instruction(4, 11), 1, 0x4c534c47, 0, // OpExtInstImport %1 "GLSL"
