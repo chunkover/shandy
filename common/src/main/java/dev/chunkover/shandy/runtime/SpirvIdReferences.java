@@ -990,12 +990,14 @@ final class SpirvIdReferences {
                 ? typeCounts.getOrDefault(coordinateType, 0) : 1;
         if (expected <= 0 || actual != expected)
             throw new IllegalArgumentException("SPIR-V OpImageSample coordinate dimension does not match image and projection mode");
+        int resultType = word(code, start, cursor + 1);
         if (dref) {
             Integer drefType = resultTypes.get(word(code, start, cursor + 5));
-            if (drefType == null || !isFloat32(drefType, typeOpcodes, floatWidths))
-                throw new IllegalArgumentException("SPIR-V OpImageSample Dref must be a 32-bit floating-point scalar");
+            if (drefType == null || !drefType.equals(imageSampledTypes.get(imageType))
+                    || !isFloat32(drefType, typeOpcodes, floatWidths)
+                    || !isFloat32(resultType, typeOpcodes, floatWidths))
+                throw new IllegalArgumentException("SPIR-V depth-reference sampling requires matching 32-bit floating-point Dref and scalar result types");
         } else {
-            int resultType = word(code, start, cursor + 1);
             Integer component = numericComponentType(resultType, typeOpcodes, elementTypes);
             if (!Integer.valueOf(23).equals(typeOpcodes.get(resultType))
                     || typeCounts.getOrDefault(resultType, 0) != 4 || component == null
