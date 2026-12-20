@@ -466,6 +466,18 @@ class SpirvIdReferencesTest {
         assertDoesNotThrow(() -> SpirvIdReferences.validate(copyMemorySized));
     }
 
+
+    @Test
+    void rejectsUndefinedResultTypeForGrammarParsedInstruction() {
+        ByteBuffer code = module(8,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 61), 7, 4, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
     @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
