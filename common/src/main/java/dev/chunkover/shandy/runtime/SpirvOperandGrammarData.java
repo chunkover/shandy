@@ -4,9 +4,8 @@ package dev.chunkover.shandy.runtime;
  * Generated operand-enumerant metadata from Khronos SPIR-V 1.6 revision 9.
  *
  * <p>Source: KhronosGroup/SPIRV-Headers
- * include/spirv/unified1/spirv.core.grammar.json
- * (grammar blob 28874b382c50b4807fcc839be4dab41432bb7efa). Regenerate with
- * tools/generate_spirv_operand_grammar.py.</p>
+ * include/spirv/unified1/spirv.core.grammar.json.
+ * Regenerate with tools/generate_spirv_operand_grammar.py.</p>
  */
 final class SpirvOperandGrammarData {
     private SpirvOperandGrammarData() {}
