@@ -1103,6 +1103,37 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void acceptsImageWriteWithZeroExtendOnUnsignedTexels() {
+        ByteBuffer code = module(10,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 3, 1, 1, 0, 0, 0, 2, 24,
+                instruction(4, 23), 4, 1, 2,
+                instruction(4, 23), 9, 1, 4,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 9, 7,
+                instruction(5, 99), 5, 6, 7, 8192);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageWriteWithZeroExtendOnSignedTexels() {
+        ByteBuffer code = module(10,
+                instruction(4, 21), 1, 32, 1,
+                instruction(9, 25), 3, 1, 1, 0, 0, 0, 2, 24,
+                instruction(4, 23), 4, 1, 2,
+                instruction(4, 23), 9, 1, 4,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 9, 7,
+                instruction(5, 99), 5, 6, 7, 8192);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsImageWriteWithMismatchedTexelComponentType() {
         ByteBuffer code = module(9,
                 instruction(4, 21), 1, 32, 0,
