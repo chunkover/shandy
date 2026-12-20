@@ -241,9 +241,9 @@ final class SpirvIdReferences {
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
         validateImageOperations(code, start, words, resultTypes, typeOpcodes,
-                elementTypes, typeCounts, integerWidths, floatWidths, imageSampledTypes, imageParameters,
-                sampledImageImageTypes, capabilities, constantInstructionIds, arrayLengths,
-                compositeConstantConstituents, nullConstantIds);
+                elementTypes, typeCounts, integerWidths, integerSignedness, floatWidths,
+                imageSampledTypes, imageParameters, sampledImageImageTypes, capabilities,
+                constantInstructionIds, arrayLengths, compositeConstantConstituents, nullConstantIds);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -517,8 +517,8 @@ final class SpirvIdReferences {
     private static void validateImageOperations(ByteBuffer code, int start, int words,
             Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
             Map<Integer, Integer> elementTypes, Map<Integer, Integer> typeCounts,
-            Map<Integer, Integer> integerWidths, Map<Integer, Integer> floatWidths,
-            Map<Integer, Integer> imageSampledTypes,
+            Map<Integer, Integer> integerWidths, Map<Integer, Integer> integerSignedness,
+            Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities,
             Set<Integer> constantInstructionIds, Map<Integer, BigInteger> arrayLengths,
