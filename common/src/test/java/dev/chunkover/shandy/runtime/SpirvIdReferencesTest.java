@@ -145,6 +145,42 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesSwitchWithThirtyTwoBitSelector() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 32, 0, // OpTypeInt %1 32 0
+                instruction(4, 43), 1, 3, 7, // OpConstant %1 %3 7
+                instruction(2, 248), 4, // OpLabel %4
+                instruction(2, 248), 5, // OpLabel %5
+                instruction(5, 251), 3, 4, 7, 5); // OpSwitch %3 %4 7 %5
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void validatesSwitchWithSixtyFourBitSelector() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 64, 0, // OpTypeInt %1 64 0
+                instruction(5, 43), 1, 3, 7, 0, // OpConstant %1 %3 7
+                instruction(2, 248), 4,
+                instruction(2, 248), 5,
+                instruction(6, 251), 3, 4, 7, 0, 5); // 64-bit literal then target
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsTruncatedSixtyFourBitSwitchLiteral() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 64, 0,
+                instruction(5, 43), 1, 3, 7, 0,
+                instruction(2, 248), 4,
+                instruction(2, 248), 5,
+                instruction(5, 251), 3, 4, 7, 5);
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsIncompletePhiValueBlockPairs() {
         ByteBuffer code = module(6,
                 instruction(2, 19), 1,
