@@ -71,7 +71,7 @@ final class SpirvOperandGrammar {
             245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID)),
             // OpBranch and OpBranchConditional.
             249, instruction(249, 1, ID),
-            250, instruction(250, 1, ID, ID, ID, LITERAL, Operand.optional(Kind.LITERAL))
+            250, instruction(250, 1, ID, ID, ID, Operand.optional(Kind.LITERAL), Operand.optional(Kind.LITERAL))
     );
 
     private SpirvOperandGrammar() {}
