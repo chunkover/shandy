@@ -133,15 +133,53 @@ class SpirvIdReferencesTest {
 
     @Test
     void acceptsForwardReferencedExecutionModeIdOperands() {
-        ByteBuffer code = module(5,
+        ByteBuffer code = module(7,
                 instruction(2, 19), 1,
                 instruction(3, 33), 2, 1,
                 instruction(5, 54), 1, 3, 0, 2,
                 instruction(5, 15), 5, 3, 0x6e69616d, 0,
-                instruction(4, 331), 3, 38, 4, // OpExecutionModeId %3 LocalSizeId %4
-                instruction(3, 22), 4, 32);
+                instruction(6, 331), 3, 38, 4, 5, 6, // LocalSizeId has three ID parameters
+                instruction(3, 22), 4, 32,
+                instruction(3, 22), 5, 32,
+                instruction(3, 22), 6, 32);
 
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void validatesLiteralExecutionModeParameters() {
+        ByteBuffer code = module(2,
+                instruction(2, 19), 1,
+                instruction(6, 16), 1, 17, 8, 4, 2); // LocalSize 8, 4, 2
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsExecutionModeWithMissingEnumerantParameters() {
+        ByteBuffer code = module(2,
+                instruction(2, 19), 1,
+                instruction(4, 16), 1, 17, 8); // LocalSize requires three literals
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsUnknownExecutionModeEnumerant() {
+        ByteBuffer code = module(2,
+                instruction(2, 19), 1,
+                instruction(3, 16), 1, 0x7fffffff);
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsExecutionModeIdWithMissingIdParameters() {
+        ByteBuffer code = module(4,
+                instruction(2, 19), 1,
+                instruction(4, 331), 1, 38, 2); // LocalSizeId requires three IDs
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
 
     @Test
