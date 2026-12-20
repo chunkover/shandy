@@ -21,6 +21,8 @@ final class SpirvOperandGrammar {
         EXECUTION_MODEL,
         EXECUTION_MODE,
         DECORATION,
+        STORAGE_CLASS,
+        MEMORY_ACCESS,
         PAIR_ID_ID,
         PAIR_LITERAL_ID,
         PAIR_ID_LITERAL,
@@ -72,7 +74,15 @@ final class SpirvOperandGrammar {
             Map.entry(245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID))),
             // OpBranch and OpBranchConditional.
             Map.entry(249, instruction(249, 1, ID)),
-            Map.entry(250, instruction(250, 1, ID, ID, ID, Operand.optional(Kind.PAIR_LITERAL_LITERAL)))
+            Map.entry(250, instruction(250, 1, ID, ID, ID, Operand.optional(Kind.PAIR_LITERAL_LITERAL))),
+            // Memory and pointer instructions.
+            Map.entry(59, instruction(59, 3, Operand.one(Kind.STORAGE_CLASS), Operand.optional(Kind.ID))),
+            Map.entry(61, instruction(61, 3, ID, Operand.optional(Kind.MEMORY_ACCESS))),
+            Map.entry(62, instruction(62, 1, ID, ID, Operand.optional(Kind.MEMORY_ACCESS))),
+            Map.entry(65, instruction(65, 3, ID, Operand.many(Kind.ID))),
+            Map.entry(66, instruction(66, 3, ID, Operand.many(Kind.ID))),
+            Map.entry(67, instruction(67, 3, ID, ID, Operand.many(Kind.ID))),
+            Map.entry(70, instruction(70, 3, ID, LITERAL))
     );
 
     private SpirvOperandGrammar() {}
@@ -132,6 +142,10 @@ final class SpirvOperandGrammar {
                     "ExecutionMode", index, bound, references);
             case DECORATION -> consumeEnum(code, start, cursor, count, opcode,
                     "Decoration", index, bound, references);
+            case STORAGE_CLASS -> consumeEnum(code, start, cursor, count, opcode,
+                    "StorageClass", index, bound, references);
+            case MEMORY_ACCESS -> consumeEnum(code, start, cursor, count, opcode,
+                    "MemoryAccess", index, bound, references);
             case PAIR_ID_ID -> {
                 requireWords(index, count, 2, opcode);
                 addReference(word(code, start, cursor + index), bound, opcode, references);
