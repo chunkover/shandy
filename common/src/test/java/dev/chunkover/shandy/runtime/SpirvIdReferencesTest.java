@@ -1144,7 +1144,7 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 3, 5,
                 instruction(3, 1), 4, 6,
                 instruction(3, 1), 9, 7,
-                instruction(6, 98), 1, 7, 5, 6, 8192);
+                instruction(6, 98), 1, 8, 5, 6, 8192);
 
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
@@ -1160,7 +1160,7 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 3, 5,
                 instruction(3, 1), 4, 6,
                 instruction(3, 1), 9, 7,
-                instruction(6, 98), 1, 7, 5, 6, 8192);
+                instruction(6, 98), 1, 8, 5, 6, 8192);
 
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(code));
