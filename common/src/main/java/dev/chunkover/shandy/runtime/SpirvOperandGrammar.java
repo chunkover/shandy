@@ -23,7 +23,8 @@ final class SpirvOperandGrammar {
         DECORATION,
         PAIR_ID_ID,
         PAIR_LITERAL_ID,
-        PAIR_ID_LITERAL
+        PAIR_ID_LITERAL,
+        PAIR_LITERAL_LITERAL
     }
 
     private enum Quantifier {
@@ -71,7 +72,7 @@ final class SpirvOperandGrammar {
             245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID)),
             // OpBranch and OpBranchConditional.
             249, instruction(249, 1, ID),
-            250, instruction(250, 1, ID, ID, ID, Operand.optional(Kind.LITERAL), Operand.optional(Kind.LITERAL))
+            250, instruction(250, 1, ID, ID, ID, Operand.optional(Kind.PAIR_LITERAL_LITERAL))
     );
 
     private SpirvOperandGrammar() {}
@@ -145,6 +146,10 @@ final class SpirvOperandGrammar {
             case PAIR_ID_LITERAL -> {
                 requireWords(index, count, 2, opcode);
                 addReference(word(code, start, cursor + index), bound, opcode, references);
+                yield index + 2;
+            }
+            case PAIR_LITERAL_LITERAL -> {
+                requireWords(index, count, 2, opcode);
                 yield index + 2;
             }
         };
