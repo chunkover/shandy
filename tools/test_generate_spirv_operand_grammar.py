@@ -1,0 +1,112 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import generate_spirv_operand_grammar as generator
+
+
+class OperandGrammarGeneratorTests(unittest.TestCase):
+    def write_grammar(self, directory: str, *, revision: int = 9) -> Path:
+        grammar = {
+            "major_version": 1,
+            "minor_version": 6,
+            "revision": revision,
+            "operand_kinds": [
+                {"kind": "IdRef", "category": "Id"},
+                {"kind": "LiteralInteger", "category": "Literal"},
+                {
+                    "kind": "ExecutionMode",
+                    "category": "ValueEnum",
+                    "enumerants": [
+                        {
+                            "enumerant": "LocalSize",
+                            "value": "17",
+                            "parameters": [
+                                {"kind": "LiteralInteger"},
+                                {"kind": "LiteralInteger"},
+                                {"kind": "LiteralInteger"},
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "kind": "PairIdRefLiteralInteger",
+                    "category": "Composite",
+                    "bases": ["IdRef", "LiteralInteger"],
+                },
+                {
+                    "kind": "FunctionControl",
+                    "category": "BitEnum",
+                    "enumerants": [
+                        {"enumerant": "None", "value": "0"},
+                        {"enumerant": "Inline", "value": "1"},
+                    ],
+                },
+            ],
+            "instructions": [
+                {
+                    "opname": "OpAccessChain",
+                    "opcode": 65,
+                    "operands": [
+                        {"kind": "IdResultType"},
+                        {"kind": "IdResult"},
+                        {"kind": "IdRef"},
+                        {"kind": "IdRef", "quantifier": "*"},
+                    ],
+                },
+                {
+                    "opname": "OpGroupMemberDecorate",
+                    "opcode": 75,
+                    "operands": [
+                        {"kind": "IdRef"},
+                        {"kind": "PairIdRefLiteralInteger", "quantifier": "*"},
+                    ],
+                },
+                {
+                    "opname": "OpExecutionMode",
+                    "opcode": 16,
+                    "operands": [
+                        {"kind": "IdRef"},
+                        {"kind": "ExecutionMode"},
+                    ],
+                },
+            ],
+        }
+        path = Path(directory) / "spirv.core.grammar.json"
+        path.write_text(json.dumps(grammar), encoding="utf-8")
+        return path
+
+    def test_generates_result_prefix_and_repeated_operands(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            generated = generator.generate(self.write_grammar(directory))
+        self.assertIn(
+            'case 65 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef*" });',
+            generated,
+        )
+        self.assertIn(
+            'case 75 -> new InstructionLayout(1, new String[] { "IdRef", "PairIdRefLiteralInteger*" });',
+            generated,
+        )
+
+    def test_generates_value_enum_parameters(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            generated = generator.generate(self.write_grammar(directory))
+        self.assertIn('case 17 -> new String[] { "LiteralInteger", "LiteralInteger", "LiteralInteger" };',
+                      generated)
+
+    def test_generates_bit_enum_masks_without_zero_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            generated = generator.generate(self.write_grammar(directory))
+        self.assertIn('new int[] { 1 }', generated)
+        self.assertIn('new String[][] { EMPTY }', generated)
+
+    def test_rejects_unpinned_grammar_revision(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar = self.write_grammar(directory, revision=10)
+            with self.assertRaises(SystemExit):
+                generator.generate(grammar)
+
+
+if __name__ == "__main__":
+    unittest.main()
