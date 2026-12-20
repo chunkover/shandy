@@ -47,6 +47,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> pointerPointeeTypes = new HashMap<>();
         Map<Integer, Integer> pointerTypeStorageClasses = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
+        Map<Integer, Integer> integerSignedness = new HashMap<>();
         Map<Integer, Integer> typeOpcodes = new HashMap<>();
         Map<Integer, Integer> typeCounts = new HashMap<>();
         Map<Integer, Integer> elementTypes = new HashMap<>();
@@ -119,6 +120,11 @@ final class SpirvIdReferences {
                         throw new IllegalArgumentException("SPIR-V integer type width must be positive");
                     }
                     integerWidths.put(resultId, width);
+                    int signedness = word(code, start, cursor + 3);
+                    if (signedness != 0 && signedness != 1) {
+                        throw new IllegalArgumentException("SPIR-V integer signedness must be zero or one");
+                    }
+                    integerSignedness.put(resultId, signedness);
                 }
             }
             collectReferences(code, start, cursor, count, opcode, references, bound);
@@ -142,12 +148,22 @@ final class SpirvIdReferences {
                 if (value.bitLength() > width) {
                     throw new IllegalArgumentException("SPIR-V integer constant exceeds its declared width");
                 }
+                Integer signedness = integerSignedness.get(constantTypes.get(literal.getKey()));
+                if (Integer.valueOf(1).equals(signedness)
+                        && value.testBit(width - 1)) {
+                    value = value.subtract(BigInteger.ONE.shiftLeft(width));
+                }
                 integerConstants.put(literal.getKey(), value);
             }
         }
         for (Map.Entry<Integer, Integer> arrayLength : arrayLengthIds.entrySet()) {
             BigInteger length = integerConstants.get(arrayLength.getValue());
-            if (length != null) arrayLengths.put(arrayLength.getKey(), length);
+            if (length != null) {
+                if (length.signum() <= 0) {
+                    throw new IllegalArgumentException("SPIR-V array length must be a positive integer constant");
+                }
+                arrayLengths.put(arrayLength.getKey(), length);
+            }
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
@@ -242,6 +258,9 @@ final class SpirvIdReferences {
                         Integer aggregateCount = typeCounts.get(currentType);
                         BigInteger knownLength = currentOpcode == 28 ? arrayLengths.get(currentType)
                                 : aggregateCount == null ? null : BigInteger.valueOf(aggregateCount);
+                        if (constantIndex != null && constantIndex.signum() < 0) {
+                            throw new IllegalArgumentException("SPIR-V access chain index must not be negative");
+                        }
                         if (constantIndex != null && knownLength != null
                                 && constantIndex.compareTo(knownLength) >= 0) {
                             throw new IllegalArgumentException("SPIR-V access chain index exceeds aggregate length");
