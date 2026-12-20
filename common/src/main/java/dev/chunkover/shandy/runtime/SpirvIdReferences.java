@@ -122,6 +122,9 @@ final class SpirvIdReferences {
             case 71, 72 -> reference(code, start, cursor, count, 1,
                     opcode, references, bound);
             case 245 -> {
+                if (count < 5 || ((count - 3) & 1) != 0) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpPhi operand pairs");
+                }
                 reference(code, start, cursor, count, 1, opcode, references, bound);
                 for (int index = 3; index < count; index++) {
                     reference(code, start, cursor, count, index, opcode, references, bound);
