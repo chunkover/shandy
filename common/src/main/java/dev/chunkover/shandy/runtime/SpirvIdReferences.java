@@ -2,6 +2,7 @@ package dev.chunkover.shandy.runtime;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,11 +51,11 @@ final class SpirvIdReferences {
         Map<Integer, Integer> typeCounts = new HashMap<>();
         Map<Integer, Integer> elementTypes = new HashMap<>();
         Map<Integer, List<Integer>> structMembers = new HashMap<>();
-        Map<Integer, Long> integerConstants = new HashMap<>();
-        Map<Integer, Long> constantLiterals = new HashMap<>();
+        Map<Integer, BigInteger> integerConstants = new HashMap<>();
+        Map<Integer, BigInteger> constantLiterals = new HashMap<>();
         Map<Integer, Integer> constantTypes = new HashMap<>();
         Map<Integer, Integer> arrayLengthIds = new HashMap<>();
-        Map<Integer, Long> arrayLengths = new HashMap<>();
+        Map<Integer, BigInteger> arrayLengths = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
         for (int cursor = 5; cursor < words;) {
@@ -101,7 +102,15 @@ final class SpirvIdReferences {
                 if (opcode == 43) {
                     requireOperands(count, 4, opcode);
                     constantTypes.put(resultId, word(code, start, cursor + 1));
-                    constantLiterals.put(resultId, Integer.toUnsignedLong(word(code, start, cursor + 3)));
+                    int literalWords = count - 3;
+                    if (literalWords > 2) {
+                        throw new IllegalArgumentException("Unsupported SPIR-V integer constant width");
+                    }
+                    BigInteger literal = unsignedWord(word(code, start, cursor + 3));
+                    if (literalWords == 2) {
+                        literal = unsignedWord(word(code, start, cursor + 4)).shiftLeft(32).or(literal);
+                    }
+                    constantLiterals.put(resultId, literal);
                 }
                 if (opcode == 21) {
                     requireOperands(count, 4, opcode);
@@ -126,14 +135,18 @@ final class SpirvIdReferences {
             cursor += count;
         }
 
-        for (Map.Entry<Integer, Long> literal : constantLiterals.entrySet()) {
+        for (Map.Entry<Integer, BigInteger> literal : constantLiterals.entrySet()) {
             Integer width = integerWidths.get(constantTypes.get(literal.getKey()));
-            if (width != null && width > 0 && width <= 32) {
-                integerConstants.put(literal.getKey(), literal.getValue());
+            if (width != null && width > 0 && width <= 64) {
+                BigInteger value = literal.getValue();
+                if (value.bitLength() > width) {
+                    throw new IllegalArgumentException("SPIR-V integer constant exceeds its declared width");
+                }
+                integerConstants.put(literal.getKey(), value);
             }
         }
         for (Map.Entry<Integer, Integer> arrayLength : arrayLengthIds.entrySet()) {
-            Long length = integerConstants.get(arrayLength.getValue());
+            BigInteger length = integerConstants.get(arrayLength.getValue());
             if (length != null) arrayLengths.put(arrayLength.getKey(), length);
         }
 
@@ -173,7 +186,7 @@ final class SpirvIdReferences {
             Map<Integer, Integer> pointerTypeStorageClasses, Map<Integer, Integer> integerWidths,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> typeCounts,
             Map<Integer, Integer> elementTypes, Map<Integer, List<Integer>> structMembers,
-            Map<Integer, Long> integerConstants, Map<Integer, Long> arrayLengths) {
+            Map<Integer, BigInteger> integerConstants, Map<Integer, BigInteger> arrayLengths) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -217,18 +230,20 @@ final class SpirvIdReferences {
                         throw new IllegalArgumentException("SPIR-V access chain traverses a non-aggregate type");
                     }
                     if (currentOpcode == 30) {
-                        Long member = integerConstants.get(indexId);
+                        BigInteger member = integerConstants.get(indexId);
                         List<Integer> members = structMembers.get(currentType);
-                        if (member == null || member >= members.size()) {
+                        if (member == null || member.signum() < 0
+                                || member.compareTo(BigInteger.valueOf(members.size())) >= 0) {
                             throw new IllegalArgumentException("SPIR-V struct access chain index must be an in-range integer constant");
                         }
                         currentType = members.get(member.intValue());
                     } else if (currentOpcode == 28 || currentOpcode == 29 || currentOpcode == 23 || currentOpcode == 24) {
-                        Long constantIndex = integerConstants.get(indexId);
+                        BigInteger constantIndex = integerConstants.get(indexId);
                         Integer aggregateCount = typeCounts.get(currentType);
-                        Long knownLength = currentOpcode == 28 ? arrayLengths.get(currentType)
-                                : aggregateCount == null ? null : aggregateCount.longValue();
-                        if (constantIndex != null && knownLength != null && constantIndex >= knownLength) {
+                        BigInteger knownLength = currentOpcode == 28 ? arrayLengths.get(currentType)
+                                : aggregateCount == null ? null : BigInteger.valueOf(aggregateCount);
+                        if (constantIndex != null && knownLength != null
+                                && constantIndex.compareTo(knownLength) >= 0) {
                             throw new IllegalArgumentException("SPIR-V access chain index exceeds aggregate length");
                         }
                         currentType = elementTypes.get(currentType);
@@ -392,6 +407,10 @@ final class SpirvIdReferences {
         if (count < required) {
             throw new IllegalArgumentException("Malformed SPIR-V instruction opcode " + opcode);
         }
+    }
+
+    private static BigInteger unsignedWord(int value) {
+        return BigInteger.valueOf(Integer.toUnsignedLong(value));
     }
 
     private static int word(ByteBuffer code, int start, int index) {
