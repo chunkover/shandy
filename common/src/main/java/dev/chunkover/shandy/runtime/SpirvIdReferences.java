@@ -533,8 +533,12 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException("SPIR-V OpImageFetch coordinate dimension does not match image Dim and Arrayed");
                 }
                 Integer resultComponent = numericComponentType(resultType, typeOpcodes, elementTypes);
-                if (resultComponent == null || !resultComponent.equals(imageSampledTypes.get(imageType))) {
-                    throw new IllegalArgumentException("SPIR-V OpImageFetch result component type must match the image sampled type");
+                if (!Integer.valueOf(23).equals(typeOpcodes.get(resultType))
+                        || typeCounts.getOrDefault(resultType, 0) != 4
+                        || resultComponent == null
+                        || !resultComponent.equals(imageSampledTypes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageFetch result must be a four-component vector matching the image sampled type");
                 }
                 int maskIndex = 5;
                 int mask = count == maskIndex ? 0 : word(code, start, cursor + maskIndex);
