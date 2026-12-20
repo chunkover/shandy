@@ -444,6 +444,28 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(missingDependencyLength));
     }
 
+
+    @Test
+    void validatesCopyMemoryOptionalAccessOperands() {
+        ByteBuffer copyMemory = module(10,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 59), 2, 4, 12,
+                instruction(7, 63), 3, 4, 2, 16, 2, 16);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(copyMemory));
+
+        ByteBuffer copyMemorySized = module(10,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 59), 2, 4, 12,
+                instruction(4, 21), 5, 32, 0,
+                instruction(4, 43), 5, 6, 4,
+                instruction(6, 64), 3, 4, 6, 2, 16);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(copyMemorySized));
+    }
+
     @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
