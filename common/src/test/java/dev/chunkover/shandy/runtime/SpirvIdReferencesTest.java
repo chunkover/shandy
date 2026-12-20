@@ -1890,6 +1890,36 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void acceptsImageGatherConstOffsetsWithNullArrayConstant() {
+        ByteBuffer code = module(26,
+                instruction(2, 17), 25,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 23), 3, 2, 4,
+                instruction(4, 23), 4, 2, 2,
+                instruction(9, 25), 5, 2, 1, 0, 0, 0, 1, 0,
+                instruction(2, 26), 6,
+                instruction(3, 27), 7, 5,
+                instruction(3, 1), 5, 8,
+                instruction(3, 1), 6, 13,
+                instruction(4, 21), 9, 32, 0,
+                instruction(5, 86), 7, 10, 8, 13,
+                instruction(3, 1), 4, 11,
+                instruction(3, 1), 9, 12,
+                instruction(4, 21), 14, 32, 0,
+                instruction(4, 43), 14, 15, 4,
+                instruction(4, 23), 16, 14, 2,
+                instruction(4, 43), 14, 17, 0,
+                instruction(4, 43), 14, 18, 1,
+                instruction(5, 44), 16, 19, 17, 18,
+                instruction(4, 28), 20, 16, 15,
+                instruction(3, 46), 20, 21,
+                instruction(8, 96), 3, 22, 10, 11, 12, 0x20, 21);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsImageGatherConstOffsetsWithNonVectorArrayConstituent() {
         ByteBuffer code = module(26,
                 instruction(2, 17), 25,
