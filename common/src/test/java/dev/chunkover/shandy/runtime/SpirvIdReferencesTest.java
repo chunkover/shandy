@@ -1103,6 +1103,37 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsZeroExtendBeforeSpirv14() {
+        ByteBuffer code = moduleWithVersion(0x00010300, 10,
+                instruction(2, 17), 49,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 3, 1, 1, 0, 0, 0, 2, 24,
+                instruction(4, 23), 4, 1, 2,
+                instruction(4, 23), 9, 1, 4,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 9, 7,
+                instruction(5, 99), 5, 6, 7, 8192);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsNontemporalBeforeSpirv16() {
+        ByteBuffer code = moduleWithVersion(0x00010500, 9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 3, 1, 1, 0, 0, 0, 2, 2,
+                instruction(4, 23), 4, 1, 4,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(6, 98), 4, 7, 5, 6, 16384);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsImageWriteWithZeroExtendOnUnsignedTexels() {
         ByteBuffer code = module(10,
                 instruction(2, 17), 49,
