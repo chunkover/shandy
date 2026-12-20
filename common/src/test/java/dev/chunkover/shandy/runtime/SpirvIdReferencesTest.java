@@ -1732,35 +1732,43 @@ class SpirvIdReferencesTest {
 
     @Test
     void acceptsImageFetchWithIntegerCoordinates() {
-        ByteBuffer code = module(11,
+        ByteBuffer code = module(13,
                 instruction(4, 21), 1, 32, 1,
-                instruction(4, 23), 2, 1, 2,
-                instruction(9, 25), 3, 1, 1, 0, 0, 1, 0, 0,
-                instruction(3, 1), 3, 4,
-                instruction(5, 95), 2, 5, 4, 4);
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 1, 2,
+                instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 4, 5,
+                instruction(3, 1), 3, 6,
+                instruction(5, 95), 2, 7, 5, 6);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
     @Test
     void rejectsImageFetchWithFloatingPointCoordinates() {
-        ByteBuffer code = module(11,
-                instruction(3, 22), 1, 32,
-                instruction(4, 23), 2, 1, 2,
-                instruction(9, 25), 3, 1, 1, 0, 0, 1, 0, 0,
-                instruction(3, 1), 3, 4,
-                instruction(5, 95), 2, 5, 4, 4);
+        ByteBuffer code = module(13,
+                instruction(4, 21), 1, 32, 1,
+                instruction(3, 22), 8, 32,
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 8, 2,
+                instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 4, 5,
+                instruction(3, 1), 3, 6,
+                instruction(5, 95), 2, 7, 5, 6);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
 
     @Test
     void rejectsImageFetchWithCoordinateDimensionMismatch() {
-        ByteBuffer code = module(12,
+        ByteBuffer code = module(13,
                 instruction(4, 21), 1, 32, 1,
-                instruction(4, 23), 2, 1, 3,
-                instruction(9, 25), 3, 1, 1, 0, 0, 1, 0, 0,
-                instruction(3, 1), 3, 4,
-                instruction(5, 95), 2, 5, 4, 4);
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 1, 3,
+                instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 4, 5,
+                instruction(3, 1), 3, 6,
+                instruction(5, 95), 2, 7, 5, 6);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
+
 
 }
