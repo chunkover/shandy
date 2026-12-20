@@ -54,6 +54,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> elementTypes = new HashMap<>();
         Map<Integer, List<Integer>> structMembers = new HashMap<>();
         Map<Integer, Integer> imageSampledTypes = new HashMap<>();
+        Map<Integer, int[]> imageParameters = new HashMap<>();
         Map<Integer, Integer> sampledImageImageTypes = new HashMap<>();
         Map<Integer, List<Integer>> functionTypeMembers = new HashMap<>();
         Map<Integer, BigInteger> integerConstants = new HashMap<>();
@@ -102,6 +103,12 @@ final class SpirvIdReferences {
                 if (opcode == 25) { // OpTypeImage
                     requireOperands(count, 9, opcode);
                     imageSampledTypes.put(resultId, word(code, start, cursor + 2));
+                    int[] parameters = new int[7];
+                    for (int index = 0; index < 6; index++) {
+                        parameters[index] = word(code, start, cursor + 3 + index);
+                    }
+                    parameters[6] = count == 10 ? word(code, start, cursor + 9) : -1;
+                    imageParameters.put(resultId, parameters);
                 }
                 if (opcode == 27) { // OpTypeSampledImage
                     requireOperands(count, 3, opcode);
@@ -195,7 +202,7 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
-        validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,\n                structMembers, pointerPointeeTypes, imageSampledTypes, sampledImageImageTypes,\n                functionTypeMembers);
+        validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,\n                structMembers, pointerPointeeTypes, imageSampledTypes, imageParameters,\n                sampledImageImageTypes, functionTypeMembers);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
@@ -232,6 +239,7 @@ final class SpirvIdReferences {
             Map<Integer, List<Integer>> structMembers,
             Map<Integer, Integer> pointerPointeeTypes,
             Map<Integer, Integer> imageSampledTypes,
+            Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes,
             Map<Integer, List<Integer>> functionTypeMembers) {
         for (Map.Entry<Integer, Integer> type : typeOpcodes.entrySet()) {
@@ -274,15 +282,48 @@ final class SpirvIdReferences {
             } else if (opcode == 25) { // OpTypeImage
                 Integer sampledType = imageSampledTypes.get(typeId);
                 Integer sampledOpcode = sampledType == null ? null : typeOpcodes.get(sampledType);
-                if (sampledOpcode == null || (sampledOpcode != 21 && sampledOpcode != 22)) {
+                if (sampledOpcode == null || (sampledOpcode != 19
+                        && sampledOpcode != 21 && sampledOpcode != 22)) {
                     throw new IllegalArgumentException(
-                            "SPIR-V image sampled type must be a scalar integer or float");
+                            "SPIR-V image sampled type must be void or a scalar integer or float");
+                }
+                int[] parameters = imageParameters.get(typeId);
+                int dim = parameters[0];
+                int depth = parameters[1];
+                int arrayed = parameters[2];
+                int multisampled = parameters[3];
+                int sampled = parameters[4];
+                int format = parameters[5];
+                int accessQualifier = parameters[6];
+                if (depth < 0 || depth > 2) {
+                    throw new IllegalArgumentException("SPIR-V image Depth must be zero, one, or two");
+                }
+                if ((arrayed != 0 && arrayed != 1)
+                        || (multisampled != 0 && multisampled != 1)) {
+                    throw new IllegalArgumentException("SPIR-V image Arrayed and MS must be zero or one");
+                }
+                if (sampled < 0 || sampled > 2) {
+                    throw new IllegalArgumentException("SPIR-V image Sampled must be zero, one, or two");
+                }
+                if (accessQualifier != -1
+                        && (accessQualifier < 0 || accessQualifier > 2)) {
+                    throw new IllegalArgumentException("SPIR-V image Access Qualifier must be zero, one, or two");
+                }
+                if (dim == 6 && (sampled != 2 || format != 0)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V SubpassData images require Sampled=2 and Unknown format");
                 }
             } else if (opcode == 27) { // OpTypeSampledImage
                 Integer imageType = sampledImageImageTypes.get(typeId);
                 if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType))) {
                     throw new IllegalArgumentException(
                             "SPIR-V sampled image must reference an image type");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                if (imageInfo[0] == 6 || (imageInfo[0] == 5)
+                        || (imageInfo[4] != 0 && imageInfo[4] != 1)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V sampled image requires a non-SubpassData, non-Buffer image with Sampled 0 or 1");
                 }
             } else if (opcode == 32) { // OpTypePointer
                 requireTypeReference(typeDefinitions, pointerPointeeTypes.get(typeId),
