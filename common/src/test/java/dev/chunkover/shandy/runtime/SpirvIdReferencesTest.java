@@ -1430,6 +1430,24 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsImageWriteWithNonIntegerMemoryScope() {
+        ByteBuffer code = module(10,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(4, 23), 9, 2, 4,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 9, 7,
+                instruction(3, 1), 2, 8,
+                instruction(6, 99), 5, 6, 7, 1280, 8);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsImageReadWithTexelVisibilityAndNonPrivateFlags() {
         ByteBuffer code = module(9,
                 instruction(4, 21), 1, 32, 0,
