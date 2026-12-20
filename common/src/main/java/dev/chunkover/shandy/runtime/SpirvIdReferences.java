@@ -89,6 +89,13 @@ final class SpirvIdReferences {
             case 39 -> reference(code, start, cursor, count, 1, opcode, references, bound);
             case 1, 41, 42, 43, 44, 45, 46, 48, 49, 50 ->
                 reference(code, start, cursor, count, 1, opcode, references, bound);
+            case 12 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+                for (int index = 5; index < count; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
             case 54 -> {
                 reference(code, start, cursor, count, 1, opcode, references, bound);
                 reference(code, start, cursor, count, 4, opcode, references, bound);
@@ -129,6 +136,21 @@ final class SpirvIdReferences {
             }
             case 71, 72 -> reference(code, start, cursor, count, 1,
                     opcode, references, bound);
+            case 74 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                for (int index = 2; index < count; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
+            case 75 -> {
+                if (count < 4 || ((count - 2) & 1) != 0) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpGroupMemberDecorate pairs");
+                }
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                for (int index = 2; index < count; index += 2) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
             case 245 -> {
                 if (count < 5 || ((count - 3) & 1) != 0) {
                     throw new IllegalArgumentException("Malformed SPIR-V OpPhi operand pairs");
