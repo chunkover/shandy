@@ -68,7 +68,10 @@ final class SpirvOperandGrammar {
             // OpGroupMemberDecorate: group, (target ID, member literal)*
             75, instruction(75, 1, ID, Operand.many(Kind.PAIR_ID_LITERAL)),
             // OpPhi: (value ID, parent block ID)+
-            245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID))
+            245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID)),
+            // OpBranch and OpBranchConditional.
+            249, instruction(249, 1, ID),
+            250, instruction(250, 1, ID, ID, ID, LITERAL, Operand.optional(Kind.LITERAL))
     );
 
     private SpirvOperandGrammar() {}
