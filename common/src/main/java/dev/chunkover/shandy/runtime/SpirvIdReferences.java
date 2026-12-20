@@ -913,6 +913,9 @@ final class SpirvIdReferences {
         }
         int resultType = word(code, start, cursor + 1);
         if (dref) {
+            if (info[1] != 1) {
+                throw new IllegalArgumentException("SPIR-V depth-reference sampling requires a depth image");
+            }
             int drefType = resultTypes.getOrDefault(word(code, start, cursor + 5), 0);
             Integer resultComponent = numericComponentType(resultType, typeOpcodes, elementTypes);
             if (!isFloat32(drefType, typeOpcodes, floatWidths)
@@ -997,6 +1000,9 @@ final class SpirvIdReferences {
                         || dim == 3) {
                     throw new IllegalArgumentException("SPIR-V image sampling offsets must be 32-bit integer values matching spatial dimensions and cannot be used with Cube images");
                 }
+            }
+            if ((mask & offset) != 0 && !capabilities.contains(25)) {
+                throw new IllegalArgumentException("SPIR-V Offset image operand requires the ImageGatherExtended capability");
             }
             if ((mask & minLod) != 0 && !capabilities.contains(42)) {
                 throw new IllegalArgumentException("SPIR-V MinLod image operand requires the MinLod capability");
