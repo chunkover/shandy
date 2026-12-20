@@ -1831,12 +1831,13 @@ class SpirvIdReferencesTest {
 
     @Test
     void rejectsImageGatherConstOffsetsArrayWithWrongLength() {
-        ByteBuffer code = module(25,
+        ByteBuffer code = module(26,
+                instruction(2, 17), 25,
                 instruction(3, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(4, 23), 3, 2, 4,
                 instruction(4, 23), 4, 2, 2,
-                instruction(9, 25), 5, 2, 1, 0, 0, 0, 1, 0,
+                instruction(9, 25), 5, 1, 1, 0, 0, 0, 1, 0,
                 instruction(2, 26), 6,
                 instruction(3, 27), 7, 5,
                 instruction(3, 1), 5, 8,
