@@ -206,10 +206,15 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
-        validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,\n                structMembers, pointerPointeeTypes, imageSampledTypes, imageParameters,\n                sampledImageImageTypes, functionTypeMembers);
+        validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,
+                structMembers, pointerPointeeTypes, imageSampledTypes, imageParameters,
+                sampledImageImageTypes, functionTypeMembers, moduleVersion);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
+        validateImageOperations(code, start, words, resultTypes, typeOpcodes, typeCounts,
+                elementTypes, integerWidths, imageSampledTypes, imageParameters,
+                sampledImageImageTypes);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -464,6 +469,128 @@ final class SpirvIdReferences {
         }
     }
 
+    private static void validateImageOperations(ByteBuffer code, int start, int words,
+            Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> typeCounts, Map<Integer, Integer> elementTypes,
+            Map<Integer, Integer> integerWidths, Map<Integer, Integer> imageSampledTypes,
+            Map<Integer, int[]> imageParameters,
+            Map<Integer, Integer> sampledImageImageTypes) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 86) { // OpSampledImage
+                if (count != 5) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpSampledImage");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int imageId = word(code, start, cursor + 3);
+                int samplerId = word(code, start, cursor + 4);
+                Integer imageType = resultTypes.get(imageId);
+                Integer samplerType = resultTypes.get(samplerId);
+                if (!Integer.valueOf(27).equals(typeOpcodes.get(resultType))
+                        || !Integer.valueOf(25).equals(imageType == null ? null : typeOpcodes.get(imageType))
+                        || !Integer.valueOf(26).equals(samplerType == null ? null : typeOpcodes.get(samplerType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpSampledImage requires an image and a sampler object");
+                }
+                if (!imageType.equals(sampledImageImageTypes.get(resultType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpSampledImage image type does not match its result type");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                if (imageInfo[0] == 6 || imageInfo[0] == 4173
+                        || (imageInfo[0] == 5 && word(code, start, 1) >= 0x00010600)
+                        || (imageInfo[4] != 0 && imageInfo[4] != 1)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpSampledImage requires a compatible sampled image type");
+                }
+            } else if (opcode == 98 || opcode == 99) { // OpImageRead / OpImageWrite
+                int expectedWords = opcode == 98 ? 5 : 4;
+                if (count != expectedWords) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image read/write with optional image operands is not yet modeled");
+                }
+                int imageId = word(code, start, cursor + (opcode == 98 ? 3 : 1));
+                int coordinateId = word(code, start, cursor + (opcode == 98 ? 4 : 2));
+                Integer imageType = resultTypes.get(imageId);
+                if (!Integer.valueOf(25).equals(imageType == null ? null : typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image read/write operand must have OpTypeImage");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                int sampled = imageInfo[4];
+                if (sampled != 0 && sampled != 2) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image read/write requires Sampled 0 or 2");
+                }
+                if (opcode == 99 && imageInfo[0] == 6) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageWrite cannot target a SubpassData image");
+                }
+                int coordinateType = resultTypes.getOrDefault(coordinateId, 0);
+                Integer coordinateComponent = numericComponentType(
+                        coordinateType, typeOpcodes, elementTypes);
+                if (coordinateComponent == null
+                        || (!Integer.valueOf(32).equals(integerWidths.get(coordinateComponent))
+                                && !isFloat32(coordinateComponent, typeOpcodes, integerWidths))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image coordinate must be a scalar or vector of 32-bit integers or floats");
+                }
+                if (opcode == 98) {
+                    int resultType = word(code, start, cursor + 1);
+                    Integer resultComponent = numericComponentType(
+                            resultType, typeOpcodes, elementTypes);
+                    if (resultComponent == null) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V OpImageRead result must be a scalar or vector numeric type");
+                    }
+                    int sampledType = imageSampledTypes.get(imageType);
+                    if (sampledType != 19 && !Integer.valueOf(sampledType).equals(resultComponent)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V OpImageRead result component type must match the image sampled type");
+                    }
+                } else {
+                    int texelId = word(code, start, cursor + 3);
+                    int texelType = resultTypes.getOrDefault(texelId, 0);
+                    Integer texelComponent = numericComponentType(
+                            texelType, typeOpcodes, elementTypes);
+                    if (texelComponent == null) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V OpImageWrite texel must be a scalar or vector numeric type");
+                    }
+                    int sampledType = imageSampledTypes.get(imageType);
+                    if (sampledType != 19 && !Integer.valueOf(sampledType).equals(texelComponent)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V OpImageWrite texel component type must match the image sampled type");
+                    }
+                }
+            }
+            cursor += count;
+        }
+    }
+
+    private static Integer numericComponentType(int typeId,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes) {
+        Integer opcode = typeOpcodes.get(typeId);
+        if (Integer.valueOf(21).equals(opcode) || Integer.valueOf(22).equals(opcode)) {
+            return typeId;
+        }
+        if (Integer.valueOf(23).equals(opcode)) {
+            Integer componentType = elementTypes.get(typeId);
+            Integer componentOpcode = componentType == null ? null : typeOpcodes.get(componentType);
+            return Integer.valueOf(21).equals(componentOpcode)
+                    || Integer.valueOf(22).equals(componentOpcode) ? componentType : null;
+        }
+        return null;
+    }
+
+    private static boolean isFloat32(int typeId, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> integerWidths) {
+        return Integer.valueOf(22).equals(typeOpcodes.get(typeId))
+                && Integer.valueOf(32).equals(integerWidths.get(typeId));
+    }
+
     private static boolean currentTypeEquals(int resolvedType, Integer resultPointerType,
             Map<Integer, Integer> pointerPointeeTypes) {
         return resultPointerType != null
@@ -490,6 +617,19 @@ final class SpirvIdReferences {
             }
             case 32 -> reference(code, start, cursor, count, 3, opcode, references, bound);
             case 39 -> reference(code, start, cursor, count, 1, opcode, references, bound);
+            case 86 -> {
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+                reference(code, start, cursor, count, 4, opcode, references, bound);
+            }
+            case 98 -> {
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+                reference(code, start, cursor, count, 4, opcode, references, bound);
+            }
+            case 99 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                reference(code, start, cursor, count, 2, opcode, references, bound);
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+            }
             case 1, 41, 42, 43, 44, 45, 46, 48, 49, 50 ->
                 reference(code, start, cursor, count, 1, opcode, references, bound);
             default -> {
