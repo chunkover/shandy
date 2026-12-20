@@ -343,6 +343,46 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(conditionalWithOneWeight));
     }
 
+
+    @Test
+    void validatesMemoryInstructionsThroughOperandGrammar() {
+        ByteBuffer valid = module(8,
+                instruction(3, 22), 1, 32, // OpTypeFloat %1 32
+                instruction(4, 32), 2, 12, 1, // OpTypePointer %2 StorageBuffer %1
+                instruction(4, 59), 2, 3, 12, // OpVariable %2 %3 StorageBuffer
+                instruction(6, 61), 1, 4, 3, 2, 16, // OpLoad %1 %4 %3 Aligned 16
+                instruction(5, 62), 3, 4, 2, 16); // OpStore %3 %4 Aligned 16
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer missingAlignment = module(8,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(5, 61), 1, 4, 3, 2); // Aligned requires a literal
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingAlignment));
+    }
+
+    @Test
+    void validatesAccessChainAndArrayLengthOperandLayouts() {
+        ByteBuffer accessChain = module(9,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 21), 4, 32, 0,
+                instruction(4, 43), 4, 5, 0,
+                instruction(4, 32), 6, 12, 1,
+                instruction(5, 65), 6, 7, 3, 5);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(accessChain));
+
+        ByteBuffer arrayLength = module(8,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 70), 4, 5, 3, 0);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(arrayLength));
+    }
+
     @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
