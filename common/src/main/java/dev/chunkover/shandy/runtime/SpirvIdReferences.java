@@ -178,7 +178,7 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
-        validateAggregateTypes(typeOpcodes, typeCounts, elementTypes, floatTypes, integerWidths);
+        validateAggregateTypes(typeOpcodes, typeCounts, elementTypes, floatTypes);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
@@ -211,7 +211,7 @@ final class SpirvIdReferences {
 
     private static void validateAggregateTypes(Map<Integer, Integer> typeOpcodes,
             Map<Integer, Integer> typeCounts, Map<Integer, Integer> elementTypes,
-            Set<Integer> floatTypes, Map<Integer, Integer> integerWidths) {
+            Set<Integer> floatTypes) {
         for (Map.Entry<Integer, Integer> type : typeOpcodes.entrySet()) {
             int typeId = type.getKey();
             int opcode = type.getValue();
