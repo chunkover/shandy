@@ -1520,4 +1520,44 @@ class SpirvIdReferencesTest {
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
+    @Test
+    void rejectsExtendedImageFormatWithoutCapability() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 6,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(5, 98), 2, 7, 5, 6);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsExtendedImageFormatWithCapability() {
+        ByteBuffer code = module(8,
+                instruction(2, 17), 49,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 6,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(5, 98), 2, 7, 5, 6);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsUnsupportedCoreImageFormatEnumerant() {
+        ByteBuffer code = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 2, 42);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
 }
