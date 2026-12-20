@@ -838,4 +838,28 @@ class SpirvIdReferencesTest {
                 instruction(4, 23), 2, 1, 1);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
+
+    @Test
+    void rejectsArrayElementThatIsNotAType() {
+        ByteBuffer code = module(7,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 4,
+                instruction(4, 28), 3, 2, 2);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsStructMemberThatIsNotAType() {
+        ByteBuffer code = module(6,
+                instruction(3, 22), 1, 32,
+                instruction(3, 30), 2, 3);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsPointerPointeeThatIsNotAType() {
+        ByteBuffer code = module(5,
+                instruction(4, 32), 1, 12, 2);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
 }
