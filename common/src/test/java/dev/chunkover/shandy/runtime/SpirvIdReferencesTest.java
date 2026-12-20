@@ -39,6 +39,19 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsTypedInstructionUsingValueIdAsResultType() {
+        ByteBuffer code = module(7,
+                instruction(2, 19), 1, // OpTypeVoid %1
+                instruction(3, 33), 2, 1, // OpTypeFunction %2 %1
+                instruction(4, 21), 3, 32, 0, // OpTypeInt %3 32 0
+                instruction(4, 43), 3, 4, 1, // OpConstant %3 %4 1
+                instruction(5, 54), 4, 5, 0, 2); // OpFunction result type incorrectly uses value %4
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsForwardPointerDeclarationResolvedByPointerType() {
         ByteBuffer code = module(5,
                 instruction(3, 39), 3, 12, // OpTypeForwardPointer %3 StorageBuffer
