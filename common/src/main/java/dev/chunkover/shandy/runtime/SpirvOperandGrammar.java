@@ -61,8 +61,6 @@ final class SpirvOperandGrammar {
             75, instruction(75, 1, ID, Operand.many(Kind.PAIR_ID_LITERAL)),
             // OpPhi: (value ID, parent block ID)+
             245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID)),
-            // OpSwitch: selector ID, default label ID, (case literal, target ID)*
-            251, instruction(251, 1, ID, ID, Operand.many(Kind.PAIR_LITERAL_ID))
     );
 
     private SpirvOperandGrammar() {}
@@ -80,6 +78,9 @@ final class SpirvOperandGrammar {
             int opcode, int bound, List<Integer> references) {
         Instruction instruction = INSTRUCTIONS.get(opcode);
         if (instruction == null) return false;
+        if (opcode == 245 && count < 5) {
+            throw malformed(opcode, "at least one incoming value/block pair is required");
+        }
 
         int index = instruction.firstOperandWord();
         for (int operandIndex = 0; operandIndex < instruction.operands().length; operandIndex++) {
