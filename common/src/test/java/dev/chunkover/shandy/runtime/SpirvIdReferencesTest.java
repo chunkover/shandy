@@ -89,7 +89,7 @@ class SpirvIdReferencesTest {
         ByteBuffer code = module(6,
                 instruction(2, 19), 1,
                 instruction(3, 33), 2, 1,
-                instruction(5, 245), 1, 3, 4, 5); // Missing the block id for the final value
+                instruction(4, 245), 1, 3, 4); // Missing the block id for the value
 
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
