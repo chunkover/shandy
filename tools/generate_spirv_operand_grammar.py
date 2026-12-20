@@ -18,6 +18,11 @@ from pathlib import Path
 
 PACKAGE = "dev.chunkover.shandy.runtime"
 
+SUPPORTED_OPCODES = frozenset({
+    12, 15, 16, 54, 55, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 70,
+    71, 72, 74, 75, 245, 246, 247, 249, 250, 254, 331,
+})
+
 
 def java_string(value: str) -> str:
     return json.dumps(value)
@@ -38,7 +43,7 @@ def parameter_array(parameters: list[dict[str, str]]) -> str:
     return f"new String[] {{ {values} }}"
 
 
-def generate(grammar_path: Path) -> str:
+def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = SUPPORTED_OPCODES) -> str:
     grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
     version = (grammar.get("major_version"), grammar.get("minor_version"), grammar.get("revision"))
     if version != (1, 6, 9):
@@ -88,15 +93,15 @@ def generate(grammar_path: Path) -> str:
 
     # Keep this focused on instruction families whose operand semantics are
     # currently implemented by Shandy. New opcodes are added deliberately.
-    supported_opcodes = {
-        12, 15, 16, 54, 55, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 70,
-        71, 72, 74, 75, 245, 246, 247, 249, 250, 254, 331,
-    }
     instruction_cases: list[str] = []
+    found_opcodes: set[int] = set()
     for instruction in grammar["instructions"]:
         opcode = instruction["opcode"]
         if opcode not in supported_opcodes:
             continue
+        if opcode in found_opcodes:
+            raise SystemExit(f"Duplicate SPIR-V instruction opcode {opcode}")
+        found_opcodes.add(opcode)
         first_operand_word = 1
         operands = []
         for operand in instruction.get("operands", []):
@@ -109,6 +114,11 @@ def generate(grammar_path: Path) -> str:
             f"            case {opcode} -> new InstructionLayout({first_operand_word}, "
             + parameter_array([{"kind": item} for item in operands]) + ");"
         )
+
+    missing_opcodes = supported_opcodes - found_opcodes
+    if missing_opcodes:
+        missing = ", ".join(str(opcode) for opcode in sorted(missing_opcodes))
+        raise SystemExit(f"SPIR-V grammar is missing selected opcodes: {missing}")
 
     output = [
         f"package {PACKAGE};",
