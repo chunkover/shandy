@@ -544,6 +544,15 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V image read/write requires Sampled 0 or 2");
                 }
+                int accessQualifier = imageInfo[6];
+                if (opcode == 98 && accessQualifier == 1) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageRead cannot use a WriteOnly image");
+                }
+                if (opcode == 99 && accessQualifier == 0) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageWrite cannot use a ReadOnly image");
+                }
                 if (opcode == 99 && imageInfo[0] == 6) {
                     throw new IllegalArgumentException(
                             "SPIR-V OpImageWrite cannot target a SubpassData image");
