@@ -1093,7 +1093,7 @@ class SpirvIdReferencesTest {
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
                 instruction(4, 23), 4, 1, 2,
-                instruction(4, 23), 9, 1, 4,
+                instruction(4, 23), 9, 2, 4,
                 instruction(3, 1), 3, 5,
                 instruction(3, 1), 4, 6,
                 instruction(3, 1), 9, 7,
@@ -1388,7 +1388,7 @@ class SpirvIdReferencesTest {
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
                 instruction(4, 23), 4, 1, 2,
-                instruction(4, 23), 9, 1, 4,
+                instruction(4, 23), 9, 2, 4,
                 instruction(3, 1), 3, 5,
                 instruction(3, 1), 4, 6,
                 instruction(3, 1), 9, 7,
@@ -1616,10 +1616,11 @@ class SpirvIdReferencesTest {
     void acceptsImageQuerySizeLodWithIntegerLod() {
         ByteBuffer code = module(8,
                 instruction(4, 21), 1, 32, 1,
+                instruction(4, 23), 6, 1, 2,
                 instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 0,
                 instruction(3, 1), 2, 3,
                 instruction(3, 1), 1, 4,
-                instruction(5, 103), 1, 5, 3, 4);
+                instruction(5, 103), 6, 5, 3, 4);
 
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
@@ -1687,7 +1688,7 @@ class SpirvIdReferencesTest {
 
     @Test
     void acceptsImageQueryLodWithSampledImageAndMatchingCoordinates() {
-        ByteBuffer code = module(12,
+        ByteBuffer code = module(13,
                 instruction(3, 22), 1, 32,
                 instruction(4, 23), 2, 1, 2,
                 instruction(4, 23), 3, 1, 2,
@@ -1695,7 +1696,8 @@ class SpirvIdReferencesTest {
                 instruction(2, 26), 5,
                 instruction(3, 27), 6, 4,
                 instruction(3, 1), 4, 7,
-                instruction(5, 86), 6, 8, 7, 5,
+                instruction(3, 1), 5, 12,
+                instruction(5, 86), 6, 8, 7, 12,
                 instruction(3, 1), 3, 10,
                 instruction(5, 105), 2, 9, 8, 10);
 
@@ -1787,9 +1789,11 @@ class SpirvIdReferencesTest {
                 instruction(3, 27), 6, 4,
                 instruction(3, 1), 4, 7,
                 instruction(3, 21), 8, 32, 0,
-                instruction(5, 86), 6, 9, 7, 5,
+                instruction(3, 1), 5, 12,
+                instruction(5, 86), 6, 9, 7, 12,
                 instruction(3, 1), 3, 11,
-                instruction(6, 96), 2, 10, 9, 11, 8);
+                instruction(3, 1), 8, 13,
+                instruction(6, 96), 2, 10, 9, 11, 13);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
@@ -1821,7 +1825,8 @@ class SpirvIdReferencesTest {
                 instruction(2, 26), 5,
                 instruction(3, 27), 6, 4,
                 instruction(3, 1), 4, 7,
-                instruction(5, 86), 6, 8, 7, 5,
+                instruction(3, 1), 5, 12,
+                instruction(5, 86), 6, 8, 7, 12,
                 instruction(3, 1), 3, 10,
                 instruction(3, 1), 1, 11,
                 instruction(6, 97), 2, 9, 8, 10, 11);
@@ -1837,7 +1842,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 23), 3, 1, 2,
                 instruction(4, 23), 4, 1, 3,
                 instruction(9, 25), 5, 1, 1, 0, 0, 0, 1, 0,
-                instruction(3, 26), 6,
+                instruction(2, 26), 6,
                 instruction(3, 27), 7, 5,
                 instruction(3, 1), 5, 8,
                 instruction(3, 1), 6, 9,
