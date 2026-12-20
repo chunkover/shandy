@@ -1105,6 +1105,7 @@ class SpirvIdReferencesTest {
     @Test
     void acceptsImageWriteWithZeroExtendOnUnsignedTexels() {
         ByteBuffer code = module(10,
+                instruction(2, 17), 49,
                 instruction(4, 21), 1, 32, 0,
                 instruction(9, 25), 3, 1, 1, 0, 0, 0, 2, 24,
                 instruction(4, 23), 4, 1, 2,
@@ -1120,6 +1121,7 @@ class SpirvIdReferencesTest {
     @Test
     void rejectsImageWriteWithZeroExtendOnSignedTexels() {
         ByteBuffer code = module(10,
+                instruction(2, 17), 49,
                 instruction(4, 21), 1, 32, 1,
                 instruction(9, 25), 3, 1, 1, 0, 0, 0, 2, 24,
                 instruction(4, 23), 4, 1, 2,
