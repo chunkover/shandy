@@ -229,7 +229,7 @@ final class SpirvIdReferences {
                 structMembers, integerConstants, arrayLengths);
         validateImageOperations(code, start, words, resultTypes, typeOpcodes,
                 elementTypes, typeCounts, integerWidths, floatWidths, imageSampledTypes, imageParameters,
-                sampledImageImageTypes, capabilities);
+                sampledImageImageTypes, capabilities, constantInstructionIds, arrayLengths);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -506,7 +506,8 @@ final class SpirvIdReferences {
             Map<Integer, Integer> integerWidths, Map<Integer, Integer> floatWidths,
             Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
-            Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities) {
+            Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities,
+            Set<Integer> constantInstructionIds, Map<Integer, BigInteger> arrayLengths) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -569,9 +570,17 @@ final class SpirvIdReferences {
                 if (count > 6) {
                     int mask = word(code, start, cursor + 6);
                     validateGatherImageOperands(mask);
-                    validateImageOffsetOperand(code, start, cursor, 6, mask,
-                            imageInfo, resultTypes, typeOpcodes, typeCounts,
-                            integerWidths, elementTypes, 0x8);
+                    if ((mask & (0x8 | 0x10)) != 0) {
+                        int offsetBit = (mask & 0x8) != 0 ? 0x8 : 0x10;
+                        validateImageOffsetOperand(code, start, cursor, 6, mask,
+                                imageInfo, resultTypes, typeOpcodes, typeCounts,
+                                integerWidths, elementTypes, offsetBit);
+                    }
+                    if ((mask & 0x20) != 0) {
+                        validateConstOffsetsOperand(code, start, cursor, 6, mask,
+                                imageInfo, resultTypes, typeOpcodes, elementTypes,
+                                typeCounts, integerWidths, constantInstructionIds, arrayLengths);
+                    }
                 }
             } else if (opcode == 95) { // OpImageFetch
                 if (count < 5) throw new IllegalArgumentException("Malformed SPIR-V OpImageFetch");
@@ -1112,6 +1121,41 @@ final class SpirvIdReferences {
                         != spatialComponents) {
             throw new IllegalArgumentException(
                     "SPIR-V image offset must be a 32-bit integer scalar or vector matching spatial dimensions");
+        }
+    }
+
+    private static void validateConstOffsetsOperand(ByteBuffer code, int start,
+            int cursor, int maskIndex, int mask, int[] imageInfo,
+            Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> elementTypes, Map<Integer, Integer> typeCounts,
+            Map<Integer, Integer> integerWidths, Set<Integer> constantInstructionIds,
+            Map<Integer, BigInteger> arrayLengths) {
+        if (imageInfo[0] != 1) {
+            throw new IllegalArgumentException(
+                    "SPIR-V ConstOffsets requires a 2D image");
+        }
+        int offsetsId = imageOperandId(code, start, cursor, maskIndex, mask, 0x20);
+        if (!constantInstructionIds.contains(offsetsId)) {
+            throw new IllegalArgumentException(
+                    "SPIR-V ConstOffsets must reference a constant instruction");
+        }
+        int arrayType = resultTypes.getOrDefault(offsetsId, 0);
+        if (!Integer.valueOf(28).equals(typeOpcodes.get(arrayType))
+                || !BigInteger.valueOf(4).equals(arrayLengths.get(arrayType))) {
+            throw new IllegalArgumentException(
+                    "SPIR-V ConstOffsets must be an array of exactly four elements");
+        }
+        int vectorType = elementTypes.getOrDefault(arrayType, 0);
+        if (!Integer.valueOf(23).equals(typeOpcodes.get(vectorType))
+                || !Integer.valueOf(2).equals(typeCounts.get(vectorType))) {
+            throw new IllegalArgumentException(
+                    "SPIR-V ConstOffsets elements must be two-component integer vectors");
+        }
+        int scalarType = elementTypes.getOrDefault(vectorType, 0);
+        if (!Integer.valueOf(21).equals(typeOpcodes.get(scalarType))
+                || !Integer.valueOf(32).equals(integerWidths.get(scalarType))) {
+            throw new IllegalArgumentException(
+                    "SPIR-V ConstOffsets elements must contain 32-bit integers");
         }
     }
 
