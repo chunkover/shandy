@@ -158,12 +158,14 @@ final class SpirvIdReferences {
         }
         for (Map.Entry<Integer, Integer> arrayLength : arrayLengthIds.entrySet()) {
             BigInteger length = integerConstants.get(arrayLength.getValue());
-            if (length != null) {
-                if (length.signum() <= 0) {
-                    throw new IllegalArgumentException("SPIR-V array length must be a positive integer constant");
-                }
-                arrayLengths.put(arrayLength.getKey(), length);
+            if (length == null) {
+                throw new IllegalArgumentException(
+                        "SPIR-V array length must reference a supported integer scalar constant");
             }
+            if (length.signum() <= 0) {
+                throw new IllegalArgumentException("SPIR-V array length must be a positive integer constant");
+            }
+            arrayLengths.put(arrayLength.getKey(), length);
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
