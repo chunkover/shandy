@@ -765,4 +765,51 @@ class SpirvIdReferencesTest {
                 instruction(5, 65), 8, 9, 6, 7);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
+
+    @Test
+    void acceptsDynamicIntegerIndexIntoArray() {
+        ByteBuffer code = module(11,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 43), 1, 3, 4,
+                instruction(4, 28), 4, 2, 3,
+                instruction(4, 32), 5, 12, 4,
+                instruction(4, 59), 5, 6, 12,
+                instruction(3, 45), 1, 7,
+                instruction(4, 32), 8, 12, 2,
+                instruction(5, 65), 8, 9, 6, 7);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void validatesPtrAccessChainAggregateTraversalAfterElementOperand() {
+        ByteBuffer code = module(12,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 43), 1, 3, 4,
+                instruction(4, 28), 4, 2, 3,
+                instruction(4, 32), 5, 12, 4,
+                instruction(4, 59), 5, 6, 12,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 43), 1, 8, 2,
+                instruction(4, 32), 9, 12, 2,
+                instruction(6, 67), 9, 10, 6, 7, 8);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsPtrAccessChainWithMismatchedAggregateResultType() {
+        ByteBuffer code = module(12,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 43), 1, 3, 4,
+                instruction(4, 28), 4, 2, 3,
+                instruction(4, 32), 5, 12, 4,
+                instruction(4, 59), 5, 6, 12,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 43), 1, 8, 2,
+                instruction(4, 32), 9, 12, 4,
+                instruction(6, 67), 9, 10, 6, 7, 8);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
 }
