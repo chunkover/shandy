@@ -659,12 +659,10 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V OpImageQuerySizeLod operand must have OpTypeImage");
                 }
-                requireImageQueryIntegerScalar(resultType, typeOpcodes, integerWidths,
-                        "OpImageQuerySizeLod result");
-                requireImageQueryIntegerScalar(resultTypes.getOrDefault(lodId, 0),
-                        typeOpcodes, integerWidths, "OpImageQuerySizeLod Lod");
                 validateImageQuerySizeResult(resultType, imageParameters.get(imageType),
                         typeOpcodes, typeCounts, integerWidths, elementTypes);
+                requireImageQueryIntegerScalar(resultTypes.getOrDefault(lodId, 0),
+                        typeOpcodes, integerWidths, "OpImageQuerySizeLod Lod");
             } else if (opcode == 106 || opcode == 107) { // OpImageQueryLevels / OpImageQuerySamples
                 if (count != 4) {
                     throw new IllegalArgumentException("Malformed SPIR-V image query scalar instruction");
