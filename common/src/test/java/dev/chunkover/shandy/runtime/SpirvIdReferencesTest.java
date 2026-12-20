@@ -106,9 +106,9 @@ class SpirvIdReferencesTest {
     void acceptsAccessChainWithMatchingPointerStorageClasses() {
         ByteBuffer code = module(8,
                 instruction(4, 21), 1, 32, 0,
-                instruction(3, 22), 4, 32,
-                instruction(4, 32), 2, 0, 1,
-                instruction(4, 32), 5, 0, 4,
+                instruction(3, 30), 4, 1,
+                instruction(4, 32), 2, 0, 4,
+                instruction(4, 32), 5, 0, 1,
                 instruction(4, 59), 2, 3, 0,
                 instruction(4, 43), 1, 7, 0,
                 instruction(5, 65), 5, 6, 3, 7);
@@ -120,9 +120,9 @@ class SpirvIdReferencesTest {
     void rejectsAccessChainWithMismatchedPointerStorageClasses() {
         ByteBuffer code = module(8,
                 instruction(4, 21), 1, 32, 0,
-                instruction(3, 22), 4, 32,
-                instruction(4, 32), 2, 0, 1,
-                instruction(4, 32), 5, 1, 4,
+                instruction(3, 30), 4, 1,
+                instruction(4, 32), 2, 0, 4,
+                instruction(4, 32), 5, 1, 1,
                 instruction(4, 59), 2, 3, 0,
                 instruction(4, 43), 1, 7, 0,
                 instruction(5, 65), 5, 6, 3, 7);
@@ -135,9 +135,9 @@ class SpirvIdReferencesTest {
     void rejectsPointerAccessChainWithNonIntegerElement() {
         ByteBuffer code = module(8,
                 instruction(4, 21), 1, 32, 0,
-                instruction(3, 22), 4, 32,
-                instruction(4, 32), 2, 0, 1,
-                instruction(4, 32), 5, 0, 4,
+                instruction(3, 30), 4, 1,
+                instruction(4, 32), 2, 0, 4,
+                instruction(4, 32), 5, 0, 1,
                 instruction(4, 59), 2, 3, 0,
                 instruction(4, 43), 4, 7, 0x3f800000,
                 instruction(5, 67), 5, 6, 3, 7);
