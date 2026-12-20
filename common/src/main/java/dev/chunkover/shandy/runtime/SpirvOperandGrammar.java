@@ -18,6 +18,8 @@ final class SpirvOperandGrammar {
         ID,
         LITERAL,
         STRING,
+        EXECUTION_MODEL,
+        EXECUTION_MODE,
         PAIR_ID_ID,
         PAIR_LITERAL_ID,
         PAIR_ID_LITERAL
@@ -50,11 +52,13 @@ final class SpirvOperandGrammar {
     private static final Operand STRING = Operand.one(Kind.STRING);
     private static final Map<Integer, Instruction> INSTRUCTIONS = Map.of(
             // OpEntryPoint: ExecutionModel, EntryPoint function, name, interface IDs*
-            15, instruction(15, 1, LITERAL, ID, STRING, Operand.many(Kind.ID)),
+            15, instruction(15, 1, Operand.one(Kind.EXECUTION_MODEL), ID, STRING, Operand.many(Kind.ID)),
             // OpExtInst: result type/result ID are followed by set, instruction, operands*
             12, instruction(12, 3, ID, LITERAL, Operand.many(Kind.ID)),
-            // OpExecutionModeId: entry point, mode, ID parameters*
-            331, instruction(331, 1, ID, LITERAL, Operand.many(Kind.ID)),
+            // OpExecutionMode / OpExecutionModeId: enum parameters come from the
+            // selected ExecutionMode enumerant in the pinned Khronos grammar.
+            16, instruction(16, 1, ID, Operand.one(Kind.EXECUTION_MODE)),
+            331, instruction(331, 1, ID, Operand.one(Kind.EXECUTION_MODE)),
             // OpGroupDecorate: decoration group, target IDs*
             74, instruction(74, 1, ID, Operand.many(Kind.ID)),
             // OpGroupMemberDecorate: group, (target ID, member literal)*
@@ -114,6 +118,10 @@ final class SpirvOperandGrammar {
             }
             case LITERAL -> index + 1;
             case STRING -> consumeString(code, start, cursor, count, opcode, index);
+            case EXECUTION_MODEL -> consumeEnum(code, start, cursor, count, opcode,
+                    "ExecutionModel", index, bound, references);
+            case EXECUTION_MODE -> consumeEnum(code, start, cursor, count, opcode,
+                    "ExecutionMode", index, bound, references);
             case PAIR_ID_ID -> {
                 requireWords(index, count, 2, opcode);
                 addReference(word(code, start, cursor + index), bound, opcode, references);
@@ -131,6 +139,36 @@ final class SpirvOperandGrammar {
                 yield index + 2;
             }
         };
+    }
+
+    private static int consumeEnum(ByteBuffer code, int start, int cursor, int count,
+            int opcode, String kind, int index, int bound, List<Integer> references) {
+        requireWords(index, count, 1, opcode);
+        int value = word(code, start, cursor + index);
+        String[] parameters = SpirvOperandGrammarData.parameters(kind, value);
+        if (parameters == null) {
+            throw malformed(opcode, "unknown " + kind + " enumerant " + value);
+        }
+
+        int next = index + 1;
+        for (String parameter : parameters) {
+            next = switch (parameter) {
+                case "IdRef" -> {
+                    requireWords(next, count, 1, opcode);
+                    addReference(word(code, start, cursor + next), bound, opcode, references);
+                    yield next + 1;
+                }
+                case "LiteralInteger" -> {
+                    requireWords(next, count, 1, opcode);
+                    yield next + 1;
+                }
+                case "NamedMaximumNumberOfRegisters" -> consumeEnum(code, start, cursor,
+                        count, opcode, parameter, next, bound, references);
+                default -> throw malformed(opcode,
+                        "unsupported " + kind + " parameter kind " + parameter);
+            };
+        }
+        return next;
     }
 
     private static int consumeString(ByteBuffer code, int start, int cursor, int count,
