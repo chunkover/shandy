@@ -1148,4 +1148,36 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(code));
     }
 
+    @Test
+    void acceptsImageExtractionFromMatchingSampledImageObject() {
+        ByteBuffer code = module(10,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 0,
+                instruction(2, 26), 3,
+                instruction(3, 27), 4, 2,
+                instruction(3, 1), 2, 5,
+                instruction(3, 1), 3, 6,
+                instruction(5, 86), 4, 7, 5, 6,
+                instruction(4, 100), 2, 8, 7);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageExtractionWithMismatchedImageType() {
+        ByteBuffer code = module(11,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 0,
+                instruction(9, 25), 3, 1, 2, 0, 0, 0, 1, 0,
+                instruction(2, 26), 4,
+                instruction(3, 27), 5, 2,
+                instruction(3, 1), 2, 6,
+                instruction(3, 1), 4, 7,
+                instruction(5, 86), 5, 8, 6, 7,
+                instruction(4, 100), 3, 9, 8);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
 }
