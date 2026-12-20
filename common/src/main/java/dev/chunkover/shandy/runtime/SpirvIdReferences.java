@@ -112,6 +112,13 @@ final class SpirvIdReferences {
                     reference(code, start, cursor, count, index, opcode, references, bound);
                 }
             }
+            case 15 -> collectEntryPointReferences(code, start, cursor, count, references, bound);
+            case 331 -> {
+                reference(code, start, cursor, count, 1, opcode, references, bound);
+                for (int index = 3; index < count; index++) {
+                    reference(code, start, cursor, count, index, opcode, references, bound);
+                }
+            }
             case 71, 72 -> reference(code, start, cursor, count, 1,
                     opcode, references, bound);
             case 245 -> {
@@ -129,6 +136,37 @@ final class SpirvIdReferences {
             default -> {
                 // Operand positions for this opcode are not modeled yet.
             }
+        }
+    }
+
+    private static void collectEntryPointReferences(ByteBuffer code, int start, int cursor,
+            int count, List<Integer> references, int bound) {
+        if (count < 4) throw new IllegalArgumentException("Malformed SPIR-V OpEntryPoint");
+        reference(code, start, cursor, count, 2, 15, references, bound);
+
+        // The name is a null-terminated byte string packed into 32-bit words.
+        int stringWord = 3;
+        boolean terminated = false;
+        while (stringWord < count && !terminated) {
+            int packed = word(code, start, cursor + stringWord);
+            for (int byteIndex = 0; byteIndex < Integer.BYTES; byteIndex++) {
+                int value = (packed >>> (byteIndex * Byte.SIZE)) & 0xff;
+                if (value == 0) {
+                    int paddingMask = -1 << ((byteIndex + 1) * Byte.SIZE);
+                    if (byteIndex < Integer.BYTES - 1 && (packed & paddingMask) != 0) {
+                        throw new IllegalArgumentException("Non-zero padding in SPIR-V OpEntryPoint name");
+                    }
+                    terminated = true;
+                    break;
+                }
+            }
+            stringWord++;
+        }
+        if (!terminated) throw new IllegalArgumentException("Unterminated SPIR-V OpEntryPoint name");
+
+        // Interface IDs may legally be forward references.
+        for (int index = stringWord; index < count; index++) {
+            reference(code, start, cursor, count, index, 15, references, bound);
         }
     }
 
