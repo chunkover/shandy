@@ -165,8 +165,6 @@ final class SpirvIdReferences {
                     reference(code, start, cursor, count, index, opcode, references, bound);
                 }
             }
-            case 71, 72 -> reference(code, start, cursor, count, 1,
-                    opcode, references, bound);
             case 74 -> {
                 reference(code, start, cursor, count, 1, opcode, references, bound);
                 for (int index = 2; index < count; index++) {
