@@ -65,6 +65,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> constantTypes = new HashMap<>();
         Map<Integer, Integer> arrayLengthIds = new HashMap<>();
         Map<Integer, BigInteger> arrayLengths = new HashMap<>();
+        Map<Integer, List<Integer>> compositeConstantConstituents = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         Set<Integer> capabilities = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
@@ -88,6 +89,14 @@ final class SpirvIdReferences {
                 if (resultIndex == 2) {
                     if (opcode >= 41 && opcode <= 52) {
                         constantInstructionIds.add(word(code, start, cursor + resultIndex));
+                    }
+                    if (opcode == 44 || opcode == 51) {
+                        List<Integer> constituents = new ArrayList<>();
+                        for (int operand = cursor + 3; operand < cursor + count; operand++) {
+                            constituents.add(word(code, start, operand));
+                        }
+                        compositeConstantConstituents.put(
+                                word(code, start, cursor + resultIndex), constituents);
                     }
                     requireOperands(count, 3, opcode);
                     int resultTypeId = word(code, start, cursor + 1);
@@ -229,7 +238,8 @@ final class SpirvIdReferences {
                 structMembers, integerConstants, arrayLengths);
         validateImageOperations(code, start, words, resultTypes, typeOpcodes,
                 elementTypes, typeCounts, integerWidths, floatWidths, imageSampledTypes, imageParameters,
-                sampledImageImageTypes, capabilities, constantInstructionIds, arrayLengths);
+                sampledImageImageTypes, capabilities, constantInstructionIds, arrayLengths,
+                compositeConstantConstituents);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -507,7 +517,8 @@ final class SpirvIdReferences {
             Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities,
-            Set<Integer> constantInstructionIds, Map<Integer, BigInteger> arrayLengths) {
+            Set<Integer> constantInstructionIds, Map<Integer, BigInteger> arrayLengths,
+            Map<Integer, List<Integer>> compositeConstantConstituents) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -583,7 +594,8 @@ final class SpirvIdReferences {
                     if ((mask & 0x20) != 0) {
                         validateConstOffsetsOperand(code, start, cursor, 6, mask,
                                 imageInfo, resultTypes, typeOpcodes, elementTypes,
-                                typeCounts, integerWidths, constantInstructionIds, arrayLengths);
+                                typeCounts, integerWidths, constantInstructionIds, arrayLengths,
+                                compositeConstantConstituents);
                     }
                 }
             } else if (opcode == 95) { // OpImageFetch
@@ -1133,7 +1145,8 @@ final class SpirvIdReferences {
             Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
             Map<Integer, Integer> elementTypes, Map<Integer, Integer> typeCounts,
             Map<Integer, Integer> integerWidths, Set<Integer> constantInstructionIds,
-            Map<Integer, BigInteger> arrayLengths) {
+            Map<Integer, BigInteger> arrayLengths,
+            Map<Integer, List<Integer>> compositeConstantConstituents) {
         if (imageInfo[0] == 3) {
             throw new IllegalArgumentException(
                     "SPIR-V ConstOffsets is not valid for Cube images");
@@ -1160,6 +1173,31 @@ final class SpirvIdReferences {
                 || !Integer.valueOf(32).equals(integerWidths.get(scalarType))) {
             throw new IllegalArgumentException(
                     "SPIR-V ConstOffsets elements must contain 32-bit integers");
+        }
+
+        List<Integer> offsets = compositeConstantConstituents.get(offsetsId);
+        if (offsets == null || offsets.size() != 4) {
+            throw new IllegalArgumentException(
+                    "SPIR-V ConstOffsets must be a composite constant with four offsets");
+        }
+        for (int vectorId : offsets) {
+            if (!constantInstructionIds.contains(vectorId)
+                    || !Integer.valueOf(vectorType).equals(resultTypes.get(vectorId))) {
+                throw new IllegalArgumentException(
+                        "SPIR-V ConstOffsets array constituents must be constant vec2<int32> values");
+            }
+            List<Integer> components = compositeConstantConstituents.get(vectorId);
+            if (components == null || components.size() != 2) {
+                throw new IllegalArgumentException(
+                        "SPIR-V ConstOffsets vectors must contain exactly two constant components");
+            }
+            for (int componentId : components) {
+                if (!constantInstructionIds.contains(componentId)
+                        || !Integer.valueOf(scalarType).equals(resultTypes.get(componentId))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V ConstOffsets vector components must be 32-bit integer constants");
+                }
+            }
         }
     }
 
