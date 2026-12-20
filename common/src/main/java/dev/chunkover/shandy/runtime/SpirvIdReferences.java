@@ -557,6 +557,21 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V image coordinate must be a scalar or vector of 32-bit integers or floats");
                 }
+                int coordinateComponents = Integer.valueOf(23).equals(typeOpcodes.get(coordinateType))
+                        ? typeCounts.getOrDefault(coordinateType, 0) : 1;
+                int expectedCoordinateComponents = imageCoordinateComponents(imageInfo[0]);
+                if (expectedCoordinateComponents > 0) {
+                    expectedCoordinateComponents += imageInfo[2];
+                    if (coordinateComponents != expectedCoordinateComponents) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V image coordinate component count does not match image Dim and Arrayed");
+                    }
+                }
+                int maskIndex = opcode == 98 ? 5 : 4;
+                int imageOperandMask = count == maskIndex ? 0 : word(code, start, cursor + maskIndex);
+                validateTexelImageOperands(code, start, cursor, count, maskIndex,
+                        opcode, imageOperandMask, imageInfo, resultTypes,
+                        typeOpcodes, integerWidths, elementTypes);
                 if (opcode == 98) {
                     int resultType = word(code, start, cursor + 1);
                     Integer resultComponent = numericComponentType(
@@ -588,6 +603,113 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
+    }
+
+    private static int imageCoordinateComponents(int dim) {
+        return switch (dim) {
+            case 0, 5 -> 1; // 1D, Buffer
+            case 1, 4, 6 -> 2; // 2D, Rect, SubpassData
+            case 2, 3 -> 3; // 3D, Cube
+            default -> -1; // Extension dimensions need extension-specific rules.
+        };
+    }
+
+    private static void validateTexelImageOperands(ByteBuffer code, int start,
+            int cursor, int count, int maskIndex, int opcode, int mask,
+            int[] imageInfo, Map<Integer, Integer> resultTypes,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
+            Map<Integer, Integer> elementTypes) {
+        if (count == maskIndex) {
+            if (imageInfo[3] != 0) {
+                throw new IllegalArgumentException(
+                        "Multisampled SPIR-V image access requires the Sample image operand");
+            }
+            return;
+        }
+        if (mask == 0) {
+            throw new IllegalArgumentException(
+                    "SPIR-V Image Operands mask must not be None when present");
+        }
+        int sample = 0x40;
+        int makeAvailable = 0x100;
+        int makeVisible = 0x200;
+        int nonPrivate = 0x400;
+        int signExtend = 0x1000;
+        int zeroExtend = 0x2000;
+        int volatileTexel = 0x800;
+        int nontemporal = 0x4000;
+        int allowed = sample | makeAvailable | makeVisible | nonPrivate
+                | volatileTexel | signExtend | zeroExtend | nontemporal;
+        if ((mask & ~allowed) != 0) {
+            throw new IllegalArgumentException(
+                    "SPIR-V OpImageRead/Write uses an Image Operand not valid for texel access");
+        }
+        boolean writing = opcode == 99;
+        if (((mask & makeAvailable) != 0) && !writing) {
+            throw new IllegalArgumentException(
+                    "MakeTexelAvailable is only valid with OpImageWrite");
+        }
+        if (((mask & makeVisible) != 0) && writing) {
+            throw new IllegalArgumentException(
+                    "MakeTexelVisible is only valid with OpImageRead");
+        }
+        if ((mask & nonPrivate) != 0
+                && (mask & (makeAvailable | makeVisible)) == 0) {
+            throw new IllegalArgumentException(
+                    "NonPrivateTexel requires MakeTexelAvailable or MakeTexelVisible");
+        }
+        if ((mask & (makeAvailable | makeVisible)) != 0
+                && (mask & nonPrivate) == 0) {
+            throw new IllegalArgumentException(
+                    "MakeTexelAvailable/Visible requires NonPrivateTexel");
+        }
+        if ((mask & signExtend) != 0 && (mask & zeroExtend) != 0) {
+            throw new IllegalArgumentException(
+                    "SPIR-V SignExtend and ZeroExtend image operands are mutually exclusive");
+        }
+        if (writing && (mask & (signExtend | zeroExtend)) != 0) {
+            throw new IllegalArgumentException(
+                    "SPIR-V SignExtend/ZeroExtend image operands are not valid with OpImageWrite");
+        }
+        if (((mask & sample) != 0) != (imageInfo[3] == 1)) {
+            throw new IllegalArgumentException(
+                    "SPIR-V Sample image operand must be present if and only if the image is multisampled");
+        }
+        if ((mask & sample) != 0) {
+            int sampleId = imageOperandId(code, start, cursor, maskIndex, mask, sample);
+            Integer sampleType = resultTypes.get(sampleId);
+            if (sampleType == null || !Integer.valueOf(21).equals(typeOpcodes.get(sampleType))
+                    || !Integer.valueOf(32).equals(integerWidths.get(sampleType))) {
+                throw new IllegalArgumentException(
+                        "SPIR-V Sample image operand must be a 32-bit integer scalar");
+            }
+        }
+        if ((mask & (signExtend | zeroExtend)) != 0) {
+            int valueType = writing ? resultTypes.getOrDefault(
+                    word(code, start, cursor + 3), 0) : word(code, start, cursor + 1);
+            Integer component = numericComponentType(valueType, typeOpcodes, elementTypes);
+            if (component == null || !Integer.valueOf(21).equals(typeOpcodes.get(component))) {
+                throw new IllegalArgumentException(
+                        "SPIR-V SignExtend/ZeroExtend requires an integer texel type");
+            }
+        }
+    }
+
+    private static int imageOperandId(ByteBuffer code, int start, int cursor,
+            int maskIndex, int mask, int requestedBit) {
+        String[] parameters = SpirvOperandGrammarData.parameters("ImageOperands", mask);
+        if (parameters == null) {
+            throw new IllegalArgumentException("Unknown SPIR-V Image Operands mask");
+        }
+        int wordIndex = maskIndex + 1;
+        for (int bit = 0; bit < 31; bit++) {
+            int flag = 1 << bit;
+            if ((mask & flag) == 0) continue;
+            String[] operands = SpirvOperandGrammarData.parameters("ImageOperands", flag);
+            if (flag == requestedBit) return word(code, start, cursor + wordIndex);
+            if (operands != null) wordIndex += operands.length;
+        }
+        throw new IllegalArgumentException("Missing SPIR-V image operand " + requestedBit);
     }
 
     private static Integer numericComponentType(int typeId,
