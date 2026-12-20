@@ -85,6 +85,16 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsIncompletePhiValueBlockPairs() {
+        ByteBuffer code = module(6,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 245), 1, 3, 4, 5); // Missing the block id for the final value
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
                 instruction(4, 23), 2, 4, 4); // %4 equals the exclusive id bound
