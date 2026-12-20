@@ -41,6 +41,7 @@ final class SpirvIdReferences {
         SpirvDeclarationIds.validate(code);
 
         Set<Integer> definitions = new HashSet<>();
+        Set<Integer> constantInstructionIds = new HashSet<>();
         List<Integer> references = new ArrayList<>();
         Map<Integer, Integer> forwardPointerStorageClasses = new HashMap<>();
         Map<Integer, Integer> pointerStorageClasses = new HashMap<>();
@@ -85,6 +86,9 @@ final class SpirvIdReferences {
                     typeOpcodes.put(resultId, opcode);
                 }
                 if (resultIndex == 2) {
+                    if (opcode >= 41 && opcode <= 52) {
+                        constantInstructionIds.add(word(code, start, cursor + resultIndex));
+                    }
                     requireOperands(count, 3, opcode);
                     int resultTypeId = word(code, start, cursor + 1);
                     addId(references, resultTypeId, bound, "result type", opcode);
@@ -216,6 +220,7 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
+        validateImageConstantOperands(code, start, words, constantInstructionIds);
         validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,
                 structMembers, pointerPointeeTypes, imageSampledTypes, imageParameters,
                 sampledImageImageTypes, functionTypeMembers, moduleVersion, capabilities);
@@ -1330,6 +1335,35 @@ final class SpirvIdReferences {
         if (count != expectedCount) {
             throw new IllegalArgumentException(
                     "Malformed SPIR-V image instruction Image Operands count");
+        }
+    }
+
+    private static void validateImageConstantOperands(ByteBuffer code, int start,
+            int words, Set<Integer> constantInstructionIds) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            int maskIndex = switch (opcode) {
+                case 87, 88, 91, 92 -> 5;
+                case 89, 90, 93, 94, 96, 97 -> 6;
+                case 95, 98 -> 5;
+                case 99 -> 4;
+                default -> -1;
+            };
+            if (maskIndex >= 0 && count > maskIndex) {
+                int mask = word(code, start, cursor + maskIndex);
+                for (int constantBit : new int[] {0x8, 0x20}) {
+                    if ((mask & constantBit) == 0) continue;
+                    int operandId = imageOperandId(code, start, cursor,
+                            maskIndex, mask, constantBit);
+                    if (!constantInstructionIds.contains(operandId)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V ConstOffset and ConstOffsets operands must reference constant instructions");
+                    }
+                }
+            }
+            cursor += count;
         }
     }
 
