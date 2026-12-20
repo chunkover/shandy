@@ -865,4 +865,39 @@ class SpirvIdReferencesTest {
                 instruction(4, 32), 3, 12, 2);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
+
+    @Test
+    void rejectsFunctionSignatureMembersThatAreNotTypes() {
+        ByteBuffer code = module(6,
+                instruction(3, 22), 1, 32,
+                instruction(4, 43), 1, 3, 0,
+                instruction(4, 33), 2, 1, 3);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsSampledImageThatDoesNotReferenceAnImageType() {
+        ByteBuffer code = module(5,
+                instruction(3, 22), 1, 32,
+                instruction(3, 27), 2, 1);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageWithNonScalarSampledType() {
+        ByteBuffer code = module(7,
+                instruction(3, 22), 1, 32,
+                instruction(4, 43), 1, 2, 0,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 1, 0);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageAndSampledImageTypeReferences() {
+        ByteBuffer code = module(5,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 0,
+                instruction(3, 27), 3, 2);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
 }
