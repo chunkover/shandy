@@ -526,10 +526,10 @@ final class SpirvIdReferences {
                             "SPIR-V OpSampledImage requires a compatible sampled image type");
                 }
             } else if (opcode == 98 || opcode == 99) { // OpImageRead / OpImageWrite
-                int expectedWords = opcode == 98 ? 5 : 4;
-                if (count != expectedWords) {
+                int minimumWords = opcode == 98 ? 5 : 4;
+                if (count < minimumWords) {
                     throw new IllegalArgumentException(
-                            "SPIR-V image read/write with optional image operands is not yet modeled");
+                            "Malformed SPIR-V image read/write instruction");
                 }
                 int imageId = word(code, start, cursor + (opcode == 98 ? 3 : 1));
                 int coordinateId = word(code, start, cursor + (opcode == 98 ? 4 : 2));
@@ -644,11 +644,15 @@ final class SpirvIdReferences {
             case 98 -> {
                 reference(code, start, cursor, count, 3, opcode, references, bound);
                 reference(code, start, cursor, count, 4, opcode, references, bound);
+                collectImageOperandReferences(code, start, cursor, count, 5,
+                        opcode, references, bound);
             }
             case 99 -> {
                 reference(code, start, cursor, count, 1, opcode, references, bound);
                 reference(code, start, cursor, count, 2, opcode, references, bound);
                 reference(code, start, cursor, count, 3, opcode, references, bound);
+                collectImageOperandReferences(code, start, cursor, count, 4,
+                        opcode, references, bound);
             }
             case 100 -> reference(code, start, cursor, count, 3, opcode, references, bound);
             case 1, 41, 42, 43, 44, 45, 46, 48, 49, 50 ->
@@ -656,6 +660,36 @@ final class SpirvIdReferences {
             default -> {
                 // Operand positions for this opcode are not modeled yet.
             }
+        }
+    }
+
+    private static void collectImageOperandReferences(ByteBuffer code, int start,
+            int cursor, int count, int maskIndex, int opcode,
+            List<Integer> references, int bound) {
+        if (count == maskIndex) return;
+        requireOperands(count, maskIndex + 1, opcode);
+        int mask = word(code, start, cursor + maskIndex);
+        String[] parameters = SpirvOperandGrammarData.parameters("ImageOperands", mask);
+        if (parameters == null) {
+            throw new IllegalArgumentException(
+                    "Malformed SPIR-V image instruction: unknown Image Operands mask " + mask);
+        }
+        int expectedCount = maskIndex + 1;
+        for (String parameter : parameters) {
+            String category = SpirvOperandGrammarData.category(parameter);
+            if ("Id".equals(category)) {
+                requireOperands(count, expectedCount + 1, opcode);
+                addId(references, word(code, start, cursor + expectedCount),
+                        bound, "image operand", opcode);
+            } else if (!"Literal".equals(category)) {
+                throw new IllegalArgumentException(
+                        "Unsupported SPIR-V Image Operands parameter kind " + parameter);
+            }
+            expectedCount++;
+        }
+        if (count != expectedCount) {
+            throw new IllegalArgumentException(
+                    "Malformed SPIR-V image instruction Image Operands count");
         }
     }
 
