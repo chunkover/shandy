@@ -1180,4 +1180,96 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(code));
     }
 
+    @Test
+    void acceptsImageReadWithLodImageOperand() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 2, 8,
+                instruction(7, 98), 2, 7, 5, 6, 2, 8);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageReadWithTwoGradientImageOperands() {
+        ByteBuffer code = module(10,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 2, 8,
+                instruction(3, 1), 2, 9,
+                instruction(8, 98), 2, 7, 5, 6, 4, 8, 9);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageWriteWithParameterlessVolatileTexelOperand() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 2, 7,
+                instruction(5, 99), 5, 6, 7, 2048);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageReadWithMissingImageOperandId() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(6, 98), 2, 7, 5, 6, 2);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageReadWithUndefinedImageOperandId() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(7, 98), 2, 7, 5, 6, 2, 8);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageWriteWithUnknownImageOperandMaskBit() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 2, 7,
+                instruction(5, 99), 5, 6, 7, 32768);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
 }
