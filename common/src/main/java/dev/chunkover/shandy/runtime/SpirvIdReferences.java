@@ -120,18 +120,6 @@ final class SpirvIdReferences {
             case 39 -> reference(code, start, cursor, count, 1, opcode, references, bound);
             case 1, 41, 42, 43, 44, 45, 46, 48, 49, 50 ->
                 reference(code, start, cursor, count, 1, opcode, references, bound);
-            case 54 -> {
-                reference(code, start, cursor, count, 1, opcode, references, bound);
-                reference(code, start, cursor, count, 4, opcode, references, bound);
-            }
-            case 55 -> reference(code, start, cursor, count, 1, opcode, references, bound);
-            case 57 -> {
-                reference(code, start, cursor, count, 1, opcode, references, bound);
-                reference(code, start, cursor, count, 3, opcode, references, bound);
-                for (int index = 4; index < count; index++) {
-                    reference(code, start, cursor, count, index, opcode, references, bound);
-                }
-            }
             default -> {
                 // Operand positions for this opcode are not modeled yet.
             }
