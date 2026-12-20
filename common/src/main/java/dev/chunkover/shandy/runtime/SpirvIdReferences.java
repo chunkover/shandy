@@ -73,6 +73,10 @@ final class SpirvIdReferences {
 
     private static void collectReferences(ByteBuffer code, int start, int cursor, int count,
             int opcode, List<Integer> references, int bound) {
+        if (SpirvOperandGrammar.collectReferences(
+                code, start, cursor, count, opcode, bound, references)) {
+            return;
+        }
         switch (opcode) {
             case 23, 24, 25, 27, 29 -> reference(code, start, cursor, count, 2,
                     opcode, references, bound);
