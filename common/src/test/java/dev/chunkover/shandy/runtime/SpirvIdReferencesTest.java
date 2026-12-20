@@ -308,6 +308,41 @@ class SpirvIdReferencesTest {
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
 
+
+    @Test
+    void validatesBranchAndConditionalBranchOperandLayouts() {
+        ByteBuffer branch = module(5,
+                instruction(2, 19), 1,
+                instruction(2, 248), 3,
+                instruction(3, 249), 3);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(branch));
+
+        ByteBuffer conditionalWithoutWeights = module(5,
+                instruction(2, 19), 1,
+                instruction(3, 22), 2, 32,
+                instruction(2, 248), 3,
+                instruction(2, 248), 4,
+                instruction(4, 250), 2, 3, 4);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(conditionalWithoutWeights));
+
+        ByteBuffer conditionalWithWeights = module(5,
+                instruction(2, 19), 1,
+                instruction(3, 22), 2, 32,
+                instruction(2, 248), 3,
+                instruction(2, 248), 4,
+                instruction(6, 250), 2, 3, 4, 1, 1);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(conditionalWithWeights));
+
+        ByteBuffer conditionalWithOneWeight = module(5,
+                instruction(2, 19), 1,
+                instruction(3, 22), 2, 32,
+                instruction(2, 248), 3,
+                instruction(2, 248), 4,
+                instruction(5, 250), 2, 3, 4, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(conditionalWithOneWeight));
+    }
+
     @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
