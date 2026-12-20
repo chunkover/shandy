@@ -314,7 +314,7 @@ class SpirvIdReferencesTest {
         ByteBuffer branch = module(5,
                 instruction(2, 19), 1,
                 instruction(2, 248), 3,
-                instruction(3, 249), 3);
+                instruction(2, 249), 3);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(branch));
 
         ByteBuffer conditionalWithoutWeights = module(5,
@@ -380,7 +380,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 32), 2, 12, 1,
                 instruction(4, 59), 2, 3, 12,
                 instruction(4, 21), 4, 32, 0,
-                instruction(4, 70), 4, 5, 3, 0);
+                instruction(5, 70), 4, 5, 3, 0);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(arrayLength));
     }
 
