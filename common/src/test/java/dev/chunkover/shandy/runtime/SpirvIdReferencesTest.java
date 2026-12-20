@@ -740,4 +740,29 @@ class SpirvIdReferencesTest {
                 instruction(6, 65), 8, 9, 6, 7, 7);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
+
+    @Test
+    void rejectsNegativeSignedArrayLength() {
+        ByteBuffer code = module(5,
+                instruction(4, 21), 1, 32, 1,
+                instruction(3, 22), 2, 32,
+                instruction(4, 43), 1, 3, -1,
+                instruction(4, 28), 4, 2, 3);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsNegativeSignedAccessChainIndex() {
+        ByteBuffer code = module(11,
+                instruction(4, 21), 1, 32, 1,
+                instruction(3, 22), 2, 32,
+                instruction(4, 43), 1, 3, 2,
+                instruction(4, 28), 4, 2, 3,
+                instruction(4, 32), 5, 12, 4,
+                instruction(4, 59), 5, 6, 12,
+                instruction(4, 43), 1, 7, -1,
+                instruction(4, 32), 8, 12, 2,
+                instruction(5, 65), 8, 9, 6, 7);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
 }
