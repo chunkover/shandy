@@ -3,8 +3,10 @@ package dev.chunkover.shandy.runtime;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -38,6 +40,8 @@ final class SpirvIdReferences {
 
         Set<Integer> definitions = new HashSet<>();
         List<Integer> references = new ArrayList<>();
+        Map<Integer, Integer> forwardPointerStorageClasses = new HashMap<>();
+        Map<Integer, Integer> pointerStorageClasses = new HashMap<>();
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -53,8 +57,12 @@ final class SpirvIdReferences {
                         "result", opcode);
             }
             collectReferences(code, start, cursor, count, opcode, references, bound);
+            collectForwardPointerMetadata(code, start, cursor, count, opcode,
+                    forwardPointerStorageClasses, pointerStorageClasses);
             cursor += count;
         }
+
+        validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
 
         for (int id : references) {
             if (!definitions.contains(id)) {
@@ -138,6 +146,40 @@ final class SpirvIdReferences {
             }
             default -> {
                 // Operand positions for this opcode are not modeled yet.
+            }
+        }
+    }
+
+    private static void collectForwardPointerMetadata(ByteBuffer code, int start, int cursor,
+            int count, int opcode, Map<Integer, Integer> forwardPointers,
+            Map<Integer, Integer> pointerTypes) {
+        if (opcode == 39) {
+            requireOperands(count, 3, opcode);
+            int pointerId = word(code, start, cursor + 1);
+            int storageClass = word(code, start, cursor + 2);
+            if (forwardPointers.putIfAbsent(pointerId, storageClass) != null) {
+                throw new IllegalArgumentException("Duplicate SPIR-V OpTypeForwardPointer for id "
+                        + pointerId);
+            }
+        } else if (opcode == 32) {
+            requireOperands(count, 4, opcode);
+            int pointerId = word(code, start, cursor + 1);
+            int storageClass = word(code, start, cursor + 2);
+            pointerTypes.put(pointerId, storageClass);
+        }
+    }
+
+    private static void validateForwardPointers(Map<Integer, Integer> forwardPointers,
+            Map<Integer, Integer> pointerTypes) {
+        for (Map.Entry<Integer, Integer> declaration : forwardPointers.entrySet()) {
+            Integer actualStorageClass = pointerTypes.get(declaration.getKey());
+            if (actualStorageClass == null) {
+                throw new IllegalArgumentException("SPIR-V forward pointer id "
+                        + declaration.getKey() + " has no OpTypePointer definition");
+            }
+            if (!actualStorageClass.equals(declaration.getValue())) {
+                throw new IllegalArgumentException("SPIR-V forward pointer storage class mismatch for id "
+                        + declaration.getKey());
             }
         }
     }
