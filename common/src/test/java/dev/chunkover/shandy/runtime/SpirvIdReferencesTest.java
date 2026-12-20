@@ -49,6 +49,25 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsForwardPointerStorageClassMismatch() {
+        ByteBuffer code = module(5,
+                instruction(3, 39), 3, 12,
+                instruction(3, 22), 2, 32,
+                instruction(4, 32), 3, 2, 2);
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsForwardPointerWithoutPointerTypeDefinition() {
+        ByteBuffer code = module(5,
+                instruction(3, 39), 3, 12,
+                instruction(3, 22), 2, 32);
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsForwardReferencedEntryPointInterfaceIds() {
         ByteBuffer code = module(5,
                 instruction(2, 19), 1, // OpTypeVoid %1
