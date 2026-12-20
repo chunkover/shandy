@@ -86,6 +86,30 @@ def generate(grammar_path: Path) -> str:
                 "                    new String[][] { " + ", ".join(parameters) + " });"
             )
 
+    # Keep this focused on instruction families whose operand semantics are
+    # currently implemented by Shandy. New opcodes are added deliberately.
+    supported_opcodes = {
+        12, 15, 16, 54, 55, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68, 70,
+        71, 72, 74, 75, 245, 246, 247, 249, 250, 254, 331,
+    }
+    instruction_cases: list[str] = []
+    for instruction in grammar["instructions"]:
+        opcode = instruction["opcode"]
+        if opcode not in supported_opcodes:
+            continue
+        first_operand_word = 1
+        operands = []
+        for operand in instruction.get("operands", []):
+            kind = operand["kind"]
+            if kind in ("IdResultType", "IdResult"):
+                first_operand_word += 1
+            else:
+                operands.append(parameter_token(operand))
+        instruction_cases.append(
+            f"            case {opcode} -> new InstructionLayout({first_operand_word}, "
+            + parameter_array([{"kind": item} for item in operands]) + ");"
+        )
+
     output = [
         f"package {PACKAGE};",
         "",
@@ -103,6 +127,15 @@ def generate(grammar_path: Path) -> str:
         "    private static final String[] EMPTY = new String[0];",
         "",
         "    private SpirvOperandGrammarData() {}",
+        "",
+        "    record InstructionLayout(int firstOperandWord, String[] operands) {}",
+        "",
+        "    static InstructionLayout instruction(int opcode) {",
+        "        return switch (opcode) {",
+        *instruction_cases,
+        "            default -> null;",
+        "        };",
+        "    }",
         "",
         "    static String category(String kind) {",
         "        return switch (kind) {",
