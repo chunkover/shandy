@@ -169,6 +169,17 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsSwitchWithNonIntegerSelectorType() {
+        ByteBuffer code = module(5,
+                instruction(3, 22), 1, 32, // OpTypeFloat %1 32
+                instruction(4, 43), 1, 3, 0, // OpConstant %1 %3 0
+                instruction(2, 248), 4,
+                instruction(4, 251), 3, 4); // OpSwitch selector has a floating-point type
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsTruncatedSixtyFourBitSwitchLiteral() {
         ByteBuffer code = module(6,
                 instruction(4, 21), 1, 64, 0,
