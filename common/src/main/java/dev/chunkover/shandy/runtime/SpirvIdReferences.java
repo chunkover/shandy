@@ -51,6 +51,9 @@ final class SpirvIdReferences {
         Map<Integer, Integer> elementTypes = new HashMap<>();
         Map<Integer, List<Integer>> structMembers = new HashMap<>();
         Map<Integer, Long> integerConstants = new HashMap<>();
+        Map<Integer, Long> constantLiterals = new HashMap<>();
+        Map<Integer, Integer> constantTypes = new HashMap<>();
+        Map<Integer, Integer> arrayLengthIds = new HashMap<>();
         Map<Integer, Long> arrayLengths = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
@@ -88,8 +91,7 @@ final class SpirvIdReferences {
                 }
                 if (opcode == 28) {
                     requireOperands(count, 4, opcode);
-                    Integer length = word(code, start, cursor + 3);
-                    arrayLengths.put(resultId, integerConstants.get(length));
+                    arrayLengthIds.put(resultId, word(code, start, cursor + 3));
                 }
                 if (opcode == 30) {
                     List<Integer> members = new ArrayList<>();
@@ -98,9 +100,8 @@ final class SpirvIdReferences {
                 }
                 if (opcode == 43) {
                     requireOperands(count, 4, opcode);
-                    int constantType = word(code, start, cursor + 1);
-                    Integer width = integerWidths.get(constantType);
-                    if (width != null && width <= 32) integerConstants.put(resultId, Integer.toUnsignedLong(word(code, start, cursor + 3)));
+                    constantTypes.put(resultId, word(code, start, cursor + 1));
+                    constantLiterals.put(resultId, Integer.toUnsignedLong(word(code, start, cursor + 3)));
                 }
                 if (opcode == 21) {
                     requireOperands(count, 4, opcode);
@@ -123,6 +124,17 @@ final class SpirvIdReferences {
                 pointerTypeStorageClasses.put(pointerTypeId, storageClass);
             }
             cursor += count;
+        }
+
+        for (Map.Entry<Integer, Long> literal : constantLiterals.entrySet()) {
+            Integer width = integerWidths.get(constantTypes.get(literal.getKey()));
+            if (width != null && width > 0 && width <= 32) {
+                integerConstants.put(literal.getKey(), literal.getValue());
+            }
+        }
+        for (Map.Entry<Integer, Integer> arrayLength : arrayLengthIds.entrySet()) {
+            Long length = integerConstants.get(arrayLength.getValue());
+            if (length != null) arrayLengths.put(arrayLength.getKey(), length);
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
