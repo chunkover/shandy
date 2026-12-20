@@ -1281,6 +1281,8 @@ class SpirvIdReferencesTest {
     @Test
     void acceptsImageWriteWithParameterlessVolatileTexelOperand() {
         ByteBuffer code = module(9,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
@@ -1432,6 +1434,8 @@ class SpirvIdReferencesTest {
     @Test
     void rejectsMakeTexelAvailableOnImageRead() {
         ByteBuffer code = module(9,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
@@ -1448,6 +1452,8 @@ class SpirvIdReferencesTest {
     @Test
     void acceptsImageWriteWithTexelAvailabilityAndNonPrivateFlags() {
         ByteBuffer code = module(10,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
@@ -1483,6 +1489,8 @@ class SpirvIdReferencesTest {
     @Test
     void acceptsImageReadWithTexelVisibilityAndNonPrivateFlags() {
         ByteBuffer code = module(9,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
@@ -1496,8 +1504,27 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void acceptsNonPrivateTexelWithoutAvailabilityOrVisibilityOperand() {
+        ByteBuffer code = module(9,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 1, 7,
+                instruction(5, 99), 5, 6, 7, 1024);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsTexelAvailabilityWithoutNonPrivateFlag() {
         ByteBuffer code = module(9,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
