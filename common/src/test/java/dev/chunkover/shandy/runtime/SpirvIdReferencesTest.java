@@ -49,6 +49,42 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void acceptsForwardReferencedEntryPointInterfaceIds() {
+        ByteBuffer code = module(5,
+                instruction(2, 19), 1, // OpTypeVoid %1
+                instruction(3, 33), 2, 1, // OpTypeFunction %2 %1
+                instruction(5, 54), 1, 3, 0, 2, // OpFunction %3
+                instruction(6, 15), 5, 3, 0x6e69616d, 0, 4, // OpEntryPoint GLCompute %3 "main" %4
+                instruction(3, 22), 4, 32); // OpTypeFloat %4
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsUndefinedEntryPointInterfaceIds() {
+        ByteBuffer code = module(6,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 54), 1, 3, 0, 2,
+                instruction(6, 15), 5, 3, 0x6e69616d, 0, 5);
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsForwardReferencedExecutionModeIdOperands() {
+        ByteBuffer code = module(5,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 54), 1, 3, 0, 2,
+                instruction(5, 15), 5, 3, 0x6e69616d, 0,
+                instruction(4, 331), 3, 38, 4, // OpExecutionModeId %3 LocalSizeId %4
+                instruction(3, 22), 4, 32);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
                 instruction(4, 23), 2, 4, 4); // %4 equals the exclusive id bound
