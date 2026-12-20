@@ -43,6 +43,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> forwardPointerStorageClasses = new HashMap<>();
         Map<Integer, Integer> pointerStorageClasses = new HashMap<>();
         Map<Integer, Integer> resultTypes = new HashMap<>();
+        Map<Integer, Integer> pointerPointeeTypes = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
@@ -81,10 +82,17 @@ final class SpirvIdReferences {
             collectReferences(code, start, cursor, count, opcode, references, bound);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
                     forwardPointerStorageClasses, pointerStorageClasses);
+            if (opcode == 32) {
+                requireOperands(count, 4, opcode);
+                int pointerTypeId = word(code, start, cursor + 1);
+                int pointeeTypeId = word(code, start, cursor + 3);
+                pointerPointeeTypes.put(pointerTypeId, pointeeTypeId);
+            }
             cursor += count;
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
+        validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -109,6 +117,44 @@ final class SpirvIdReferences {
             if (!definitions.contains(id)) {
                 throw new IllegalArgumentException("Undefined SPIR-V ID reference " + id);
             }
+        }
+    }
+
+    private static void validatePointerOperations(ByteBuffer code, int start, int words,
+            Map<Integer, Integer> resultTypes, Map<Integer, Integer> pointerPointeeTypes) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 61) { // OpLoad
+                requireOperands(count, 4, opcode);
+                int resultTypeId = word(code, start, cursor + 1);
+                int pointerId = word(code, start, cursor + 3);
+                Integer pointerTypeId = resultTypes.get(pointerId);
+                Integer pointeeTypeId = pointerTypeId == null
+                        ? null : pointerPointeeTypes.get(pointerTypeId);
+                if (pointeeTypeId == null) {
+                    throw new IllegalArgumentException("SPIR-V OpLoad pointer operand must have a pointer type");
+                }
+                if (pointeeTypeId != resultTypeId) {
+                    throw new IllegalArgumentException("SPIR-V OpLoad result type does not match pointer pointee type");
+                }
+            } else if (opcode == 62) { // OpStore
+                requireOperands(count, 3, opcode);
+                int pointerId = word(code, start, cursor + 1);
+                int objectId = word(code, start, cursor + 2);
+                Integer pointerTypeId = resultTypes.get(pointerId);
+                Integer pointeeTypeId = pointerTypeId == null
+                        ? null : pointerPointeeTypes.get(pointerTypeId);
+                if (pointeeTypeId == null) {
+                    throw new IllegalArgumentException("SPIR-V OpStore pointer operand must have a pointer type");
+                }
+                Integer objectTypeId = resultTypes.get(objectId);
+                if (objectTypeId == null || !pointeeTypeId.equals(objectTypeId)) {
+                    throw new IllegalArgumentException("SPIR-V OpStore object type does not match pointer pointee type");
+                }
+            }
+            cursor += count;
         }
     }
 
