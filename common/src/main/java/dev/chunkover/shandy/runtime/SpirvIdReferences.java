@@ -65,6 +65,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> arrayLengthIds = new HashMap<>();
         Map<Integer, BigInteger> arrayLengths = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
+        Set<Integer> capabilities = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
@@ -166,6 +167,13 @@ final class SpirvIdReferences {
                     floatWidths.put(resultId, width);
                 }
             }
+            if (opcode == 17) { // OpCapability
+                requireOperands(count, 2, opcode);
+                if (count != 2) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpCapability");
+                }
+                capabilities.add(word(code, start, cursor + 1));
+            }
             collectReferences(code, start, cursor, count, opcode, references, bound);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
                     forwardPointerStorageClasses, pointerStorageClasses);
@@ -216,7 +224,7 @@ final class SpirvIdReferences {
                 structMembers, integerConstants, arrayLengths);
         validateImageOperations(code, start, words, resultTypes, typeOpcodes,
                 elementTypes, integerWidths, floatWidths, imageSampledTypes, imageParameters,
-                sampledImageImageTypes);
+                sampledImageImageTypes, capabilities);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -476,7 +484,7 @@ final class SpirvIdReferences {
             Map<Integer, Integer> elementTypes, Map<Integer, Integer> integerWidths,
             Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
-            Map<Integer, Integer> sampledImageImageTypes) {
+            Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -540,6 +548,13 @@ final class SpirvIdReferences {
                 }
                 int[] imageInfo = imageParameters.get(imageType);
                 int sampled = imageInfo[4];
+                int imageFormat = imageInfo[5];
+                if (imageFormat == 0 && imageInfo[0] != 6 && !capabilities.contains(6)
+                        && !(opcode == 98 && capabilities.contains(55))
+                        && !(opcode == 99 && capabilities.contains(56))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image access with Unknown format requires the matching storage-image capability or Kernel");
+                }
                 if (sampled != 0 && sampled != 2) {
                     throw new IllegalArgumentException(
                             "SPIR-V image read/write requires Sampled 0 or 2");
