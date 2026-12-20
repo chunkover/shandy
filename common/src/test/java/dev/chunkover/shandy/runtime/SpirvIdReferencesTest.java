@@ -426,9 +426,22 @@ class SpirvIdReferencesTest {
                 instruction(2, 248), 6,
                 instruction(2, 248), 7,
                 instruction(3, 247), 6, 0, // OpSelectionMerge %6 None
-                instruction(4, 246), 6, 7, 0, // OpLoopMerge %6 %7 None
+                instruction(5, 246), 6, 7, 8, 4, // OpLoopMerge %6 %7 DependencyLength 4
                 instruction(1, 56));
         assertDoesNotThrow(() -> SpirvIdReferences.validate(structuredControl));
+    }
+
+
+    @Test
+    void validatesLoopControlEnumerantParameters() {
+        ByteBuffer missingDependencyLength = module(8,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 54), 1, 3, 0, 2,
+                instruction(2, 248), 4,
+                instruction(4, 246), 5, 6, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingDependencyLength));
     }
 
     @Test
