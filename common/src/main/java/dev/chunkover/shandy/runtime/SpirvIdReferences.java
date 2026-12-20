@@ -981,9 +981,12 @@ final class SpirvIdReferences {
                 int dy = imageOperandIdAt(code, start, cursor, maskIndex, mask, grad, 1);
                 int dxType = resultTypes.getOrDefault(dx, 0);
                 int dyType = resultTypes.getOrDefault(dy, 0);
+                Integer dxComponent = numericComponentType(dxType, typeOpcodes, elementTypes);
+                Integer dyComponent = numericComponentType(dyType, typeOpcodes, elementTypes);
                 int expectedGradComponents = actualCoordinates - arrayed;
-                if (!isFloat32(numericComponentType(dxType, typeOpcodes, elementTypes), typeOpcodes, floatWidths)
-                        || !isFloat32(numericComponentType(dyType, typeOpcodes, elementTypes), typeOpcodes, floatWidths)
+                if (dxComponent == null || dyComponent == null
+                        || !isFloat32(dxComponent, typeOpcodes, floatWidths)
+                        || !isFloat32(dyComponent, typeOpcodes, floatWidths)
                         || vectorOrScalarComponents(dxType, typeOpcodes, typeCounts) != expectedGradComponents
                         || vectorOrScalarComponents(dyType, typeOpcodes, typeCounts) != expectedGradComponents) {
                     throw new IllegalArgumentException("SPIR-V Grad operands must be 32-bit floating-point values matching coordinate dimensions");
