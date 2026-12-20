@@ -59,7 +59,9 @@ final class SpirvIdReferences {
                 addId(definitions, resultId, bound, "result", opcode);
                 if (resultIndex == 2) {
                     requireOperands(count, 3, opcode);
-                    resultTypes.put(resultId, word(code, start, cursor + 1));
+                    int resultTypeId = word(code, start, cursor + 1);
+                    addId(references, resultTypeId, bound, "result type", opcode);
+                    resultTypes.put(resultId, resultTypeId);
                 }
                 if (opcode == 21) {
                     requireOperands(count, 4, opcode);
