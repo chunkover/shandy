@@ -69,6 +69,7 @@ final class SpirvIdReferences {
         Set<Integer> nullConstantIds = new HashSet<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         Set<Integer> capabilities = new HashSet<>();
+        int memoryModel = -1;
         List<Integer> typedResultTypeIds = new ArrayList<>();
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
@@ -191,6 +192,12 @@ final class SpirvIdReferences {
                 }
                 capabilities.add(word(code, start, cursor + 1));
             }
+            if (opcode == 14) { // OpMemoryModel
+                if (count != 3 || memoryModel != -1) {
+                    throw new IllegalArgumentException("Malformed or duplicate SPIR-V OpMemoryModel");
+                }
+                memoryModel = word(code, start, cursor + 2);
+            }
             collectReferences(code, start, cursor, count, opcode, references, bound);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
                     forwardPointerStorageClasses, pointerStorageClasses);
@@ -243,7 +250,8 @@ final class SpirvIdReferences {
         validateImageOperations(code, start, words, moduleVersion, resultTypes, typeOpcodes,
                 elementTypes, typeCounts, integerWidths, integerSignedness, floatWidths,
                 imageSampledTypes, imageParameters, sampledImageImageTypes, capabilities,
-                constantInstructionIds, arrayLengths, compositeConstantConstituents, nullConstantIds);
+                memoryModel, constantInstructionIds, arrayLengths,
+                compositeConstantConstituents, nullConstantIds);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -521,7 +529,8 @@ final class SpirvIdReferences {
             Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities,
-            Set<Integer> constantInstructionIds, Map<Integer, BigInteger> arrayLengths,
+            int memoryModel, Set<Integer> constantInstructionIds,
+            Map<Integer, BigInteger> arrayLengths,
             Map<Integer, List<Integer>> compositeConstantConstituents,
             Set<Integer> nullConstantIds) {
         for (int cursor = 5; cursor < words;) {
@@ -862,8 +871,9 @@ final class SpirvIdReferences {
                 int maskIndex = opcode == 98 ? 5 : 4;
                 int imageOperandMask = count == maskIndex ? 0 : word(code, start, cursor + maskIndex);
                 validateTexelImageOperands(code, start, cursor, count, maskIndex,
-                        opcode, imageOperandMask, imageInfo, moduleVersion, resultTypes,
-                        typeOpcodes, integerWidths, integerSignedness, elementTypes);
+                        opcode, imageOperandMask, imageInfo, moduleVersion, memoryModel,
+                        capabilities, resultTypes, typeOpcodes, integerWidths,
+                        integerSignedness, elementTypes);
                 if (opcode == 98) {
                     int resultType = word(code, start, cursor + 1);
                     Integer resultComponent = numericComponentType(
@@ -1260,7 +1270,8 @@ final class SpirvIdReferences {
 
     private static void validateTexelImageOperands(ByteBuffer code, int start,
             int cursor, int count, int maskIndex, int opcode, int mask,
-            int[] imageInfo, int moduleVersion, Map<Integer, Integer> resultTypes,
+            int[] imageInfo, int moduleVersion, int memoryModel,
+            Set<Integer> capabilities, Map<Integer, Integer> resultTypes,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
             Map<Integer, Integer> integerSignedness, Map<Integer, Integer> elementTypes) {
         if (count == maskIndex) {
@@ -1288,9 +1299,20 @@ final class SpirvIdReferences {
             throw new IllegalArgumentException(
                     "SPIR-V SignExtend and ZeroExtend require SPIR-V 1.4 or later");
         }
-        if ((mask & (nonPrivate | volatileTexel)) != 0 && moduleVersion < 0x00010500) {
-            throw new IllegalArgumentException(
-                    "SPIR-V NonPrivateTexel and VolatileTexel require SPIR-V 1.5 or later");
+        int vulkanMemoryOperands = makeAvailable | makeVisible | nonPrivate | volatileTexel;
+        if ((mask & vulkanMemoryOperands) != 0) {
+            if (moduleVersion < 0x00010500) {
+                throw new IllegalArgumentException(
+                        "SPIR-V Vulkan image memory operands require SPIR-V 1.5 or later");
+            }
+            if (memoryModel != 3) {
+                throw new IllegalArgumentException(
+                        "SPIR-V Vulkan image memory operands require the Vulkan memory model");
+            }
+            if (!capabilities.contains(5345)) {
+                throw new IllegalArgumentException(
+                        "SPIR-V Vulkan image memory operands require VulkanMemoryModel capability");
+            }
         }
         if ((mask & nontemporal) != 0 && moduleVersion < 0x00010600) {
             throw new IllegalArgumentException(
@@ -1308,11 +1330,6 @@ final class SpirvIdReferences {
         if (((mask & makeVisible) != 0) && writing) {
             throw new IllegalArgumentException(
                     "MakeTexelVisible is only valid with OpImageRead");
-        }
-        if ((mask & nonPrivate) != 0
-                && (mask & (makeAvailable | makeVisible)) == 0) {
-            throw new IllegalArgumentException(
-                    "NonPrivateTexel requires MakeTexelAvailable or MakeTexelVisible");
         }
         if ((mask & (makeAvailable | makeVisible)) != 0
                 && (mask & nonPrivate) == 0) {
