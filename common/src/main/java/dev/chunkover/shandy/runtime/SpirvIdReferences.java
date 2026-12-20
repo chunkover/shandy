@@ -44,6 +44,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> pointerStorageClasses = new HashMap<>();
         Map<Integer, Integer> resultTypes = new HashMap<>();
         Map<Integer, Integer> pointerPointeeTypes = new HashMap<>();
+        Map<Integer, Integer> pointerTypeStorageClasses = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
@@ -85,14 +86,17 @@ final class SpirvIdReferences {
             if (opcode == 32) {
                 requireOperands(count, 4, opcode);
                 int pointerTypeId = word(code, start, cursor + 1);
+                int storageClass = word(code, start, cursor + 2);
                 int pointeeTypeId = word(code, start, cursor + 3);
                 pointerPointeeTypes.put(pointerTypeId, pointeeTypeId);
+                pointerTypeStorageClasses.put(pointerTypeId, storageClass);
             }
             cursor += count;
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
-        validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes);
+        validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
+                pointerTypeStorageClasses, integerWidths);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -121,12 +125,39 @@ final class SpirvIdReferences {
     }
 
     private static void validatePointerOperations(ByteBuffer code, int start, int words,
-            Map<Integer, Integer> resultTypes, Map<Integer, Integer> pointerPointeeTypes) {
+            Map<Integer, Integer> resultTypes, Map<Integer, Integer> pointerPointeeTypes,
+            Map<Integer, Integer> pointerTypeStorageClasses, Map<Integer, Integer> integerWidths) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            if (opcode == 61) { // OpLoad
+            if (opcode == 65 || opcode == 66 || opcode == 67 || opcode == 70) {
+                requireOperands(count, opcode == 67 || opcode == 70 ? 5 : 4, opcode);
+                int resultId = word(code, start, cursor + 2);
+                int basePointerId = word(code, start, cursor + 3);
+                Integer resultPointerType = resultTypes.get(resultId);
+                Integer basePointerType = resultTypes.get(basePointerId);
+                Integer resultStorageClass = resultPointerType == null
+                        ? null : pointerTypeStorageClasses.get(resultPointerType);
+                Integer baseStorageClass = basePointerType == null
+                        ? null : pointerTypeStorageClasses.get(basePointerType);
+                if (resultStorageClass == null || baseStorageClass == null) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V access chain result and base must have pointer types");
+                }
+                if (!resultStorageClass.equals(baseStorageClass)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V access chain result pointer storage class must match its base");
+                }
+                if (opcode == 67 || opcode == 70) {
+                    int elementId = word(code, start, cursor + 4);
+                    Integer elementType = resultTypes.get(elementId);
+                    if (elementType == null || !integerWidths.containsKey(elementType)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V pointer access chain element must have an integer type");
+                    }
+                }
+            } else if (opcode == 61) { // OpLoad
                 requireOperands(count, 4, opcode);
                 int resultTypeId = word(code, start, cursor + 1);
                 int pointerId = word(code, start, cursor + 3);
