@@ -506,7 +506,54 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            if (opcode == 103) { // OpImageQuerySizeLod
+            if (opcode == 105) { // OpImageQueryLod
+                if (count != 5) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpImageQueryLod");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int sampledImageId = word(code, start, cursor + 3);
+                int coordinateId = word(code, start, cursor + 4);
+                Integer sampledImageType = resultTypes.get(sampledImageId);
+                if (!Integer.valueOf(27).equals(sampledImageType == null
+                        ? null : typeOpcodes.get(sampledImageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQueryLod requires an OpTypeSampledImage operand");
+                }
+                Integer imageType = sampledImageImageTypes.get(sampledImageType);
+                if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQueryLod sampled image has no valid image type");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                if (imageInfo[0] == 5 || imageInfo[0] == 6 || imageInfo[0] == 4173
+                        || imageInfo[3] != 0 || imageInfo[4] != 1) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQueryLod requires a non-buffer, non-MS sampled image");
+                }
+                Integer resultComponent = numericComponentType(
+                        resultType, typeOpcodes, elementTypes);
+                if (!Integer.valueOf(23).equals(typeOpcodes.get(resultType))
+                        || typeCounts.getOrDefault(resultType, 0) != 2
+                        || resultComponent == null || !isFloat32(resultComponent, typeOpcodes, floatWidths)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQueryLod result must be a two-component 32-bit float vector");
+                }
+                int coordinateType = resultTypes.getOrDefault(coordinateId, 0);
+                Integer coordinateComponent = numericComponentType(
+                        coordinateType, typeOpcodes, elementTypes);
+                if (coordinateComponent == null
+                        || !isFloat32(coordinateComponent, typeOpcodes, floatWidths)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQueryLod coordinate must use 32-bit floating-point components");
+                }
+                int expectedComponents = imageCoordinateComponents(imageInfo[0]) + imageInfo[2];
+                int actualComponents = Integer.valueOf(23).equals(typeOpcodes.get(coordinateType))
+                        ? typeCounts.getOrDefault(coordinateType, 0) : 1;
+                if (expectedComponents <= 0 || actualComponents != expectedComponents) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQueryLod coordinate dimension does not match the sampled image");
+                }
+            } else if (opcode == 103) { // OpImageQuerySizeLod
                 if (count != 5) {
                     throw new IllegalArgumentException("Malformed SPIR-V OpImageQuerySizeLod");
                 }
