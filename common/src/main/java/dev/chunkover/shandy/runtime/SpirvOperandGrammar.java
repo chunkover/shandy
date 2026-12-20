@@ -20,6 +20,7 @@ final class SpirvOperandGrammar {
         STRING,
         EXECUTION_MODEL,
         EXECUTION_MODE,
+        DECORATION,
         PAIR_ID_ID,
         PAIR_LITERAL_ID,
         PAIR_ID_LITERAL
@@ -59,6 +60,9 @@ final class SpirvOperandGrammar {
             // selected ExecutionMode enumerant in the pinned Khronos grammar.
             16, instruction(16, 1, ID, Operand.one(Kind.EXECUTION_MODE)),
             331, instruction(331, 1, ID, Operand.one(Kind.EXECUTION_MODE)),
+            // OpDecorate / OpMemberDecorate: target, optional member index, decoration.
+            71, instruction(71, 1, ID, Operand.one(Kind.DECORATION)),
+            72, instruction(72, 1, ID, LITERAL, Operand.one(Kind.DECORATION)),
             // OpGroupDecorate: decoration group, target IDs*
             74, instruction(74, 1, ID, Operand.many(Kind.ID)),
             // OpGroupMemberDecorate: group, (target ID, member literal)*
@@ -122,6 +126,8 @@ final class SpirvOperandGrammar {
                     "ExecutionModel", index, bound, references);
             case EXECUTION_MODE -> consumeEnum(code, start, cursor, count, opcode,
                     "ExecutionMode", index, bound, references);
+            case DECORATION -> consumeEnum(code, start, cursor, count, opcode,
+                    "Decoration", index, bound, references);
             case PAIR_ID_ID -> {
                 requireWords(index, count, 2, opcode);
                 addReference(word(code, start, cursor + index), bound, opcode, references);
@@ -147,35 +153,72 @@ final class SpirvOperandGrammar {
         int value = word(code, start, cursor + index);
         String[] parameters = SpirvOperandGrammarData.parameters(kind, value);
         if (parameters == null) {
-            throw malformed(opcode, "unknown " + kind + " enumerant " + value);
+            throw malformed(opcode, "unknown " + kind + " enumerant or bit mask " + value);
         }
 
         int next = index + 1;
         for (String parameter : parameters) {
-            if ("ExecutionMode".equals(kind) && opcode == 16 && "IdRef".equals(parameter)) {
+            char suffix = parameter.charAt(parameter.length() - 1);
+            String parameterKind = suffix == '?' || suffix == '*'
+                    ? parameter.substring(0, parameter.length() - 1) : parameter;
+            if ("ExecutionMode".equals(kind) && opcode == 16
+                    && "IdRef".equals(parameterKind)) {
                 throw malformed(opcode, "OpExecutionMode requires literal execution-mode parameters");
             }
             if ("ExecutionMode".equals(kind) && opcode == 331
-                    && !"IdRef".equals(parameter)) {
+                    && !"IdRef".equals(parameterKind)) {
                 throw malformed(opcode, "OpExecutionModeId requires ID execution-mode parameters");
             }
-            next = switch (parameter) {
-                case "IdRef" -> {
-                    requireWords(next, count, 1, opcode);
-                    addReference(word(code, start, cursor + next), bound, opcode, references);
-                    yield next + 1;
+
+            if (suffix == '*') {
+                while (next < count) {
+                    next = consumeOperandKind(code, start, cursor, count, opcode,
+                            parameterKind, next, bound, references);
                 }
-                case "LiteralInteger" -> {
-                    requireWords(next, count, 1, opcode);
-                    yield next + 1;
+            } else if (suffix == '?') {
+                if (next < count) {
+                    next = consumeOperandKind(code, start, cursor, count, opcode,
+                            parameterKind, next, bound, references);
                 }
-                case "NamedMaximumNumberOfRegisters" -> consumeEnum(code, start, cursor,
-                        count, opcode, parameter, next, bound, references);
-                default -> throw malformed(opcode,
-                        "unsupported " + kind + " parameter kind " + parameter);
-            };
+            } else {
+                next = consumeOperandKind(code, start, cursor, count, opcode,
+                        parameterKind, next, bound, references);
+            }
         }
         return next;
+    }
+
+    private static int consumeOperandKind(ByteBuffer code, int start, int cursor, int count,
+            int opcode, String kind, int index, int bound, List<Integer> references) {
+        String category = SpirvOperandGrammarData.category(kind);
+        if (category == null) throw malformed(opcode, "unknown operand kind " + kind);
+        return switch (category) {
+            case "Id" -> {
+                requireWords(index, count, 1, opcode);
+                addReference(word(code, start, cursor + index), bound, opcode, references);
+                yield index + 1;
+            }
+            case "Literal" -> {
+                if ("LiteralString".equals(kind)) {
+                    yield consumeString(code, start, cursor, count, opcode, index);
+                }
+                requireWords(index, count, 1, opcode);
+                yield index + 1;
+            }
+            case "ValueEnum", "BitEnum" ->
+                consumeEnum(code, start, cursor, count, opcode, kind, index, bound, references);
+            case "Composite" -> {
+                String[] bases = SpirvOperandGrammarData.composite(kind);
+                if (bases == null) throw malformed(opcode, "missing composite definition " + kind);
+                int next = index;
+                for (String base : bases) {
+                    next = consumeOperandKind(code, start, cursor, count, opcode,
+                            base, next, bound, references);
+                }
+                yield next;
+            }
+            default -> throw malformed(opcode, "unsupported operand category " + category);
+        };
     }
 
     private static int consumeString(ByteBuffer code, int start, int cursor, int count,
