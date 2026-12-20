@@ -485,4 +485,17 @@ class SpirvIdReferencesTest {
 
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
+
+    @Test
+    void validatesInBoundsPointerAccessChainUsingItsDistinctOpcode() {
+        ByteBuffer code = module(10,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 21), 4, 32, 0,
+                instruction(4, 43), 4, 5, 0,
+                instruction(6, 70), 2, 6, 3, 5, 5);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
 }
