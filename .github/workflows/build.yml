@@ -85,3 +85,12 @@ jobs:
 
       - name: Verify NeoForge client launch task
         run: ./gradlew :neoforge:runClient --dry-run
+
+      - name: Upload JUnit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-test-reports
+          path: "**/build/test-results/test/*.xml"
+          if-no-files-found: ignore
+          retention-days: 7
