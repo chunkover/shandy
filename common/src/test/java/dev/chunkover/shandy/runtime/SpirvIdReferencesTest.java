@@ -812,4 +812,30 @@ class SpirvIdReferencesTest {
                 instruction(6, 67), 9, 10, 6, 7, 8);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
+
+    @Test
+    void rejectsVectorWithNonScalarComponentType() {
+        ByteBuffer code = module(8,
+                instruction(3, 22), 1, 32,
+                instruction(4, 23), 2, 1, 2,
+                instruction(4, 23), 3, 2, 3);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsMatrixWithIntegerColumnComponents() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 23), 2, 1, 2,
+                instruction(4, 24), 3, 2, 2);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsVectorWithInvalidComponentCount() {
+        ByteBuffer code = module(6,
+                instruction(3, 22), 1, 32,
+                instruction(4, 23), 2, 1, 1);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
 }
