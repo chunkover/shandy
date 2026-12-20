@@ -318,7 +318,7 @@ final class SpirvIdReferences {
                 }
                 if ((dim == 6 || dim == 4173) && (sampled != 2 || format != 0)) {
                     throw new IllegalArgumentException(
-                            "SPIR-V SubpassData images require Sampled=2 and Unknown format");
+                            "SPIR-V SubpassData and TileImageDataEXT images require Sampled=2 and Unknown format");
                 }
                 if (dim == 4173 && sampledOpcode == 19) {
                     throw new IllegalArgumentException(
