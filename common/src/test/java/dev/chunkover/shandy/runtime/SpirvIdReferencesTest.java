@@ -1014,4 +1014,138 @@ class SpirvIdReferencesTest {
                 instruction(9, 25), 2, 1, 4173, 0, 0, 0, 2, 0);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
     }
+    @Test
+    void acceptsSampledImageBuiltFromMatchingImageAndSamplerObjects() {
+        ByteBuffer code = module(9,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 0,
+                instruction(2, 26), 3,
+                instruction(3, 27), 4, 2,
+                instruction(3, 1), 2, 5,
+                instruction(3, 1), 3, 6,
+                instruction(5, 86), 4, 7, 5, 6);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsSampledImageBuiltWithNonSamplerObject() {
+        ByteBuffer code = module(8,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 0,
+                instruction(3, 27), 3, 2,
+                instruction(3, 1), 2, 4,
+                instruction(3, 1), 1, 5,
+                instruction(5, 86), 3, 6, 4, 5);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageReadWithMatchingStorageImageAndCoordinateTypes() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(5, 98), 2, 7, 5, 6);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageReadFromSampledOnlyImage() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 1, 0,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(5, 98), 2, 7, 5, 6);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageReadWithMismatchedResultComponentType() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(5, 98), 1, 7, 5, 6);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageWriteWithMatchingStorageImageAndTexelTypes() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 2, 7,
+                instruction(4, 99), 5, 6, 7);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageWriteWithMismatchedTexelComponentType() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 1, 7,
+                instruction(4, 99), 5, 6, 7);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageWriteToSubpassDataImage() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 6, 0, 0, 0, 2, 0,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 2, 7,
+                instruction(4, 99), 5, 6, 7);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageCoordinatesWithUnsupportedScalarWidth() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 64, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(5, 98), 2, 7, 5, 6);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
 }
