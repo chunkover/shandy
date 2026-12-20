@@ -178,7 +178,7 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
-        validateAggregateTypes(typeOpcodes, typeCounts, elementTypes, floatTypes);
+        validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,\n                structMembers, pointerPointeeTypes);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
@@ -209,9 +209,11 @@ final class SpirvIdReferences {
         }
     }
 
-    private static void validateAggregateTypes(Map<Integer, Integer> typeOpcodes,
-            Map<Integer, Integer> typeCounts, Map<Integer, Integer> elementTypes,
-            Set<Integer> floatTypes) {
+    private static void validateAggregateTypes(Set<Integer> typeDefinitions,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> typeCounts,
+            Map<Integer, Integer> elementTypes, Set<Integer> floatTypes,
+            Map<Integer, List<Integer>> structMembers,
+            Map<Integer, Integer> pointerPointeeTypes) {
         for (Map.Entry<Integer, Integer> type : typeOpcodes.entrySet()) {
             int typeId = type.getKey();
             int opcode = type.getValue();
@@ -241,7 +243,25 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V matrix column count must be between two and four");
                 }
+            } else if (opcode == 28 || opcode == 29) { // OpTypeArray / OpTypeRuntimeArray
+                requireTypeReference(typeDefinitions, elementTypes.get(typeId),
+                        "SPIR-V array element must be a type");
+            } else if (opcode == 30) { // OpTypeStruct
+                for (int memberType : structMembers.getOrDefault(typeId, List.of())) {
+                    requireTypeReference(typeDefinitions, memberType,
+                            "SPIR-V struct member must reference a type");
+                }
+            } else if (opcode == 32) { // OpTypePointer
+                requireTypeReference(typeDefinitions, pointerPointeeTypes.get(typeId),
+                        "SPIR-V pointer pointee must reference a type");
             }
+        }
+    }
+
+    private static void requireTypeReference(Set<Integer> typeDefinitions, Integer typeId,
+            String message) {
+        if (typeId == null || !typeDefinitions.contains(typeId)) {
+            throw new IllegalArgumentException(message);
         }
     }
 
