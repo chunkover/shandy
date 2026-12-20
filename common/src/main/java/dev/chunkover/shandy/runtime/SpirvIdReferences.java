@@ -120,13 +120,6 @@ final class SpirvIdReferences {
             case 39 -> reference(code, start, cursor, count, 1, opcode, references, bound);
             case 1, 41, 42, 43, 44, 45, 46, 48, 49, 50 ->
                 reference(code, start, cursor, count, 1, opcode, references, bound);
-            case 12 -> {
-                reference(code, start, cursor, count, 1, opcode, references, bound);
-                reference(code, start, cursor, count, 3, opcode, references, bound);
-                for (int index = 5; index < count; index++) {
-                    reference(code, start, cursor, count, index, opcode, references, bound);
-                }
-            }
             case 54 -> {
                 reference(code, start, cursor, count, 1, opcode, references, bound);
                 reference(code, start, cursor, count, 4, opcode, references, bound);
@@ -155,43 +148,6 @@ final class SpirvIdReferences {
                 reference(code, start, cursor, count, 1, opcode, references, bound);
                 reference(code, start, cursor, count, 3, opcode, references, bound);
                 for (int index = 4; index < count; index++) {
-                    reference(code, start, cursor, count, index, opcode, references, bound);
-                }
-            }
-            case 15 -> collectEntryPointReferences(code, start, cursor, count, references, bound);
-            case 331 -> {
-                reference(code, start, cursor, count, 1, opcode, references, bound);
-                for (int index = 3; index < count; index++) {
-                    reference(code, start, cursor, count, index, opcode, references, bound);
-                }
-            }
-            case 74 -> {
-                reference(code, start, cursor, count, 1, opcode, references, bound);
-                for (int index = 2; index < count; index++) {
-                    reference(code, start, cursor, count, index, opcode, references, bound);
-                }
-            }
-            case 75 -> {
-                if (count < 4 || ((count - 2) & 1) != 0) {
-                    throw new IllegalArgumentException("Malformed SPIR-V OpGroupMemberDecorate pairs");
-                }
-                reference(code, start, cursor, count, 1, opcode, references, bound);
-                for (int index = 2; index < count; index += 2) {
-                    reference(code, start, cursor, count, index, opcode, references, bound);
-                }
-            }
-            case 245 -> {
-                if (count < 5 || ((count - 3) & 1) != 0) {
-                    throw new IllegalArgumentException("Malformed SPIR-V OpPhi operand pairs");
-                }
-                reference(code, start, cursor, count, 1, opcode, references, bound);
-                for (int index = 3; index < count; index++) {
-                    reference(code, start, cursor, count, index, opcode, references, bound);
-                }
-            }
-            case 249 -> reference(code, start, cursor, count, 1, opcode, references, bound);
-            case 250 -> {
-                for (int index = 1; index <= 3; index++) {
                     reference(code, start, cursor, count, index, opcode, references, bound);
                 }
             }
@@ -259,37 +215,6 @@ final class SpirvIdReferences {
                 throw new IllegalArgumentException("SPIR-V forward pointer storage class mismatch for id "
                         + declaration.getKey());
             }
-        }
-    }
-
-    private static void collectEntryPointReferences(ByteBuffer code, int start, int cursor,
-            int count, List<Integer> references, int bound) {
-        if (count < 4) throw new IllegalArgumentException("Malformed SPIR-V OpEntryPoint");
-        reference(code, start, cursor, count, 2, 15, references, bound);
-
-        // The name is a null-terminated byte string packed into 32-bit words.
-        int stringWord = 3;
-        boolean terminated = false;
-        while (stringWord < count && !terminated) {
-            int packed = word(code, start, cursor + stringWord);
-            for (int byteIndex = 0; byteIndex < Integer.BYTES; byteIndex++) {
-                int value = (packed >>> (byteIndex * Byte.SIZE)) & 0xff;
-                if (value == 0) {
-                    int paddingMask = -1 << ((byteIndex + 1) * Byte.SIZE);
-                    if (byteIndex < Integer.BYTES - 1 && (packed & paddingMask) != 0) {
-                        throw new IllegalArgumentException("Non-zero padding in SPIR-V OpEntryPoint name");
-                    }
-                    terminated = true;
-                    break;
-                }
-            }
-            stringWord++;
-        }
-        if (!terminated) throw new IllegalArgumentException("Unterminated SPIR-V OpEntryPoint name");
-
-        // Interface IDs may legally be forward references.
-        for (int index = stringWord; index < count; index++) {
-            reference(code, start, cursor, count, index, 15, references, bound);
         }
     }
 
