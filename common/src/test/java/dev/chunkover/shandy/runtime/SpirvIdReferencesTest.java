@@ -405,6 +405,32 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(undefinedScope));
     }
 
+
+    @Test
+    void validatesFunctionAndStructuredControlFlowInstructions() {
+        ByteBuffer function = module(10,
+                instruction(2, 19), 1, // OpTypeVoid %1
+                instruction(3, 33), 2, 1, // OpTypeFunction %2 %1
+                instruction(5, 54), 1, 3, 0, 2, // OpFunction %1 %3 None %2
+                instruction(2, 248), 4, // OpLabel %4
+                instruction(4, 57), 1, 5, 3, // OpFunctionCall %1 %5 %3
+                instruction(2, 254), 5, // OpReturnValue %5
+                instruction(1, 56)); // OpFunctionEnd
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(function));
+
+        ByteBuffer structuredControl = module(10,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 54), 1, 3, 0, 2,
+                instruction(2, 248), 4,
+                instruction(2, 248), 6,
+                instruction(2, 248), 7,
+                instruction(3, 247), 6, 0, // OpSelectionMerge %6 None
+                instruction(4, 246), 6, 7, 0, // OpLoopMerge %6 %7 None
+                instruction(1, 56));
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(structuredControl));
+    }
+
     @Test
     void rejectsOutOfBoundReference() {
         ByteBuffer code = module(4,
