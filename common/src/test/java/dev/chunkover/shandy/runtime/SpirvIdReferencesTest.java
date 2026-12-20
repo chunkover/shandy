@@ -10,9 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SpirvIdReferencesTest {
     private static ByteBuffer module(int bound, int... instructions) {
+        return moduleWithVersion(0x00010600, bound, instructions);
+    }
+
+    private static ByteBuffer moduleWithVersion(int version, int bound, int... instructions) {
         ByteBuffer code = ByteBuffer.allocateDirect((5 + instructions.length) * Integer.BYTES)
                 .order(ByteOrder.LITTLE_ENDIAN)
-                .putInt(0x07230203).putInt(0x00010600).putInt(0).putInt(bound).putInt(0);
+                .putInt(0x07230203).putInt(version).putInt(0).putInt(bound).putInt(0);
         for (int word : instructions) code.putInt(word);
         return code.flip();
     }
@@ -899,5 +903,82 @@ class SpirvIdReferencesTest {
                 instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 0,
                 instruction(3, 27), 3, 2);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageWithOutOfRangeDepthAndBooleanOperands() {
+        ByteBuffer invalidDepth = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 3, 0, 0, 1, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidDepth));
+
+        ByteBuffer invalidArrayed = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 2, 0, 1, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidArrayed));
+
+        ByteBuffer invalidMultisampled = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 2, 1, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidMultisampled));
+
+        ByteBuffer invalidSampled = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 3, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidSampled));
+    }
+
+    @Test
+    void validatesOptionalImageAccessQualifier() {
+        ByteBuffer valid = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 1);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer invalid = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalid));
+    }
+
+    @Test
+    void enforcesSubpassDataImageConstraints() {
+        ByteBuffer invalidSampled = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 6, 0, 0, 0, 1, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidSampled));
+
+        ByteBuffer invalidFormat = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 6, 0, 0, 0, 2, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidFormat));
+
+        ByteBuffer valid = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 6, 0, 0, 0, 2, 0);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+    }
+
+    @Test
+    void appliesBufferSampledImageRestrictionOnlyInSpirv16() {
+        ByteBuffer bufferImage = moduleWithVersion(0x00010500, 4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 5, 0, 0, 0, 1, 0,
+                instruction(3, 27), 3, 2);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(bufferImage));
+
+        ByteBuffer bufferImage16 = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 5, 0, 0, 0, 1, 0,
+                instruction(3, 27), 3, 2);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(bufferImage16));
     }
 }
