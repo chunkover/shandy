@@ -1766,6 +1766,22 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsImageFetchConstOffsetWithWrongIntegerVectorShape() {
+        ByteBuffer code = module(11,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 23), 2, 1, 2,
+                instruction(4, 23), 8, 1, 4,
+                instruction(9, 25), 4, 1, 1, 0, 0, 0, 1, 0,
+                instruction(3, 1), 4, 5,
+                instruction(3, 1), 2, 6,
+                instruction(4, 43), 1, 9, 0,
+                instruction(6, 95), 8, 10, 5, 6, 0x8, 9);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsImageFetchWithFloatingPointCoordinates() {
         ByteBuffer code = module(13,
                 instruction(4, 21), 1, 32, 1,
