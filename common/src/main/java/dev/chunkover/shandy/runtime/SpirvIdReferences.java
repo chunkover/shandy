@@ -506,7 +506,38 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            if (opcode == 100) { // OpImage
+            if (opcode == 104) { // OpImageQuerySize
+                if (count != 4) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpImageQuerySize");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int imageId = word(code, start, cursor + 3);
+                Integer imageType = resultTypes.get(imageId);
+                if (!Integer.valueOf(25).equals(imageType == null ? null : typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQuerySize operand must have OpTypeImage");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                int expectedComponents = imageCoordinateComponents(imageInfo[0]);
+                if (expectedComponents <= 0) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQuerySize does not support this image dimension");
+                }
+                expectedComponents += imageInfo[2];
+                Integer resultComponent = numericComponentType(resultType, typeOpcodes, elementTypes);
+                if (resultComponent == null
+                        || !Integer.valueOf(21).equals(typeOpcodes.get(resultComponent))
+                        || !Integer.valueOf(32).equals(integerWidths.get(resultComponent))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQuerySize result must use 32-bit integer components");
+                }
+                int actualComponents = Integer.valueOf(23).equals(typeOpcodes.get(resultType))
+                        ? typeCounts.getOrDefault(resultType, 0) : 1;
+                if (actualComponents != expectedComponents) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageQuerySize result component count does not match image Dim and Arrayed");
+                }
+            } else if (opcode == 100) { // OpImage
                 if (count != 4) {
                     throw new IllegalArgumentException("Malformed SPIR-V OpImage");
                 }
