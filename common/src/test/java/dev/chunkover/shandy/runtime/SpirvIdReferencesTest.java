@@ -174,6 +174,24 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsIdExecutionModeParametersInLiteralInstruction() {
+        ByteBuffer code = module(5,
+                instruction(2, 19), 1,
+                instruction(5, 16), 1, 38, 2, 3); // LocalSizeId is not a literal mode
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsLiteralExecutionModeParametersInIdInstruction() {
+        ByteBuffer code = module(2,
+                instruction(2, 19), 1,
+                instruction(6, 331), 1, 17, 8, 4, 2); // LocalSize is not an ID mode
+
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void rejectsExecutionModeIdWithMissingIdParameters() {
         ByteBuffer code = module(4,
                 instruction(2, 19), 1,
