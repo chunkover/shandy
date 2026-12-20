@@ -52,27 +52,27 @@ final class SpirvOperandGrammar {
     private static final Operand ID = Operand.one(Kind.ID);
     private static final Operand LITERAL = Operand.one(Kind.LITERAL);
     private static final Operand STRING = Operand.one(Kind.STRING);
-    private static final Map<Integer, Instruction> INSTRUCTIONS = Map.of(
+    private static final Map<Integer, Instruction> INSTRUCTIONS = Map.ofEntries(
             // OpEntryPoint: ExecutionModel, EntryPoint function, name, interface IDs*
-            15, instruction(15, 1, Operand.one(Kind.EXECUTION_MODEL), ID, STRING, Operand.many(Kind.ID)),
+            Map.entry(15, instruction(15, 1, Operand.one(Kind.EXECUTION_MODEL), ID, STRING, Operand.many(Kind.ID))),
             // OpExtInst: result type/result ID are followed by set, instruction, operands*
-            12, instruction(12, 3, ID, LITERAL, Operand.many(Kind.ID)),
+            Map.entry(12, instruction(12, 3, ID, LITERAL, Operand.many(Kind.ID))),
             // OpExecutionMode / OpExecutionModeId: enum parameters come from the
             // selected ExecutionMode enumerant in the pinned Khronos grammar.
-            16, instruction(16, 1, ID, Operand.one(Kind.EXECUTION_MODE)),
-            331, instruction(331, 1, ID, Operand.one(Kind.EXECUTION_MODE)),
+            Map.entry(16, instruction(16, 1, ID, Operand.one(Kind.EXECUTION_MODE))),
+            Map.entry(331, instruction(331, 1, ID, Operand.one(Kind.EXECUTION_MODE))),
             // OpDecorate / OpMemberDecorate: target, optional member index, decoration.
-            71, instruction(71, 1, ID, Operand.one(Kind.DECORATION)),
-            72, instruction(72, 1, ID, LITERAL, Operand.one(Kind.DECORATION)),
+            Map.entry(71, instruction(71, 1, ID, Operand.one(Kind.DECORATION))),
+            Map.entry(72, instruction(72, 1, ID, LITERAL, Operand.one(Kind.DECORATION))),
             // OpGroupDecorate: decoration group, target IDs*
-            74, instruction(74, 1, ID, Operand.many(Kind.ID)),
+            Map.entry(74, instruction(74, 1, ID, Operand.many(Kind.ID))),
             // OpGroupMemberDecorate: group, (target ID, member literal)*
-            75, instruction(75, 1, ID, Operand.many(Kind.PAIR_ID_LITERAL)),
+            Map.entry(75, instruction(75, 1, ID, Operand.many(Kind.PAIR_ID_LITERAL))),
             // OpPhi: (value ID, parent block ID)+
-            245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID)),
+            Map.entry(245, instruction(245, 3, Operand.many(Kind.PAIR_ID_ID))),
             // OpBranch and OpBranchConditional.
-            249, instruction(249, 1, ID),
-            250, instruction(250, 1, ID, ID, ID, Operand.optional(Kind.PAIR_LITERAL_LITERAL))
+            Map.entry(249, instruction(249, 1, ID)),
+            Map.entry(250, instruction(250, 1, ID, ID, ID, Operand.optional(Kind.PAIR_LITERAL_LITERAL)))
     );
 
     private SpirvOperandGrammar() {}
