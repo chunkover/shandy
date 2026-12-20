@@ -506,14 +506,10 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            if (opcode >= 87 && opcode <= 94) { // OpImageSample* family
+            if (opcode >= 87 && opcode <= 94) {
                 validateImageSample(code, start, cursor, count, opcode, resultTypes,
-                        typeOpcodes, elementTypes, typeCounts, floatWidths,
-                        imageParameters, imageSampledTypes, sampledImageImageTypes);
-            } else if (opcode >= 87 && opcode <= 94) {
-                validateImageSample(code, start, cursor, count, opcode, resultTypes,
-                        typeOpcodes, elementTypes, typeCounts, floatWidths,
-                        imageSampledTypes, imageParameters, sampledImageImageTypes);
+                        typeOpcodes, elementTypes, typeCounts, integerWidths, floatWidths,
+                        imageSampledTypes, imageParameters, sampledImageImageTypes, capabilities);
             } else if (opcode == 96 || opcode == 97) { // OpImageGather / OpImageDrefGather
                 if (count < 6) throw new IllegalArgumentException("Malformed SPIR-V image gather instruction");
                 int resultType = word(code, start, cursor + 1);
@@ -865,23 +861,18 @@ final class SpirvIdReferences {
     private static void validateImageSample(ByteBuffer code, int start, int cursor,
             int count, int opcode, Map<Integer, Integer> resultTypes,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
-            Map<Integer, Integer> typeCounts, Map<Integer, Integer> floatWidths,
-            Map<Integer, int[]> imageParameters, Map<Integer, Integer> imageSampledTypes,
-            Map<Integer, Integer> sampledImageImageTypes) {
+            Map<Integer, Integer> typeCounts, Map<Integer, Integer> integerWidths,
+            Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
+            Map<Integer, int[]> imageParameters, Map<Integer, Integer> sampledImageImageTypes,
+            Set<Integer> capabilities) {
         boolean dref = opcode == 89 || opcode == 90 || opcode == 93 || opcode == 94;
         boolean projected = opcode >= 91;
         boolean explicit = opcode == 88 || opcode == 90 || opcode == 92 || opcode == 94;
-        int sampledImageIndex = 3;
-        int coordinateIndex = 4;
-        int drefIndex = 5;
-        int operandMaskIndex = dref ? 6 : 5;
-        int minimumCount = operandMaskIndex;
-        if (count < minimumCount || (explicit && count == minimumCount)) {
+        int maskIndex = dref ? 6 : 5;
+        if (count < maskIndex || (explicit && count == maskIndex)) {
             throw new IllegalArgumentException("Malformed SPIR-V OpImageSample instruction");
         }
-        int sampledImageId = word(code, start, cursor + sampledImageIndex);
-        int coordinateId = word(code, start, cursor + coordinateIndex);
-        Integer sampledImageType = resultTypes.get(sampledImageId);
+        Integer sampledImageType = resultTypes.get(word(code, start, cursor + 3));
         if (!Integer.valueOf(27).equals(sampledImageType == null
                 ? null : typeOpcodes.get(sampledImageType))) {
             throw new IllegalArgumentException("SPIR-V OpImageSample requires an OpTypeSampledImage operand");
@@ -890,130 +881,134 @@ final class SpirvIdReferences {
         if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType))) {
             throw new IllegalArgumentException("SPIR-V OpImageSample has an invalid image type");
         }
-        int[] imageInfo = imageParameters.get(imageType);
-        if (imageInfo[0] == 5 || imageInfo[0] == 6 || imageInfo[0] == 4173
-                || imageInfo[3] != 0 || imageInfo[4] != 1) {
-            throw new IllegalArgumentException("SPIR-V OpImageSample requires a non-buffer, non-MS sampled image");
+        int[] info = imageParameters.get(imageType);
+        int dim = info[0];
+        int arrayed = info[2];
+        if (dim == 5 || dim == 6 || dim == 4173 || info[3] != 0
+                || (info[4] != 0 && info[4] != 1)) {
+            throw new IllegalArgumentException("SPIR-V OpImageSample requires a non-buffer, non-subpass, non-multisampled sampled image");
+        }
+        if (projected && ((dim != 0 && dim != 1 && dim != 2 && dim != 4) || arrayed != 0)) {
+            throw new IllegalArgumentException("SPIR-V projected sampling requires a non-arrayed 1D, 2D, 3D, or Rect image");
         }
         int sampledType = imageSampledTypes.get(imageType);
-        if (!isFloat32(sampledType, typeOpcodes, floatWidths)) {
-            throw new IllegalArgumentException("SPIR-V OpImageSample requires a 32-bit floating-point sampled type");
-        }
-        int coordinateType = resultTypes.getOrDefault(coordinateId, 0);
+        int coordinateType = resultTypes.getOrDefault(word(code, start, cursor + 4), 0);
         Integer coordinateComponent = numericComponentType(coordinateType, typeOpcodes, elementTypes);
         if (coordinateComponent == null || !isFloat32(coordinateComponent, typeOpcodes, floatWidths)) {
             throw new IllegalArgumentException("SPIR-V OpImageSample coordinates must use 32-bit floating-point components");
         }
-        int expectedCoordinates = imageCoordinateComponents(imageInfo[0]) + imageInfo[2]
-                + (projected ? 1 : 0);
-        int actualCoordinates = Integer.valueOf(23).equals(typeOpcodes.get(coordinateType))
-                ? typeCounts.getOrDefault(coordinateType, 0) : 1;
-        if (expectedCoordinates <= 0 || actualCoordinates != expectedCoordinates) {
-            throw new IllegalArgumentException("SPIR-V OpImageSample coordinate dimension does not match image Dim and Arrayed");
+        int spatialComponents = imageCoordinateComponents(dim);
+        int requiredCoordinates = spatialComponents + (projected ? 1 : arrayed);
+        int actualCoordinates = vectorOrScalarComponents(coordinateType, typeOpcodes, typeCounts);
+        if (requiredCoordinates <= 0 || actualCoordinates < requiredCoordinates
+                || (projected && !Integer.valueOf(23).equals(typeOpcodes.get(coordinateType)))) {
+            throw new IllegalArgumentException("SPIR-V OpImageSample coordinate dimension is too small or invalid");
         }
         int resultType = word(code, start, cursor + 1);
         if (dref) {
-            if (imageInfo[1] != 1 || !isFloat32(resultType, typeOpcodes, floatWidths)) {
-                throw new IllegalArgumentException("SPIR-V depth-reference sampling requires a depth image and 32-bit float result");
-            }
-            int drefType = resultTypes.getOrDefault(word(code, start, cursor + drefIndex), 0);
-            if (!isFloat32(drefType, typeOpcodes, floatWidths)) {
-                throw new IllegalArgumentException("SPIR-V OpImageSample Dref must be a 32-bit floating-point scalar");
+            int drefType = resultTypes.getOrDefault(word(code, start, cursor + 5), 0);
+            if (!isFloat32(drefType, typeOpcodes, floatWidths)
+                    || resultType != sampledType || !isFloat32(resultType, typeOpcodes, floatWidths)) {
+                throw new IllegalArgumentException("SPIR-V depth-reference sampling requires matching 32-bit floating-point Dref and scalar result types");
             }
         } else {
             Integer resultComponent = numericComponentType(resultType, typeOpcodes, elementTypes);
             if (!Integer.valueOf(23).equals(typeOpcodes.get(resultType))
-                    || typeCounts.getOrDefault(resultType, 0) != 4
-                    || resultComponent == null || !resultComponent.equals(sampledType)) {
+                    || typeCounts.getOrDefault(resultType, 0) != 4 || resultComponent == null
+                    || (sampledType != 19 && !Integer.valueOf(sampledType).equals(resultComponent))) {
                 throw new IllegalArgumentException("SPIR-V OpImageSample result must be a four-component vector matching the sampled type");
             }
         }
-        int mask = count == operandMaskIndex ? 0 : word(code, start, cursor + operandMaskIndex);
-        int allowed = explicit ? (0x2 | 0x4 | 0x8 | 0x10 | 0x20 | 0x80)
-                : (0x1 | 0x8 | 0x10 | 0x20 | 0x80);
-        if ((mask & ~allowed) != 0 || (explicit && mask == 0)
-                || (!explicit && (mask & (0x2 | 0x4)) != 0)
-                || (explicit && Integer.bitCount(mask & (0x2 | 0x4)) != 1)) {
+
+        int mask = count == maskIndex ? 0 : word(code, start, cursor + maskIndex);
+        int lod = 0x2, grad = 0x4, bias = 0x1, constOffset = 0x8, offset = 0x10, minLod = 0x80;
+        int allowed = explicit ? (lod | grad | constOffset | offset | minLod)
+                : (bias | constOffset | offset | minLod);
+        if ((mask & ~allowed) != 0 || (explicit && Integer.bitCount(mask & (lod | grad)) != 1)
+                || (!explicit && (mask & (lod | grad)) != 0)
+                || ((mask & minLod) != 0 && (mask & lod) != 0)
+                || Integer.bitCount(mask & (constOffset | offset)) > 1) {
             throw new IllegalArgumentException("SPIR-V OpImageSample has invalid Image Operands for its LOD mode");
         }
-        if (count > operandMaskIndex) {
+        if (count > maskIndex) {
             String[] parameters = SpirvOperandGrammarData.parameters("ImageOperands", mask);
             if (parameters == null) {
                 throw new IllegalArgumentException("SPIR-V OpImageSample has unknown Image Operands");
             }
-            int expected = operandMaskIndex + 1;
+            int payload = maskIndex + 1;
             for (String parameter : parameters) {
-                String category = SpirvOperandGrammarData.category(parameter);
-                if ("Id".equals(category)) {
-                    requireOperands(count, expected + 1, opcode);
-                    int id = word(code, start, cursor + expected);
-                    if (id <= 0) throw new IllegalArgumentException("Invalid SPIR-V image operand ID");
-                } else if (!"Literal".equals(category)) {
-                    throw new IllegalArgumentException("Unsupported SPIR-V Image Operands parameter kind " + parameter);
+                if (!"Id".equals(SpirvOperandGrammarData.category(parameter))) {
+                    throw new IllegalArgumentException("Unsupported SPIR-V sampling operand parameter " + parameter);
                 }
-                expected++;
+                requireOperands(count, payload + 1, opcode);
+                payload++;
             }
-            if (count != expected) {
+            if (count != payload) {
                 throw new IllegalArgumentException("Malformed SPIR-V OpImageSample Image Operands");
+            }
+            if ((mask & (bias | lod | minLod)) != 0) {
+                int bit = (mask & bias) != 0 ? bias : (mask & lod) != 0 ? lod : minLod;
+                int id = imageOperandId(code, start, cursor, maskIndex, mask, bit);
+                int type = resultTypes.getOrDefault(id, 0);
+                if (!isFloat32(type, typeOpcodes, floatWidths)) {
+                    throw new IllegalArgumentException("SPIR-V Bias, Lod, and MinLod operands must be 32-bit floating-point scalars");
+                }
+            }
+            if ((mask & grad) != 0) {
+                int dx = imageOperandIdAt(code, start, cursor, maskIndex, mask, grad, 0);
+                int dy = imageOperandIdAt(code, start, cursor, maskIndex, mask, grad, 1);
+                int dxType = resultTypes.getOrDefault(dx, 0);
+                int dyType = resultTypes.getOrDefault(dy, 0);
+                int expectedGradComponents = spatialComponents + (projected ? 1 : 0);
+                if (!isFloat32(numericComponentType(dxType, typeOpcodes, elementTypes), typeOpcodes, floatWidths)
+                        || !isFloat32(numericComponentType(dyType, typeOpcodes, elementTypes), typeOpcodes, floatWidths)
+                        || vectorOrScalarComponents(dxType, typeOpcodes, typeCounts) != expectedGradComponents
+                        || vectorOrScalarComponents(dyType, typeOpcodes, typeCounts) != expectedGradComponents) {
+                    throw new IllegalArgumentException("SPIR-V Grad operands must be 32-bit floating-point values matching coordinate dimensions");
+                }
+            }
+            if ((mask & (constOffset | offset)) != 0) {
+                int bit = (mask & constOffset) != 0 ? constOffset : offset;
+                int offsetId = imageOperandId(code, start, cursor, maskIndex, mask, bit);
+                int offsetType = resultTypes.getOrDefault(offsetId, 0);
+                Integer component = numericComponentType(offsetType, typeOpcodes, elementTypes);
+                if (component == null || !Integer.valueOf(21).equals(typeOpcodes.get(component))
+                        || !Integer.valueOf(32).equals(integerWidths.get(component))
+                        || vectorOrScalarComponents(offsetType, typeOpcodes, typeCounts) != spatialComponents
+                        || dim == 3) {
+                    throw new IllegalArgumentException("SPIR-V image sampling offsets must be 32-bit integer values matching spatial dimensions and cannot be used with Cube images");
+                }
+            }
+            if ((mask & minLod) != 0 && !capabilities.contains(42)) {
+                throw new IllegalArgumentException("SPIR-V MinLod image operand requires the MinLod capability");
             }
         }
     }
 
-    private static void validateImageSample(ByteBuffer code, int start, int cursor,
-            int count, int opcode, Map<Integer, Integer> resultTypes,
-            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
-            Map<Integer, Integer> typeCounts, Map<Integer, Integer> floatWidths,
-            Map<Integer, Integer> imageSampledTypes, Map<Integer, int[]> imageParameters,
-            Map<Integer, Integer> sampledImageImageTypes) {
-        boolean dref = opcode == 89 || opcode == 90 || opcode == 93 || opcode == 94;
-        boolean projected = opcode >= 91;
-        boolean explicitLod = opcode == 88 || opcode == 90 || opcode == 92 || opcode == 94;
-        int baseWords = dref ? 6 : 5;
-        if (count < baseWords) throw new IllegalArgumentException("Malformed SPIR-V OpImageSample instruction");
-        Integer sampledImageType = resultTypes.get(word(code, start, cursor + 3));
-        if (!Integer.valueOf(27).equals(sampledImageType == null ? null : typeOpcodes.get(sampledImageType)))
-            throw new IllegalArgumentException("SPIR-V OpImageSample requires an OpTypeSampledImage operand");
-        Integer imageType = sampledImageImageTypes.get(sampledImageType);
-        if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType)))
-            throw new IllegalArgumentException("SPIR-V OpImageSample has an invalid image type");
-        int[] info = imageParameters.get(imageType);
-        if (info[4] != 1 || info[3] != 0 || info[0] < 0 || info[0] > 4)
-            throw new IllegalArgumentException("SPIR-V OpImageSample requires a non-buffer, non-MS sampled image");
-        if (dref && info[1] != 1)
-            throw new IllegalArgumentException("SPIR-V depth-reference sampling requires a depth image");
-        int coordinateType = resultTypes.getOrDefault(word(code, start, cursor + 4), 0);
-        Integer coordinateComponent = numericComponentType(coordinateType, typeOpcodes, elementTypes);
-        if (coordinateComponent == null || !isFloat32(coordinateComponent, typeOpcodes, floatWidths))
-            throw new IllegalArgumentException("SPIR-V OpImageSample coordinates must use 32-bit floating-point components");
-        int expected = imageCoordinateComponents(info[0]) + info[2] + (projected ? 1 : 0);
-        int actual = Integer.valueOf(23).equals(typeOpcodes.get(coordinateType))
-                ? typeCounts.getOrDefault(coordinateType, 0) : 1;
-        if (expected <= 0 || actual != expected)
-            throw new IllegalArgumentException("SPIR-V OpImageSample coordinate dimension does not match image and projection mode");
-        int resultType = word(code, start, cursor + 1);
-        if (dref) {
-            Integer drefType = resultTypes.get(word(code, start, cursor + 5));
-            if (drefType == null || !drefType.equals(imageSampledTypes.get(imageType))
-                    || !isFloat32(drefType, typeOpcodes, floatWidths)
-                    || !isFloat32(resultType, typeOpcodes, floatWidths))
-                throw new IllegalArgumentException("SPIR-V depth-reference sampling requires matching 32-bit floating-point Dref and scalar result types");
-        } else {
-            Integer component = numericComponentType(resultType, typeOpcodes, elementTypes);
-            if (!Integer.valueOf(23).equals(typeOpcodes.get(resultType))
-                    || typeCounts.getOrDefault(resultType, 0) != 4 || component == null
-                    || !component.equals(imageSampledTypes.get(imageType)))
-                throw new IllegalArgumentException("SPIR-V OpImageSample result must be a four-component vector matching the sampled type");
+    private static int imageOperandIdAt(ByteBuffer code, int start, int cursor,
+            int maskIndex, int mask, int requestedBit, int componentIndex) {
+        String[] whole = SpirvOperandGrammarData.parameters("ImageOperands", mask);
+        if (whole == null) throw new IllegalArgumentException("Unknown SPIR-V Image Operands mask");
+        int wordIndex = maskIndex + 1;
+        for (int bitIndex = 0; bitIndex < 31; bitIndex++) {
+            int flag = 1 << bitIndex;
+            if ((mask & flag) == 0) continue;
+            String[] operands = SpirvOperandGrammarData.parameters("ImageOperands", flag);
+            if (flag == requestedBit) {
+                if (operands == null || componentIndex < 0 || componentIndex >= operands.length) {
+                    throw new IllegalArgumentException("Invalid SPIR-V image operand component");
+                }
+                return word(code, start, cursor + wordIndex + componentIndex);
+            }
+            if (operands != null) wordIndex += operands.length;
         }
-        int maskIndex = baseWords;
-        if (count > maskIndex) {
-            int mask = word(code, start, cursor + maskIndex);
-            int allowed = explicitLod ? (2 | 4 | 8 | 16 | 32 | 0x8000) : (1 | 8 | 16 | 32 | 0x8000);
-            if (mask == 0 || (mask & ~allowed) != 0 || Integer.bitCount(mask & (8 | 16 | 32)) > 1
-                    || (explicitLod && (mask & (2 | 4)) == 0))
-                throw new IllegalArgumentException("SPIR-V OpImageSample has invalid Image Operands");
-        } else if (explicitLod) {
-            throw new IllegalArgumentException("SPIR-V explicit-LOD sampling requires Image Operands");
-        }
+        throw new IllegalArgumentException("Missing SPIR-V image operand " + requestedBit);
+    }
+
+    private static int vectorOrScalarComponents(int typeId,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> typeCounts) {
+        return Integer.valueOf(23).equals(typeOpcodes.get(typeId))
+                ? typeCounts.getOrDefault(typeId, 0) : 1;
     }
 
     private static void requireImageQueryIntegerScalar(int typeId,
@@ -1259,17 +1254,6 @@ final class SpirvIdReferences {
                 reference(code, start, cursor, count, 5, opcode, references, bound);
                 collectImageOperandReferences(code, start, cursor, count, 6,
                         opcode, references, bound);
-            }
-            case 87, 88, 91, 92 -> {
-                reference(code, start, cursor, count, 3, opcode, references, bound);
-                reference(code, start, cursor, count, 4, opcode, references, bound);
-                collectImageOperandReferences(code, start, cursor, count, 5, opcode, references, bound);
-            }
-            case 89, 90, 93, 94 -> {
-                reference(code, start, cursor, count, 3, opcode, references, bound);
-                reference(code, start, cursor, count, 4, opcode, references, bound);
-                reference(code, start, cursor, count, 5, opcode, references, bound);
-                collectImageOperandReferences(code, start, cursor, count, 6, opcode, references, bound);
             }
             case 96, 97 -> {
                 reference(code, start, cursor, count, 3, opcode, references, bound);
