@@ -33,6 +33,7 @@ final class SpirvIdReferences {
         }
 
         int words = code.remaining() / Integer.BYTES;
+        int moduleVersion = word(code, start, 1);
         int bound = code.getInt(start + 3 * Integer.BYTES);
         if (bound <= 0) throw new IllegalArgumentException("SPIR-V id bound must be positive");
 
@@ -241,7 +242,7 @@ final class SpirvIdReferences {
             Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes,
-            Map<Integer, List<Integer>> functionTypeMembers) {
+            Map<Integer, List<Integer>> functionTypeMembers, int moduleVersion) {
         for (Map.Entry<Integer, Integer> type : typeOpcodes.entrySet()) {
             int typeId = type.getKey();
             int opcode = type.getValue();
@@ -320,10 +321,10 @@ final class SpirvIdReferences {
                             "SPIR-V sampled image must reference an image type");
                 }
                 int[] imageInfo = imageParameters.get(imageType);
-                if (imageInfo[0] == 6 || (imageInfo[0] == 5)
+                if (imageInfo[0] == 6 || (imageInfo[0] == 5 && moduleVersion >= 0x00010600)
                         || (imageInfo[4] != 0 && imageInfo[4] != 1)) {
                     throw new IllegalArgumentException(
-                            "SPIR-V sampled image requires a non-SubpassData, non-Buffer image with Sampled 0 or 1");
+                            "SPIR-V sampled image requires a non-SubpassData image and Sampled 0 or 1 (Buffer is unavailable in SPIR-V 1.6)");
                 }
             } else if (opcode == 32) { // OpTypePointer
                 requireTypeReference(typeDefinitions, pointerPointeeTypes.get(typeId),
