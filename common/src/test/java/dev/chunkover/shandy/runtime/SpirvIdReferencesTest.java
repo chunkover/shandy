@@ -1609,4 +1609,77 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(code));
     }
 
+
+    @Test
+    void acceptsImageQuerySizeLodWithIntegerLod() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 2, 3,
+                instruction(3, 1), 1, 4,
+                instruction(5, 103), 2, 5, 3, 4);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageQuerySizeLodWithFloatLod() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 1,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 3, 4,
+                instruction(3, 1), 2, 5,
+                instruction(5, 103), 1, 6, 4, 5);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageQueryLevelsOnNonMultisampledImage() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 2, 3,
+                instruction(4, 106), 1, 4, 3);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageQueryLevelsOnMultisampledImage() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 0, 1, 1, 0, 0,
+                instruction(3, 1), 2, 3,
+                instruction(4, 106), 1, 4, 3);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageQuerySamplesOnMultisampledImage() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 0, 1, 1, 0, 0,
+                instruction(3, 1), 2, 3,
+                instruction(4, 107), 1, 4, 3);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageQuerySamplesOnNonMultisampledImage() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 1), 2, 3,
+                instruction(4, 107), 1, 4, 3);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
 }
