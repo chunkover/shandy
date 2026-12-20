@@ -102,7 +102,10 @@ final class SpirvIdReferences {
                     arrayLengthIds.put(resultId, word(code, start, cursor + 3));
                 }
                 if (opcode == 25) { // OpTypeImage
-                    requireOperands(count, 9, opcode);
+                    if (count != 9 && count != 10) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V OpTypeImage must have nine or ten words");
+                    }
                     imageSampledTypes.put(resultId, word(code, start, cursor + 2));
                     int[] parameters = new int[7];
                     for (int index = 0; index < 6; index++) {
@@ -290,6 +293,9 @@ final class SpirvIdReferences {
                 }
                 int[] parameters = imageParameters.get(typeId);
                 int dim = parameters[0];
+                if (!((dim >= 0 && dim <= 6) || dim == 4173)) {
+                    throw new IllegalArgumentException("SPIR-V image Dim is not a supported enumerant");
+                }
                 int depth = parameters[1];
                 int arrayed = parameters[2];
                 int multisampled = parameters[3];
@@ -310,9 +316,13 @@ final class SpirvIdReferences {
                         && (accessQualifier < 0 || accessQualifier > 2)) {
                     throw new IllegalArgumentException("SPIR-V image Access Qualifier must be zero, one, or two");
                 }
-                if (dim == 6 && (sampled != 2 || format != 0)) {
+                if ((dim == 6 || dim == 4173) && (sampled != 2 || format != 0)) {
                     throw new IllegalArgumentException(
                             "SPIR-V SubpassData images require Sampled=2 and Unknown format");
+                }
+                if (dim == 4173 && sampledOpcode == 19) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V TileImageDataEXT sampled type must not be void");
                 }
             } else if (opcode == 27) { // OpTypeSampledImage
                 Integer imageType = sampledImageImageTypes.get(typeId);
@@ -321,7 +331,8 @@ final class SpirvIdReferences {
                             "SPIR-V sampled image must reference an image type");
                 }
                 int[] imageInfo = imageParameters.get(imageType);
-                if (imageInfo[0] == 6 || (imageInfo[0] == 5 && moduleVersion >= 0x00010600)
+                if (imageInfo[0] == 6 || imageInfo[0] == 4173
+                        || (imageInfo[0] == 5 && moduleVersion >= 0x00010600)
                         || (imageInfo[4] != 0 && imageInfo[4] != 1)) {
                     throw new IllegalArgumentException(
                             "SPIR-V sampled image requires a non-SubpassData image and Sampled 0 or 1 (Buffer is unavailable in SPIR-V 1.6)");
