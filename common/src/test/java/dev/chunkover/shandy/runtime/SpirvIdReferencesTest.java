@@ -1093,9 +1093,10 @@ class SpirvIdReferencesTest {
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
                 instruction(4, 23), 4, 1, 2,
+                instruction(4, 23), 9, 1, 4,
                 instruction(3, 1), 3, 5,
                 instruction(3, 1), 4, 6,
-                instruction(3, 1), 2, 7,
+                instruction(3, 1), 9, 7,
                 instruction(4, 99), 5, 6, 7);
 
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
@@ -1382,7 +1383,7 @@ class SpirvIdReferencesTest {
 
     @Test
     void acceptsImageWriteWithTexelAvailabilityAndNonPrivateFlags() {
-        ByteBuffer code = module(9,
+        ByteBuffer code = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
@@ -1786,7 +1787,8 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 4, 7,
                 instruction(3, 21), 8, 32, 0,
                 instruction(5, 86), 6, 9, 7, 5,
-                instruction(6, 96), 2, 10, 9, 7, 8);
+                instruction(3, 1), 3, 11,
+                instruction(6, 96), 2, 10, 9, 11, 8);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
@@ -1802,7 +1804,9 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 4, 7,
                 instruction(3, 21), 8, 32, 0,
                 instruction(5, 86), 6, 9, 7, 5,
-                instruction(6, 96), 2, 10, 9, 7, 8);
+                instruction(4, 23), 11, 8, 2,
+                instruction(3, 1), 11, 12,
+                instruction(6, 96), 2, 10, 9, 12, 8);
         assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
 
@@ -1817,7 +1821,9 @@ class SpirvIdReferencesTest {
                 instruction(3, 27), 6, 4,
                 instruction(3, 1), 4, 7,
                 instruction(5, 86), 6, 8, 7, 5,
-                instruction(6, 97), 2, 9, 8, 7, 7);
+                instruction(3, 1), 3, 10,
+                instruction(3, 1), 1, 11,
+                instruction(6, 97), 2, 9, 8, 10, 11);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
