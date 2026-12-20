@@ -67,6 +67,57 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesDecorationEnumerantParameters() {
+        ByteBuffer builtIn = module(2,
+                instruction(2, 19), 1,
+                instruction(4, 71), 1, 11, 0); // BuiltIn Position
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(builtIn));
+
+        ByteBuffer alignment = module(2,
+                instruction(2, 19), 1,
+                instruction(4, 71), 1, 44, 16); // Alignment 16
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(alignment));
+
+        ByteBuffer memberOffset = module(2,
+                instruction(2, 19), 1,
+                instruction(5, 72), 1, 0, 35, 16); // Member Offset 16
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(memberOffset));
+    }
+
+    @Test
+    void validatesDecorationIdAndBitEnumParameters() {
+        ByteBuffer alignmentId = module(3,
+                instruction(3, 22), 2, 32,
+                instruction(4, 71), 2, 46, 2); // AlignmentId %2
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(alignmentId));
+
+        ByteBuffer fastMath = module(2,
+                instruction(2, 19), 1,
+                instruction(4, 71), 1, 40, 16); // FPFastMathMode Fast
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(fastMath));
+    }
+
+    @Test
+    void rejectsMalformedDecorationParameters() {
+        ByteBuffer missingParameter = module(2,
+                instruction(2, 19), 1,
+                instruction(3, 71), 1, 44); // Alignment requires a literal parameter
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingParameter));
+
+        ByteBuffer unknownEnumerant = module(2,
+                instruction(2, 19), 1,
+                instruction(3, 71), 1, 0x7fffffff);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownEnumerant));
+
+        ByteBuffer unknownBit = module(2,
+                instruction(4, 71), 1, 40, 0x40000000);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownBit));
+    }
+
+    @Test
     void rejectsIncompleteGroupMemberDecorationPairs() {
         ByteBuffer code = module(5,
                 instruction(2, 73), 1,
