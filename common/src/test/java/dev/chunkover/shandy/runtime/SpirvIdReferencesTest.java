@@ -1181,7 +1181,7 @@ class SpirvIdReferencesTest {
     }
 
     @Test
-    void acceptsImageReadWithLodImageOperand() {
+    void rejectsImageReadWithLodImageOperand() {
         ByteBuffer code = module(9,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
@@ -1192,11 +1192,12 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 2, 8,
                 instruction(7, 98), 2, 7, 5, 6, 2, 8);
 
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
     }
 
     @Test
-    void acceptsImageReadWithTwoGradientImageOperands() {
+    void rejectsImageReadWithTwoGradientImageOperands() {
         ByteBuffer code = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
@@ -1208,7 +1209,8 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 2, 9,
                 instruction(8, 98), 2, 7, 5, 6, 4, 8, 9);
 
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
     }
 
     @Test
@@ -1376,6 +1378,37 @@ class SpirvIdReferencesTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageWriteWithTexelAvailabilityAndNonPrivateFlags() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 2, 7,
+                instruction(3, 1), 1, 8,
+                instruction(7, 99), 5, 6, 7, 1280, 8);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageReadWithTexelVisibilityAndNonPrivateFlags() {
+        ByteBuffer code = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(9, 25), 3, 2, 1, 0, 0, 0, 2, 4,
+                instruction(4, 23), 4, 1, 2,
+                instruction(3, 1), 3, 5,
+                instruction(3, 1), 4, 6,
+                instruction(3, 1), 1, 8,
+                instruction(7, 98), 2, 7, 5, 6, 1536, 8);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
     @Test
