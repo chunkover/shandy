@@ -52,6 +52,57 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void acceptsLoadAndStoreWithMatchingPointerPointeeTypes() {
+        ByteBuffer code = module(6,
+                instruction(4, 21), 1, 32, 0, // OpTypeInt %1 32 0
+                instruction(4, 32), 2, 0, 1, // OpTypePointer %2 UniformConstant %1
+                instruction(4, 59), 2, 3, 0, // OpVariable %2 %3 UniformConstant
+                instruction(4, 43), 1, 4, 1, // OpConstant %1 %4 1
+                instruction(4, 61), 1, 5, 3, // OpLoad %1 %5 %3
+                instruction(3, 62), 3, 4); // OpStore %3 %4
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsLoadResultTypeThatDiffersFromPointerPointee() {
+        ByteBuffer code = module(7,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 32), 3, 0, 1,
+                instruction(4, 59), 3, 4, 0,
+                instruction(4, 61), 2, 5, 4);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsStoreObjectTypeThatDiffersFromPointerPointee() {
+        ByteBuffer code = module(7,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 32), 3, 0, 1,
+                instruction(4, 59), 3, 4, 0,
+                instruction(4, 43), 2, 5, 0x3f800000,
+                instruction(3, 62), 4, 5);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsLoadUsingNonPointerOperand() {
+        ByteBuffer code = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 61), 1, 3, 2);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsForwardPointerDeclarationResolvedByPointerType() {
         ByteBuffer code = module(5,
                 instruction(3, 39), 3, 12, // OpTypeForwardPointer %3 StorageBuffer
