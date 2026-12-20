@@ -135,11 +135,12 @@ class SpirvIdReferencesTest {
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(code));
 
-        ByteBuffer multiplePairs = module(8,
+        ByteBuffer multiplePairs = module(9,
                 instruction(3, 22), 2, 32,
                 instruction(4, 30), 3, 2, 2,
+                instruction(4, 30), 4, 2, 2,
                 instruction(2, 73), 1,
-                instruction(6, 75), 1, 3, 0, 3, 1);
+                instruction(6, 75), 1, 3, 0, 4, 1);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(multiplePairs));
     }
 
