@@ -505,13 +505,14 @@ class SpirvIdReferencesTest {
     @Test
     void validatesAccessChainAndArrayLengthOperandLayouts() {
         ByteBuffer accessChain = module(9,
-                instruction(3, 22), 1, 32,
-                instruction(4, 32), 2, 12, 1,
-                instruction(4, 59), 2, 3, 12,
-                instruction(4, 21), 4, 32, 0,
-                instruction(4, 43), 4, 5, 0,
-                instruction(4, 32), 6, 12, 1,
-                instruction(5, 65), 6, 7, 3, 5);
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(3, 30), 4, 2,
+                instruction(4, 32), 3, 12, 4,
+                instruction(4, 59), 3, 5, 12,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 32), 6, 12, 2,
+                instruction(5, 65), 6, 8, 5, 7);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(accessChain));
 
         ByteBuffer arrayLength = module(8,
@@ -633,7 +634,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 59), 2, 3, 12,
                 instruction(4, 21), 4, 32, 0,
                 instruction(4, 43), 4, 5, 0,
-                instruction(6, 70), 2, 6, 3, 5, 5);
+                instruction(5, 70), 2, 6, 3, 5);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
