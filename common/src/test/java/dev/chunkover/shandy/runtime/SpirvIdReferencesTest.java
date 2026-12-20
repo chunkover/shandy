@@ -139,7 +139,7 @@ class SpirvIdReferencesTest {
                 instruction(3, 22), 2, 32,
                 instruction(4, 30), 3, 2, 2,
                 instruction(2, 73), 1,
-                instruction(5, 75), 1, 3, 0, 3, 1);
+                instruction(6, 75), 1, 3, 0, 3, 1);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(multiplePairs));
     }
 
