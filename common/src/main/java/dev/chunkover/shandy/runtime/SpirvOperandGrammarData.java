@@ -15,6 +15,41 @@ final class SpirvOperandGrammarData {
 
     private SpirvOperandGrammarData() {}
 
+    record InstructionLayout(int firstOperandWord, String[] operands) {}
+
+    static InstructionLayout instruction(int opcode) {
+        return switch (opcode) {
+            case 12 -> new InstructionLayout(3, new String[] { "IdRef", "LiteralExtInstInteger", "IdRef*" });
+            case 15 -> new InstructionLayout(1, new String[] { "ExecutionModel", "IdRef", "LiteralString", "IdRef*" });
+            case 16 -> new InstructionLayout(1, new String[] { "IdRef", "ExecutionMode" });
+            case 54 -> new InstructionLayout(3, new String[] { "FunctionControl", "IdRef" });
+            case 55 -> new InstructionLayout(3, EMPTY);
+            case 57 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef*" });
+            case 59 -> new InstructionLayout(3, new String[] { "StorageClass", "IdRef?" });
+            case 61 -> new InstructionLayout(3, new String[] { "IdRef", "MemoryAccess?" });
+            case 62 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef", "MemoryAccess?" });
+            case 63 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef", "MemoryAccess?", "MemoryAccess?" });
+            case 64 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef", "IdRef", "MemoryAccess?", "MemoryAccess?" });
+            case 65 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef*" });
+            case 66 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef*" });
+            case 67 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "IdRef*" });
+            case 68 -> new InstructionLayout(3, new String[] { "IdRef", "LiteralInteger" });
+            case 70 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef", "IdRef*" });
+            case 71 -> new InstructionLayout(1, new String[] { "IdRef", "Decoration" });
+            case 72 -> new InstructionLayout(1, new String[] { "IdRef", "LiteralInteger", "Decoration" });
+            case 74 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef*" });
+            case 75 -> new InstructionLayout(1, new String[] { "IdRef", "PairIdRefLiteralInteger*" });
+            case 245 -> new InstructionLayout(3, new String[] { "PairIdRefIdRef*" });
+            case 246 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef", "LoopControl" });
+            case 247 -> new InstructionLayout(1, new String[] { "IdRef", "SelectionControl" });
+            case 249 -> new InstructionLayout(1, new String[] { "IdRef" });
+            case 250 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef", "IdRef", "LiteralInteger*" });
+            case 254 -> new InstructionLayout(1, new String[] { "IdRef" });
+            case 331 -> new InstructionLayout(1, new String[] { "IdRef", "ExecutionMode" });
+            default -> null;
+        };
+    }
+
     static String category(String kind) {
         return switch (kind) {
             case "ImageOperands" -> "BitEnum";
@@ -103,10 +138,7 @@ final class SpirvOperandGrammarData {
         };
     }
 
-    /**
-     * Returns enumerant parameters, or null when the value is unknown.
-     * Bit-enum parameters are concatenated in ascending flag order.
-     */
+    /** Returns enumerant parameters, or null when the value is unknown. */
     static String[] parameters(String kind, int value) {
         return switch (kind) {
             case "SourceLanguage" -> switch (value) {
