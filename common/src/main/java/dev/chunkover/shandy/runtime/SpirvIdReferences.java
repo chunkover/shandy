@@ -240,7 +240,7 @@ final class SpirvIdReferences {
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
-        validateImageOperations(code, start, words, resultTypes, typeOpcodes,
+        validateImageOperations(code, start, words, moduleVersion, resultTypes, typeOpcodes,
                 elementTypes, typeCounts, integerWidths, integerSignedness, floatWidths,
                 imageSampledTypes, imageParameters, sampledImageImageTypes, capabilities,
                 constantInstructionIds, arrayLengths, compositeConstantConstituents, nullConstantIds);
@@ -515,7 +515,7 @@ final class SpirvIdReferences {
     }
 
     private static void validateImageOperations(ByteBuffer code, int start, int words,
-            Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            int moduleVersion, Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
             Map<Integer, Integer> elementTypes, Map<Integer, Integer> typeCounts,
             Map<Integer, Integer> integerWidths, Map<Integer, Integer> integerSignedness,
             Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
@@ -862,7 +862,7 @@ final class SpirvIdReferences {
                 int maskIndex = opcode == 98 ? 5 : 4;
                 int imageOperandMask = count == maskIndex ? 0 : word(code, start, cursor + maskIndex);
                 validateTexelImageOperands(code, start, cursor, count, maskIndex,
-                        opcode, imageOperandMask, imageInfo, resultTypes,
+                        opcode, imageOperandMask, imageInfo, moduleVersion, resultTypes,
                         typeOpcodes, integerWidths, integerSignedness, elementTypes);
                 if (opcode == 98) {
                     int resultType = word(code, start, cursor + 1);
@@ -1260,7 +1260,7 @@ final class SpirvIdReferences {
 
     private static void validateTexelImageOperands(ByteBuffer code, int start,
             int cursor, int count, int maskIndex, int opcode, int mask,
-            int[] imageInfo, Map<Integer, Integer> resultTypes,
+            int[] imageInfo, int moduleVersion, Map<Integer, Integer> resultTypes,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
             Map<Integer, Integer> integerSignedness, Map<Integer, Integer> elementTypes) {
         if (count == maskIndex) {
@@ -1284,6 +1284,18 @@ final class SpirvIdReferences {
         int nontemporal = 0x4000;
         int allowed = sample | makeAvailable | makeVisible | nonPrivate
                 | volatileTexel | signExtend | zeroExtend | nontemporal;
+        if ((mask & (signExtend | zeroExtend)) != 0 && moduleVersion < 0x00010400) {
+            throw new IllegalArgumentException(
+                    "SPIR-V SignExtend and ZeroExtend require SPIR-V 1.4 or later");
+        }
+        if ((mask & (nonPrivate | volatileTexel)) != 0 && moduleVersion < 0x00010500) {
+            throw new IllegalArgumentException(
+                    "SPIR-V NonPrivateTexel and VolatileTexel require SPIR-V 1.5 or later");
+        }
+        if ((mask & nontemporal) != 0 && moduleVersion < 0x00010600) {
+            throw new IllegalArgumentException(
+                    "SPIR-V Nontemporal requires SPIR-V 1.6 or later");
+        }
         if ((mask & ~allowed) != 0) {
             throw new IllegalArgumentException(
                     "SPIR-V OpImageRead/Write uses an Image Operand not valid for texel access");
