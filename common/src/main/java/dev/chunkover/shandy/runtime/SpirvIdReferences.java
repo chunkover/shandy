@@ -47,6 +47,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> pointerPointeeTypes = new HashMap<>();
         Map<Integer, Integer> pointerTypeStorageClasses = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
+        Set<Integer> floatTypes = new HashSet<>();
         Map<Integer, Integer> integerSignedness = new HashMap<>();
         Map<Integer, Integer> typeOpcodes = new HashMap<>();
         Map<Integer, Integer> typeCounts = new HashMap<>();
@@ -126,6 +127,14 @@ final class SpirvIdReferences {
                     }
                     integerSignedness.put(resultId, signedness);
                 }
+                if (opcode == 22) {
+                    requireOperands(count, 3, opcode);
+                    int width = word(code, start, cursor + 2);
+                    if (width <= 0) {
+                        throw new IllegalArgumentException("SPIR-V float type width must be positive");
+                    }
+                    floatTypes.add(resultId);
+                }
             }
             collectReferences(code, start, cursor, count, opcode, references, bound);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
@@ -169,6 +178,7 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
+        validateAggregateTypes(typeOpcodes, typeCounts, elementTypes, floatTypes, integerWidths);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
@@ -195,6 +205,42 @@ final class SpirvIdReferences {
         for (int id : references) {
             if (!definitions.contains(id)) {
                 throw new IllegalArgumentException("Undefined SPIR-V ID reference " + id);
+            }
+        }
+    }
+
+    private static void validateAggregateTypes(Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> typeCounts, Map<Integer, Integer> elementTypes,
+            Set<Integer> floatTypes, Map<Integer, Integer> integerWidths) {
+        for (Map.Entry<Integer, Integer> type : typeOpcodes.entrySet()) {
+            int typeId = type.getKey();
+            int opcode = type.getValue();
+            if (opcode == 23) { // OpTypeVector
+                Integer componentType = elementTypes.get(typeId);
+                Integer componentOpcode = componentType == null ? null : typeOpcodes.get(componentType);
+                Integer count = typeCounts.get(typeId);
+                if (componentOpcode == null || (componentOpcode != 21 && componentOpcode != 22)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V vector component type must be a scalar integer or float");
+                }
+                if (count == null || count < 2 || count > 4) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V vector component count must be between two and four");
+                }
+            } else if (opcode == 24) { // OpTypeMatrix
+                Integer columnType = elementTypes.get(typeId);
+                Integer columnOpcode = columnType == null ? null : typeOpcodes.get(columnType);
+                Integer columnCount = typeCounts.get(typeId);
+                Integer scalarType = columnType == null ? null : elementTypes.get(columnType);
+                if (columnOpcode == null || columnOpcode != 23
+                        || scalarType == null || !floatTypes.contains(scalarType)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V matrix column type must be a vector of floating-point scalars");
+                }
+                if (columnCount == null || columnCount < 2 || columnCount > 4) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V matrix column count must be between two and four");
+                }
             }
         }
     }
