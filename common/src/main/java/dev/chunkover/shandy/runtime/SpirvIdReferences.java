@@ -47,9 +47,11 @@ final class SpirvIdReferences {
         Map<Integer, Integer> pointerTypeStorageClasses = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
         Map<Integer, Integer> typeOpcodes = new HashMap<>();
+        Map<Integer, Integer> typeCounts = new HashMap<>();
         Map<Integer, Integer> elementTypes = new HashMap<>();
         Map<Integer, List<Integer>> structMembers = new HashMap<>();
         Map<Integer, Long> integerConstants = new HashMap<>();
+        Map<Integer, Long> arrayLengths = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
         for (int cursor = 5; cursor < words;) {
@@ -79,6 +81,15 @@ final class SpirvIdReferences {
                 if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29) {
                     requireOperands(count, 3, opcode);
                     elementTypes.put(resultId, word(code, start, cursor + 2));
+                }
+                if (opcode == 23 || opcode == 24) {
+                    requireOperands(count, 4, opcode);
+                    typeCounts.put(resultId, word(code, start, cursor + 3));
+                }
+                if (opcode == 28) {
+                    requireOperands(count, 4, opcode);
+                    Integer length = word(code, start, cursor + 3);
+                    arrayLengths.put(resultId, integerConstants.get(length));
                 }
                 if (opcode == 30) {
                     List<Integer> members = new ArrayList<>();
@@ -116,8 +127,8 @@ final class SpirvIdReferences {
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
-                pointerTypeStorageClasses, integerWidths, typeOpcodes, elementTypes,
-                structMembers, integerConstants);
+                pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
+                structMembers, integerConstants, arrayLengths);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -148,8 +159,9 @@ final class SpirvIdReferences {
     private static void validatePointerOperations(ByteBuffer code, int start, int words,
             Map<Integer, Integer> resultTypes, Map<Integer, Integer> pointerPointeeTypes,
             Map<Integer, Integer> pointerTypeStorageClasses, Map<Integer, Integer> integerWidths,
-            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
-            Map<Integer, List<Integer>> structMembers, Map<Integer, Long> integerConstants) {
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> typeCounts,
+            Map<Integer, Integer> elementTypes, Map<Integer, List<Integer>> structMembers,
+            Map<Integer, Long> integerConstants, Map<Integer, Long> arrayLengths) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -200,6 +212,13 @@ final class SpirvIdReferences {
                         }
                         currentType = members.get(member.intValue());
                     } else if (currentOpcode == 28 || currentOpcode == 29 || currentOpcode == 23 || currentOpcode == 24) {
+                        Long constantIndex = integerConstants.get(indexId);
+                        Long knownLength = currentOpcode == 28 ? arrayLengths.get(currentType)
+                                : (currentOpcode == 23 || currentOpcode == 24)
+                                        ? Long.valueOf(typeCounts.get(currentType)) : null;
+                        if (constantIndex != null && knownLength != null && constantIndex >= knownLength) {
+                            throw new IllegalArgumentException("SPIR-V access chain index exceeds aggregate length");
+                        }
                         currentType = elementTypes.get(currentType);
                     } else {
                         throw new IllegalArgumentException("SPIR-V access chain traverses an unsupported aggregate type");
