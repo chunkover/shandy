@@ -44,6 +44,8 @@ final class SpirvIdReferences {
         Map<Integer, Integer> pointerStorageClasses = new HashMap<>();
         Map<Integer, Integer> resultTypes = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
+        Set<Integer> typeDefinitions = new HashSet<>();
+        List<Integer> typedResultTypeIds = new ArrayList<>();
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -57,10 +59,14 @@ final class SpirvIdReferences {
                 requireOperands(count, resultIndex + 1, opcode);
                 int resultId = word(code, start, cursor + resultIndex);
                 addId(definitions, resultId, bound, "result", opcode);
+                if (opcode >= 19 && opcode <= 39) {
+                    typeDefinitions.add(resultId);
+                }
                 if (resultIndex == 2) {
                     requireOperands(count, 3, opcode);
                     int resultTypeId = word(code, start, cursor + 1);
                     addId(references, resultTypeId, bound, "result type", opcode);
+                    typedResultTypeIds.add(resultTypeId);
                     resultTypes.put(resultId, resultTypeId);
                 }
                 if (opcode == 21) {
@@ -79,6 +85,12 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
+        for (int typeId : typedResultTypeIds) {
+            if (!typeDefinitions.contains(typeId)) {
+                throw new IllegalArgumentException(
+                        "SPIR-V typed result references non-type ID " + typeId);
+            }
+        }
 
         // OpSwitch case literals consume one or more words according to the
         // integer width of the selector's result type.
