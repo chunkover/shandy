@@ -481,7 +481,25 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            if (opcode == 86) { // OpSampledImage
+            if (opcode == 100) { // OpImage
+                if (count != 4) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpImage");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int sampledImageId = word(code, start, cursor + 3);
+                Integer sampledImageType = resultTypes.get(sampledImageId);
+                if (!Integer.valueOf(25).equals(typeOpcodes.get(resultType))
+                        || !Integer.valueOf(27).equals(sampledImageType == null
+                                ? null : typeOpcodes.get(sampledImageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImage requires an image result type and sampled-image operand");
+                }
+                if (!Integer.valueOf(resultType).equals(
+                        sampledImageImageTypes.get(sampledImageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImage result type does not match the sampled image's image type");
+                }
+            } else if (opcode == 86) { // OpSampledImage
                 if (count != 5) {
                     throw new IllegalArgumentException("Malformed SPIR-V OpSampledImage");
                 }
@@ -632,6 +650,7 @@ final class SpirvIdReferences {
                 reference(code, start, cursor, count, 2, opcode, references, bound);
                 reference(code, start, cursor, count, 3, opcode, references, bound);
             }
+            case 100 -> reference(code, start, cursor, count, 3, opcode, references, bound);
             case 1, 41, 42, 43, 44, 45, 46, 48, 49, 50 ->
                 reference(code, start, cursor, count, 1, opcode, references, bound);
             default -> {
