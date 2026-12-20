@@ -46,6 +46,10 @@ final class SpirvIdReferences {
         Map<Integer, Integer> pointerPointeeTypes = new HashMap<>();
         Map<Integer, Integer> pointerTypeStorageClasses = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
+        Map<Integer, Integer> typeOpcodes = new HashMap<>();
+        Map<Integer, Integer> elementTypes = new HashMap<>();
+        Map<Integer, List<Integer>> structMembers = new HashMap<>();
+        Map<Integer, Long> integerConstants = new HashMap<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         List<Integer> typedResultTypeIds = new ArrayList<>();
         for (int cursor = 5; cursor < words;) {
@@ -63,6 +67,7 @@ final class SpirvIdReferences {
                 addId(definitions, resultId, bound, "result", opcode);
                 if (opcode >= 19 && opcode <= 39) {
                     typeDefinitions.add(resultId);
+                    typeOpcodes.put(resultId, opcode);
                 }
                 if (resultIndex == 2) {
                     requireOperands(count, 3, opcode);
@@ -70,6 +75,21 @@ final class SpirvIdReferences {
                     addId(references, resultTypeId, bound, "result type", opcode);
                     typedResultTypeIds.add(resultTypeId);
                     resultTypes.put(resultId, resultTypeId);
+                }
+                if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29) {
+                    requireOperands(count, 3, opcode);
+                    elementTypes.put(resultId, word(code, start, cursor + 2));
+                }
+                if (opcode == 30) {
+                    List<Integer> members = new ArrayList<>();
+                    for (int index = 2; index < count; index++) members.add(word(code, start, cursor + index));
+                    structMembers.put(resultId, members);
+                }
+                if (opcode == 43) {
+                    requireOperands(count, 4, opcode);
+                    int constantType = word(code, start, cursor + 1);
+                    Integer width = integerWidths.get(constantType);
+                    if (width != null && width <= 32) integerConstants.put(resultId, Integer.toUnsignedLong(word(code, start, cursor + 3)));
                 }
                 if (opcode == 21) {
                     requireOperands(count, 4, opcode);
@@ -96,7 +116,8 @@ final class SpirvIdReferences {
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
-                pointerTypeStorageClasses, integerWidths);
+                pointerTypeStorageClasses, integerWidths, typeOpcodes, elementTypes,
+                structMembers, integerConstants);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
                 throw new IllegalArgumentException(
@@ -126,7 +147,9 @@ final class SpirvIdReferences {
 
     private static void validatePointerOperations(ByteBuffer code, int start, int words,
             Map<Integer, Integer> resultTypes, Map<Integer, Integer> pointerPointeeTypes,
-            Map<Integer, Integer> pointerTypeStorageClasses, Map<Integer, Integer> integerWidths) {
+            Map<Integer, Integer> pointerTypeStorageClasses, Map<Integer, Integer> integerWidths,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
+            Map<Integer, List<Integer>> structMembers, Map<Integer, Long> integerConstants) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -156,6 +179,34 @@ final class SpirvIdReferences {
                         throw new IllegalArgumentException(
                                 "SPIR-V pointer access chain element must have an integer type");
                     }
+                }
+                int currentType = pointerPointeeTypes.get(basePointerType);
+                int firstIndex = (opcode == 67 || opcode == 70) ? 5 : 4;
+                for (int index = firstIndex; index < count; index++) {
+                    int indexId = word(code, start, cursor + index);
+                    Integer indexType = resultTypes.get(indexId);
+                    if (indexType == null || !integerWidths.containsKey(indexType)) {
+                        throw new IllegalArgumentException("SPIR-V access chain index must have an integer scalar type");
+                    }
+                    Integer currentOpcode = typeOpcodes.get(currentType);
+                    if (currentOpcode == null) {
+                        throw new IllegalArgumentException("SPIR-V access chain traverses a non-aggregate type");
+                    }
+                    if (currentOpcode == 30) {
+                        Long member = integerConstants.get(indexId);
+                        List<Integer> members = structMembers.get(currentType);
+                        if (member == null || member >= members.size()) {
+                            throw new IllegalArgumentException("SPIR-V struct access chain index must be an in-range integer constant");
+                        }
+                        currentType = members.get(member.intValue());
+                    } else if (currentOpcode == 28 || currentOpcode == 29 || currentOpcode == 23 || currentOpcode == 24) {
+                        currentType = elementTypes.get(currentType);
+                    } else {
+                        throw new IllegalArgumentException("SPIR-V access chain traverses an unsupported aggregate type");
+                    }
+                }
+                if (!currentTypeEquals(currentType, resultPointerType, pointerPointeeTypes)) {
+                    throw new IllegalArgumentException("SPIR-V access chain result pointee type does not match indexed base type");
                 }
             } else if (opcode == 61) { // OpLoad
                 requireOperands(count, 4, opcode);
@@ -187,6 +238,12 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
+    }
+
+    private static boolean currentTypeEquals(int resolvedType, Integer resultPointerType,
+            Map<Integer, Integer> pointerPointeeTypes) {
+        return resultPointerType != null
+                && Integer.valueOf(resolvedType).equals(pointerPointeeTypes.get(resultPointerType));
     }
 
     private static void collectReferences(ByteBuffer code, int start, int cursor, int count,
