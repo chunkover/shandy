@@ -30,14 +30,22 @@ final class SpirvOperandGrammar {
                     ? operand.substring(0, operand.length() - 1) : operand;
             if (suffix == '*') {
                 while (index < count) {
-                    index = consumeOperandKind(code, start, cursor, count, opcode,
+                    int next = consumeOperandKind(code, start, cursor, count, opcode,
                             kind, index, bound, references);
+                    if (next <= index) {
+                        throw malformed(opcode, "repeated operand consumed no words");
+                    }
+                    index = next;
                 }
             } else if (suffix == '+') {
                 int before = index;
                 while (index < count) {
-                    index = consumeOperandKind(code, start, cursor, count, opcode,
+                    int next = consumeOperandKind(code, start, cursor, count, opcode,
                             kind, index, bound, references);
+                    if (next <= index) {
+                        throw malformed(opcode, "repeated operand consumed no words");
+                    }
+                    index = next;
                 }
                 if (index == before) throw malformed(opcode, "missing repeated operand");
             } else if (suffix == '?') {
@@ -120,14 +128,22 @@ final class SpirvOperandGrammar {
 
             if (suffix == '*') {
                 while (next < count) {
-                    next = consumeOperandKind(code, start, cursor, count, opcode,
+                    int consumed = consumeOperandKind(code, start, cursor, count, opcode,
                             parameterKind, next, bound, references);
+                    if (consumed <= next) {
+                        throw malformed(opcode, "repeated enum parameter consumed no words");
+                    }
+                    next = consumed;
                 }
             } else if (suffix == '+') {
                 int before = next;
                 while (next < count) {
-                    next = consumeOperandKind(code, start, cursor, count, opcode,
+                    int consumed = consumeOperandKind(code, start, cursor, count, opcode,
                             parameterKind, next, bound, references);
+                    if (consumed <= next) {
+                        throw malformed(opcode, "repeated enum parameter consumed no words");
+                    }
+                    next = consumed;
                 }
                 if (next == before) throw malformed(opcode, "missing enum parameter");
             } else if (suffix == '?') {
