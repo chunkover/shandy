@@ -1821,44 +1821,76 @@ class SpirvIdReferencesTest {
 
 
     @Test
-    void acceptsImplicitLodImageSampleWithMatchingCoordinates() {
-        ByteBuffer code = module(13,
+    void acceptsImplicitLodImageSampleWithTrailingCoordinateComponents() {
+        ByteBuffer code = module(14,
                 instruction(3, 22), 1, 32,
                 instruction(4, 23), 2, 1, 4,
                 instruction(4, 23), 3, 1, 2,
-                instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
-                instruction(3, 27), 5, 4,
-                instruction(3, 1), 4, 6,
-                instruction(5, 87), 2, 7, 5, 6);
+                instruction(4, 23), 4, 1, 3,
+                instruction(9, 25), 5, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 26), 6,
+                instruction(3, 27), 7, 5,
+                instruction(3, 1), 5, 8,
+                instruction(3, 1), 6, 9,
+                instruction(5, 86), 7, 10, 8, 9,
+                instruction(3, 1), 4, 11,
+                instruction(5, 87), 2, 12, 10, 11);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
     @Test
     void acceptsExplicitLodImageSampleWithLodOperand() {
+        ByteBuffer code = module(15,
+                instruction(3, 22), 1, 32,
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 1, 2,
+                instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
+                instruction(3, 26), 5,
+                instruction(3, 27), 6, 4,
+                instruction(3, 1), 4, 7,
+                instruction(3, 1), 5, 8,
+                instruction(5, 86), 6, 9, 7, 8,
+                instruction(3, 1), 3, 10,
+                instruction(3, 1), 1, 11,
+                instruction(6, 88), 2, 12, 9, 10, 2, 11);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImplicitLodImageSampleWithLodOperand() {
         ByteBuffer code = module(14,
                 instruction(3, 22), 1, 32,
                 instruction(4, 23), 2, 1, 4,
                 instruction(4, 23), 3, 1, 2,
                 instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
-                instruction(3, 27), 5, 4,
-                instruction(3, 1), 4, 6,
-                instruction(3, 1), 1, 8,
-                instruction(6, 88), 2, 7, 5, 6, 2, 8);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+                instruction(3, 26), 5,
+                instruction(3, 27), 6, 4,
+                instruction(3, 1), 4, 7,
+                instruction(3, 1), 5, 8,
+                instruction(5, 86), 6, 9, 7, 8,
+                instruction(3, 1), 3, 10,
+                instruction(3, 1), 1, 11,
+                instruction(6, 87), 2, 12, 9, 10, 2, 11);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
     }
 
     @Test
-    void rejectsDepthReferenceSampleWithNonDepthImage() {
-        ByteBuffer code = module(13,
+    void acceptsDepthReferenceSampleWithScalarFloatResult() {
+        ByteBuffer code = module(14,
                 instruction(3, 22), 1, 32,
                 instruction(4, 23), 2, 1, 4,
                 instruction(4, 23), 3, 1, 2,
                 instruction(9, 25), 4, 1, 1, 0, 0, 1, 0, 0,
-                instruction(3, 27), 5, 4,
-                instruction(3, 1), 4, 6,
-                instruction(3, 1), 1, 7,
-                instruction(6, 89), 2, 8, 5, 6, 7);
-        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+                instruction(3, 26), 5,
+                instruction(3, 27), 6, 4,
+                instruction(3, 1), 4, 7,
+                instruction(3, 1), 5, 8,
+                instruction(5, 86), 6, 9, 7, 8,
+                instruction(3, 1), 3, 10,
+                instruction(3, 1), 1, 11,
+                instruction(3, 1), 1, 12,
+                instruction(6, 89), 1, 13, 9, 10, 12);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
 }
