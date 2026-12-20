@@ -79,7 +79,7 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
 
     def test_generates_result_prefix_and_repeated_operands(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            generated = generator.generate(self.write_grammar(directory))
+            generated = generator.generate(self.write_grammar(directory), supported_opcodes={16, 65, 75})
         self.assertIn(
             'case 65 -> new InstructionLayout(3, new String[] { "IdRef", "IdRef*" });',
             generated,
@@ -91,13 +91,13 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
 
     def test_generates_value_enum_parameters(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            generated = generator.generate(self.write_grammar(directory))
+            generated = generator.generate(self.write_grammar(directory), supported_opcodes={16, 65, 75})
         self.assertIn('case 17 -> new String[] { "LiteralInteger", "LiteralInteger", "LiteralInteger" };',
                       generated)
 
     def test_generates_bit_enum_masks_without_zero_entry(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            generated = generator.generate(self.write_grammar(directory))
+            generated = generator.generate(self.write_grammar(directory), supported_opcodes={16, 65, 75})
         self.assertIn('new int[] { 1 }', generated)
         self.assertIn('new String[][] { EMPTY }', generated)
 
@@ -105,7 +105,13 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             grammar = self.write_grammar(directory, revision=10)
             with self.assertRaises(SystemExit):
-                generator.generate(grammar)
+                generator.generate(grammar, supported_opcodes={16, 65, 75})
+
+    def test_rejects_missing_selected_opcode(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar = self.write_grammar(directory)
+            with self.assertRaisesRegex(SystemExit, "missing selected opcodes"):
+                generator.generate(grammar, supported_opcodes={16, 65, 68, 75})
 
 
 if __name__ == "__main__":
