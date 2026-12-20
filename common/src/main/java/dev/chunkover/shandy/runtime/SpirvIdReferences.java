@@ -53,6 +53,9 @@ final class SpirvIdReferences {
         Map<Integer, Integer> typeCounts = new HashMap<>();
         Map<Integer, Integer> elementTypes = new HashMap<>();
         Map<Integer, List<Integer>> structMembers = new HashMap<>();
+        Map<Integer, Integer> imageSampledTypes = new HashMap<>();
+        Map<Integer, Integer> sampledImageImageTypes = new HashMap<>();
+        Map<Integer, List<Integer>> functionTypeMembers = new HashMap<>();
         Map<Integer, BigInteger> integerConstants = new HashMap<>();
         Map<Integer, BigInteger> constantLiterals = new HashMap<>();
         Map<Integer, Integer> constantTypes = new HashMap<>();
@@ -96,10 +99,24 @@ final class SpirvIdReferences {
                     requireOperands(count, 4, opcode);
                     arrayLengthIds.put(resultId, word(code, start, cursor + 3));
                 }
+                if (opcode == 25) { // OpTypeImage
+                    requireOperands(count, 9, opcode);
+                    imageSampledTypes.put(resultId, word(code, start, cursor + 2));
+                }
+                if (opcode == 27) { // OpTypeSampledImage
+                    requireOperands(count, 3, opcode);
+                    sampledImageImageTypes.put(resultId, word(code, start, cursor + 2));
+                }
                 if (opcode == 30) {
                     List<Integer> members = new ArrayList<>();
                     for (int index = 2; index < count; index++) members.add(word(code, start, cursor + index));
                     structMembers.put(resultId, members);
+                }
+                if (opcode == 33) { // OpTypeFunction
+                    requireOperands(count, 3, opcode);
+                    List<Integer> members = new ArrayList<>();
+                    for (int index = 2; index < count; index++) members.add(word(code, start, cursor + index));
+                    functionTypeMembers.put(resultId, members);
                 }
                 if (opcode == 43) {
                     requireOperands(count, 4, opcode);
@@ -178,7 +195,7 @@ final class SpirvIdReferences {
         }
 
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
-        validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,\n                structMembers, pointerPointeeTypes);
+        validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,\n                structMembers, pointerPointeeTypes, imageSampledTypes, sampledImageImageTypes,\n                functionTypeMembers);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
@@ -213,7 +230,10 @@ final class SpirvIdReferences {
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> typeCounts,
             Map<Integer, Integer> elementTypes, Set<Integer> floatTypes,
             Map<Integer, List<Integer>> structMembers,
-            Map<Integer, Integer> pointerPointeeTypes) {
+            Map<Integer, Integer> pointerPointeeTypes,
+            Map<Integer, Integer> imageSampledTypes,
+            Map<Integer, Integer> sampledImageImageTypes,
+            Map<Integer, List<Integer>> functionTypeMembers) {
         for (Map.Entry<Integer, Integer> type : typeOpcodes.entrySet()) {
             int typeId = type.getKey();
             int opcode = type.getValue();
@@ -251,9 +271,27 @@ final class SpirvIdReferences {
                     requireTypeReference(typeDefinitions, memberType,
                             "SPIR-V struct member must reference a type");
                 }
+            } else if (opcode == 25) { // OpTypeImage
+                Integer sampledType = imageSampledTypes.get(typeId);
+                Integer sampledOpcode = sampledType == null ? null : typeOpcodes.get(sampledType);
+                if (sampledOpcode == null || (sampledOpcode != 21 && sampledOpcode != 22)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image sampled type must be a scalar integer or float");
+                }
+            } else if (opcode == 27) { // OpTypeSampledImage
+                Integer imageType = sampledImageImageTypes.get(typeId);
+                if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V sampled image must reference an image type");
+                }
             } else if (opcode == 32) { // OpTypePointer
                 requireTypeReference(typeDefinitions, pointerPointeeTypes.get(typeId),
                         "SPIR-V pointer pointee must reference a type");
+            } else if (opcode == 33) { // OpTypeFunction
+                for (int memberType : functionTypeMembers.getOrDefault(typeId, List.of())) {
+                    requireTypeReference(typeDefinitions, memberType,
+                            "SPIR-V function signature member must reference a type");
+                }
             }
         }
     }
