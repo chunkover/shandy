@@ -1560,4 +1560,53 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(code));
     }
 
+
+    @Test
+    void acceptsImageQuerySizeWithMatchingOneDimensionalResult() {
+        ByteBuffer code = module(7,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 0, 0, 0, 1, 0, 0,
+                instruction(3, 1), 2, 3,
+                instruction(4, 104), 1, 4, 3);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageQuerySizeWithArrayLayerComponent() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 1, 0, 1, 0, 0,
+                instruction(4, 23), 3, 1, 2,
+                instruction(3, 1), 2, 4,
+                instruction(4, 104), 3, 5, 4);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageQuerySizeWithWrongResultDimension() {
+        ByteBuffer code = module(8,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 0, 0, 1, 0, 0,
+                instruction(4, 23), 3, 1, 3,
+                instruction(3, 1), 2, 4,
+                instruction(4, 104), 3, 5, 4);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsImageQuerySizeWithNonIntegerResult() {
+        ByteBuffer code = module(7,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 0, 0, 0, 1, 0, 0,
+                instruction(3, 1), 2, 3,
+                instruction(4, 104), 1, 4, 3);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
 }
