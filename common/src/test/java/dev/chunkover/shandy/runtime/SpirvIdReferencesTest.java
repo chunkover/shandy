@@ -981,4 +981,37 @@ class SpirvIdReferencesTest {
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(bufferImage16));
     }
+
+    @Test
+    void rejectsUnsupportedImageDimensionAndMalformedImageInstructionShape() {
+        ByteBuffer invalidDimension = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 7, 0, 0, 0, 1, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidDimension));
+
+        ByteBuffer missingImageOperand = module(4,
+                instruction(8, 25), 2, 1, 1, 0, 0, 0, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingImageOperand));
+
+        ByteBuffer extraImageOperand = module(4,
+                instruction(11, 25), 2, 1, 1, 0, 0, 0, 1, 0, 0, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(extraImageOperand));
+    }
+
+    @Test
+    void enforcesTileImageDataExtensionTypeConstraints() {
+        ByteBuffer voidSampledType = module(3,
+                instruction(2, 19), 1,
+                instruction(9, 25), 2, 1, 4173, 0, 0, 0, 2, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(voidSampledType));
+
+        ByteBuffer valid = module(3,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 4173, 0, 0, 0, 2, 0);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+    }
 }
