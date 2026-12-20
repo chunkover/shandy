@@ -223,7 +223,7 @@ final class SpirvIdReferences {
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
         validateImageOperations(code, start, words, resultTypes, typeOpcodes,
-                elementTypes, integerWidths, floatWidths, imageSampledTypes, imageParameters,
+                elementTypes, typeCounts, integerWidths, floatWidths, imageSampledTypes, imageParameters,
                 sampledImageImageTypes, capabilities);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
@@ -497,8 +497,9 @@ final class SpirvIdReferences {
 
     private static void validateImageOperations(ByteBuffer code, int start, int words,
             Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
-            Map<Integer, Integer> elementTypes, Map<Integer, Integer> integerWidths,
-            Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
+            Map<Integer, Integer> elementTypes, Map<Integer, Integer> typeCounts,
+            Map<Integer, Integer> integerWidths, Map<Integer, Integer> floatWidths,
+            Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities) {
         for (int cursor = 5; cursor < words;) {
