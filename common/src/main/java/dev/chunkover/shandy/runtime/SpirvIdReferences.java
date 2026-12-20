@@ -48,6 +48,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> pointerPointeeTypes = new HashMap<>();
         Map<Integer, Integer> pointerTypeStorageClasses = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
+        Map<Integer, Integer> floatWidths = new HashMap<>();
         Set<Integer> floatTypes = new HashSet<>();
         Map<Integer, Integer> integerSignedness = new HashMap<>();
         Map<Integer, Integer> typeOpcodes = new HashMap<>();
@@ -162,6 +163,7 @@ final class SpirvIdReferences {
                         throw new IllegalArgumentException("SPIR-V float type width must be positive");
                     }
                     floatTypes.add(resultId);
+                    floatWidths.put(resultId, width);
                 }
             }
             collectReferences(code, start, cursor, count, opcode, references, bound);
@@ -212,8 +214,8 @@ final class SpirvIdReferences {
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
-        validateImageOperations(code, start, words, resultTypes, typeOpcodes, typeCounts,
-                elementTypes, integerWidths, imageSampledTypes, imageParameters,
+        validateImageOperations(code, start, words, resultTypes, typeOpcodes,
+                elementTypes, integerWidths, floatWidths, imageSampledTypes, imageParameters,
                 sampledImageImageTypes);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
@@ -471,8 +473,8 @@ final class SpirvIdReferences {
 
     private static void validateImageOperations(ByteBuffer code, int start, int words,
             Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
-            Map<Integer, Integer> typeCounts, Map<Integer, Integer> elementTypes,
-            Map<Integer, Integer> integerWidths, Map<Integer, Integer> imageSampledTypes,
+            Map<Integer, Integer> elementTypes, Map<Integer, Integer> integerWidths,
+            Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes) {
         for (int cursor = 5; cursor < words;) {
@@ -533,7 +535,7 @@ final class SpirvIdReferences {
                         coordinateType, typeOpcodes, elementTypes);
                 if (coordinateComponent == null
                         || (!Integer.valueOf(32).equals(integerWidths.get(coordinateComponent))
-                                && !isFloat32(coordinateComponent, typeOpcodes, integerWidths))) {
+                                && !isFloat32(coordinateComponent, typeOpcodes, floatWidths))) {
                     throw new IllegalArgumentException(
                             "SPIR-V image coordinate must be a scalar or vector of 32-bit integers or floats");
                 }
@@ -586,9 +588,9 @@ final class SpirvIdReferences {
     }
 
     private static boolean isFloat32(int typeId, Map<Integer, Integer> typeOpcodes,
-            Map<Integer, Integer> integerWidths) {
+            Map<Integer, Integer> floatWidths) {
         return Integer.valueOf(22).equals(typeOpcodes.get(typeId))
-                && Integer.valueOf(32).equals(integerWidths.get(typeId));
+                && Integer.valueOf(32).equals(floatWidths.get(typeId));
     }
 
     private static boolean currentTypeEquals(int resolvedType, Integer resultPointerType,
