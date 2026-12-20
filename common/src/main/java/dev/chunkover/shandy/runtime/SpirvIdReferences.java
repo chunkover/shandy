@@ -225,9 +225,9 @@ final class SpirvIdReferences {
                         currentType = members.get(member.intValue());
                     } else if (currentOpcode == 28 || currentOpcode == 29 || currentOpcode == 23 || currentOpcode == 24) {
                         Long constantIndex = integerConstants.get(indexId);
+                        Integer aggregateCount = typeCounts.get(currentType);
                         Long knownLength = currentOpcode == 28 ? arrayLengths.get(currentType)
-                                : (currentOpcode == 23 || currentOpcode == 24)
-                                        ? Long.valueOf(typeCounts.get(currentType)) : null;
+                                : aggregateCount == null ? null : aggregateCount.longValue();
                         if (constantIndex != null && knownLength != null && constantIndex >= knownLength) {
                             throw new IllegalArgumentException("SPIR-V access chain index exceeds aggregate length");
                         }
