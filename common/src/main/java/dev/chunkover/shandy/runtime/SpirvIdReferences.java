@@ -864,6 +864,32 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V OpSampledImage requires a compatible sampled image type");
                 }
+            } else if (opcode == 320) { // OpImageSparseRead
+                if (count < 5) {
+                    throw new IllegalArgumentException(
+                            "Malformed SPIR-V OpImageSparseRead instruction");
+                }
+                int imageId = word(code, start, cursor + 3);
+                Integer imageType = resultTypes.get(imageId);
+                if (!Integer.valueOf(25).equals(
+                        imageType == null ? null : typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead operand must have OpTypeImage");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                if (imageInfo[4] != 2 || imageInfo[0] == 6) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead requires a storage image that is not SubpassData");
+                }
+                if (imageInfo[6] == 1) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead cannot use a WriteOnly image");
+                }
+                if (imageInfo[5] == 0 && !capabilities.contains(6)
+                        && !capabilities.contains(55)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead with Unknown format requires StorageImageReadWithoutFormat or Kernel");
+                }
             } else if (opcode == 98 || opcode == 99) { // OpImageRead / OpImageWrite
                 int minimumWords = opcode == 98 ? 5 : 4;
                 if (count < minimumWords) {
@@ -1518,6 +1544,12 @@ final class SpirvIdReferences {
                 collectImageOperandReferences(code, start, cursor, count, 5,
                         opcode, references, bound);
             }
+            case 320 -> {
+                reference(code, start, cursor, count, 3, opcode, references, bound);
+                reference(code, start, cursor, count, 4, opcode, references, bound);
+                collectImageOperandReferences(code, start, cursor, count, 5,
+                        opcode, references, bound);
+            }
             case 99 -> {
                 reference(code, start, cursor, count, 1, opcode, references, bound);
                 reference(code, start, cursor, count, 2, opcode, references, bound);
@@ -1573,7 +1605,7 @@ final class SpirvIdReferences {
             int maskIndex = switch (opcode) {
                 case 87, 88, 91, 92 -> 5;
                 case 89, 90, 93, 94, 96, 97 -> 6;
-                case 95, 98 -> 5;
+                case 95, 98, 320 -> 5;
                 case 99 -> 4;
                 default -> -1;
             };
