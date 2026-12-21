@@ -1003,6 +1003,25 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void acceptsSignExtendForSparseImageReadTexelMember() {
+        ByteBuffer code = module(13,
+                instruction(2, 17), 41,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 23), 2, 1, 2,
+                instruction(5, 30), 3, 1, 1,
+                instruction(9, 25), 4, 1, 1, 0, 0, 0, 2, 24,
+                instruction(4, 32), 5, 0, 4,
+                instruction(4, 59), 5, 6, 0,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 23), 8, 1, 2,
+                instruction(4, 44), 8, 9, 7, 7,
+                instruction(4, 61), 4, 10, 6,
+                instruction(6, 320), 3, 11, 10, 9, 0x1000);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void validatesEverySparseImageReadImageOperandId() {
         ByteBuffer valid = moduleWithVersion(0x00010500, 16,
                 instruction(2, 17), 6,
