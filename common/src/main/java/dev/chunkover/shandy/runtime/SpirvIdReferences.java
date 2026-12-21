@@ -1307,7 +1307,8 @@ final class SpirvIdReferences {
             }
             if (memoryModel != 3) {
                 throw new IllegalArgumentException(
-                        "SPIR-V Vulkan image memory operands require the Vulkan memory model");
+                        "SPIR-V Vulkan image memory operands require the Vulkan memory model (found "
+                                + memoryModel + ")");
             }
             if (!capabilities.contains(5345)) {
                 throw new IllegalArgumentException(
