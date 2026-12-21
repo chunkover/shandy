@@ -947,7 +947,7 @@ final class SpirvIdReferences {
                 validateTexelImageOperands(code, start, cursor, count, 5,
                         opcode, imageOperandMask, imageInfo, moduleVersion, memoryModel,
                         capabilities, resultTypes, typeOpcodes, integerWidths,
-                        integerSignedness, elementTypes);
+                        integerSignedness, elementTypes, structMembers);
             } else if (opcode == 98 || opcode == 99) { // OpImageRead / OpImageWrite
                 int minimumWords = opcode == 98 ? 5 : 4;
                 if (count < minimumWords) {
@@ -1411,7 +1411,8 @@ final class SpirvIdReferences {
             int[] imageInfo, int moduleVersion, int memoryModel,
             Set<Integer> capabilities, Map<Integer, Integer> resultTypes,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
-            Map<Integer, Integer> integerSignedness, Map<Integer, Integer> elementTypes) {
+            Map<Integer, Integer> integerSignedness, Map<Integer, Integer> elementTypes,
+            Map<Integer, List<Integer>> structMembers) {
         if (count == maskIndex) {
             if (imageInfo[3] != 0) {
                 throw new IllegalArgumentException(
@@ -1499,8 +1500,17 @@ final class SpirvIdReferences {
             }
         }
         if ((mask & (signExtend | zeroExtend)) != 0) {
-            int valueType = writing ? resultTypes.getOrDefault(
-                    word(code, start, cursor + 3), 0) : word(code, start, cursor + 1);
+            int valueType;
+            if (writing) {
+                valueType = resultTypes.getOrDefault(word(code, start, cursor + 3), 0);
+            } else if (opcode == 320) {
+                List<Integer> sparseResultMembers = structMembers.get(
+                        word(code, start, cursor + 1));
+                valueType = sparseResultMembers != null && sparseResultMembers.size() == 2
+                        ? sparseResultMembers.get(1) : 0;
+            } else {
+                valueType = word(code, start, cursor + 1);
+            }
             Integer component = numericComponentType(valueType, typeOpcodes, elementTypes);
             if (component == null || !Integer.valueOf(21).equals(typeOpcodes.get(component))) {
                 throw new IllegalArgumentException(
