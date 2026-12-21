@@ -255,7 +255,7 @@ final class SpirvIdReferences {
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
                 structMembers, integerConstants, arrayLengths);
         validateImageOperations(code, start, words, moduleVersion, resultTypes, typeOpcodes,
-                elementTypes, typeCounts, integerWidths, integerSignedness, floatWidths,
+                elementTypes, typeCounts, structMembers, integerWidths, integerSignedness, floatWidths,
                 imageSampledTypes, imageParameters, sampledImageImageTypes, capabilities,
                 memoryModel, constantInstructionIds, arrayLengths,
                 compositeConstantConstituents, nullConstantIds);
@@ -579,6 +579,7 @@ final class SpirvIdReferences {
     private static void validateImageOperations(ByteBuffer code, int start, int words,
             int moduleVersion, Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
             Map<Integer, Integer> elementTypes, Map<Integer, Integer> typeCounts,
+            Map<Integer, List<Integer>> structMembers,
             Map<Integer, Integer> integerWidths, Map<Integer, Integer> integerSignedness,
             Map<Integer, Integer> floatWidths, Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
@@ -890,6 +891,89 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V OpImageSparseRead with Unknown format requires StorageImageReadWithoutFormat or Kernel");
                 }
+            } else if (opcode == 320) { // OpImageSparseRead
+                if (count < 5) {
+                    throw new IllegalArgumentException(
+                            "Malformed SPIR-V OpImageSparseRead instruction");
+                }
+                if (!capabilities.contains(41)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead requires SparseResidency capability");
+                }
+
+                int resultType = word(code, start, cursor + 1);
+                List<Integer> resultMembers = structMembers.get(resultType);
+                if (!Integer.valueOf(30).equals(typeOpcodes.get(resultType))
+                        || resultMembers == null || resultMembers.size() != 2) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead result type must be a two-member OpTypeStruct");
+                }
+                int residencyType = resultMembers.get(0);
+                if (!Integer.valueOf(21).equals(typeOpcodes.get(residencyType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead residency code must be an integer scalar");
+                }
+                int texelType = resultMembers.get(1);
+                Integer texelComponent = numericComponentType(
+                        texelType, typeOpcodes, elementTypes);
+                if (texelComponent == null) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead texel result must be a scalar or vector numeric type");
+                }
+
+                int imageId = word(code, start, cursor + 3);
+                int coordinateId = word(code, start, cursor + 4);
+                Integer imageType = resultTypes.get(imageId);
+                if (!Integer.valueOf(25).equals(
+                        imageType == null ? null : typeOpcodes.get(imageType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead operand must have OpTypeImage");
+                }
+                int[] imageInfo = imageParameters.get(imageType);
+                if (imageInfo[4] != 2 || imageInfo[0] == 6) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead requires a storage image that is not SubpassData");
+                }
+                if (imageInfo[6] == 1) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead cannot use a WriteOnly image");
+                }
+                if (imageInfo[5] == 0 && !capabilities.contains(6)
+                        && !capabilities.contains(55)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead with Unknown format requires StorageImageReadWithoutFormat or Kernel");
+                }
+                int sampledType = imageSampledTypes.get(imageType);
+                if (sampledType != 19 && !Integer.valueOf(sampledType).equals(texelComponent)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead texel component type must match the image sampled type");
+                }
+
+                int coordinateType = resultTypes.getOrDefault(coordinateId, 0);
+                Integer coordinateComponent = numericComponentType(
+                        coordinateType, typeOpcodes, elementTypes);
+                if (coordinateComponent == null
+                        || (!Integer.valueOf(32).equals(integerWidths.get(coordinateComponent))
+                                && !isFloat32(coordinateComponent, typeOpcodes, floatWidths))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpImageSparseRead coordinate must be a scalar or vector of 32-bit integers or floats");
+                }
+                int coordinateComponents = Integer.valueOf(23).equals(typeOpcodes.get(coordinateType))
+                        ? typeCounts.getOrDefault(coordinateType, 0) : 1;
+                int expectedCoordinateComponents = imageCoordinateComponents(imageInfo[0]);
+                if (expectedCoordinateComponents > 0) {
+                    expectedCoordinateComponents += imageInfo[2];
+                    if (coordinateComponents != expectedCoordinateComponents) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V OpImageSparseRead coordinate component count does not match image Dim and Arrayed");
+                    }
+                }
+
+                int imageOperandMask = count == 5 ? 0 : word(code, start, cursor + 5);
+                validateTexelImageOperands(code, start, cursor, count, 5,
+                        opcode, imageOperandMask, imageInfo, moduleVersion, memoryModel,
+                        capabilities, resultTypes, typeOpcodes, integerWidths,
+                        integerSignedness, elementTypes);
             } else if (opcode == 98 || opcode == 99) { // OpImageRead / OpImageWrite
                 int minimumWords = opcode == 98 ? 5 : 4;
                 if (count < minimumWords) {
