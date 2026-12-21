@@ -1514,7 +1514,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 23), 4, 2, 2,
                 instruction(3, 1), 3, 5,
                 instruction(3, 1), 4, 6,
-                instruction(3, 1), 1, 7,
+                instruction(3, 1), 4, 7,
                 instruction(5, 99), 5, 6, 7, 1024);
 
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
