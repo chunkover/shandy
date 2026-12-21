@@ -383,6 +383,14 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V TileImageDataEXT sampled type must not be void");
                 }
+                if (dim == 4173 && depth != 0) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V TileImageDataEXT images require Depth=0");
+                }
+                if (dim == 4173 && arrayed != 0) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V TileImageDataEXT images require Arrayed=0");
+                }
             } else if (opcode == 27) { // OpTypeSampledImage
                 Integer imageType = sampledImageImageTypes.get(typeId);
                 if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType))) {
