@@ -387,6 +387,15 @@ final class SpirvIdReferences {
                         && (accessQualifier < 0 || accessQualifier > 2)) {
                     throw new IllegalArgumentException("SPIR-V image Access Qualifier must be zero, one, or two");
                 }
+                if (accessQualifier == 0 || accessQualifier == 1) {
+                    if (!capabilities.contains(6)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V image ReadOnly and WriteOnly access qualifiers require the Kernel capability");
+                    }
+                } else if (accessQualifier == 2 && !capabilities.contains(14)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V image ReadWrite access qualifier requires the ImageReadWrite capability");
+                }
                 if ((dim == 6 || dim == 4173) && (sampled != 2 || format != 0)) {
                     throw new IllegalArgumentException(
                             "SPIR-V SubpassData and TileImageDataEXT images require Sampled=2 and Unknown format");
