@@ -249,7 +249,7 @@ final class SpirvIdReferences {
         validateForwardPointers(forwardPointerStorageClasses, pointerStorageClasses);
         validateImageConstantOperands(code, start, words, constantInstructionIds);
         validateAggregateTypes(typeDefinitions, typeOpcodes, typeCounts, elementTypes, floatTypes,
-                structMembers, pointerPointeeTypes, imageSampledTypes, imageParameters,
+                integerWidths, structMembers, pointerPointeeTypes, imageSampledTypes, imageParameters,
                 sampledImageImageTypes, functionTypeMembers, moduleVersion, capabilities);
         validatePointerOperations(code, start, words, resultTypes, pointerPointeeTypes,
                 pointerTypeStorageClasses, integerWidths, typeOpcodes, typeCounts, elementTypes,
@@ -289,7 +289,7 @@ final class SpirvIdReferences {
     private static void validateAggregateTypes(Set<Integer> typeDefinitions,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> typeCounts,
             Map<Integer, Integer> elementTypes, Set<Integer> floatTypes,
-            Map<Integer, List<Integer>> structMembers,
+            Map<Integer, Integer> integerWidths, Map<Integer, List<Integer>> structMembers,
             Map<Integer, Integer> pointerPointeeTypes,
             Map<Integer, Integer> imageSampledTypes,
             Map<Integer, int[]> imageParameters,
@@ -352,9 +352,13 @@ final class SpirvIdReferences {
                 int sampled = parameters[4];
                 int format = parameters[5];
                 int accessQualifier = parameters[6];
-                if (format < 0 || format > 39) {
+                if (format < 0 || format > 41) {
                     throw new IllegalArgumentException(
-                            "SPIR-V image format is not a supported core enumerant");
+                            "SPIR-V image format is not a supported enumerant");
+                }
+                if ((format == 40 || format == 41) && !capabilities.contains(5016)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V R64 image formats require Int64ImageEXT capability");
                 }
                 if (requiresStorageImageExtendedFormats(format)
                         && !capabilities.contains(49)) {
@@ -372,6 +376,20 @@ final class SpirvIdReferences {
                         throw new IllegalArgumentException(
                                 "SPIR-V image format numeric category must match its sampled type");
                     }
+                    if (integerSampledType) {
+                        int sampledWidth = integerWidths.getOrDefault(sampledType, 0);
+                        boolean int64Format = format == 40 || format == 41;
+                        if ((int64Format && sampledWidth != 64)
+                                || (!int64Format && sampledWidth != 32)) {
+                            throw new IllegalArgumentException(
+                                    "SPIR-V integer image format width must match its sampled type");
+                        }
+                    }
+                }
+                if (sampledOpcode == 21 && integerWidths.getOrDefault(sampledType, 0) == 64
+                        && !capabilities.contains(5016)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V 64-bit integer image sampled types require Int64ImageEXT capability");
                 }
                 if (depth < 0 || depth > 2) {
                     throw new IllegalArgumentException("SPIR-V image Depth must be zero, one, or two");
