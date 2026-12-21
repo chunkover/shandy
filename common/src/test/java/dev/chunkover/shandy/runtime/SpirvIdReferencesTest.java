@@ -1692,6 +1692,44 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsImageFormatWithMismatchedSampledTypeCategory() {
+        ByteBuffer integerTypeWithFloatFormat = module(3,
+                instruction(4, 21), 1, 32, 0,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(integerTypeWithFloatFormat));
+
+        ByteBuffer floatTypeWithIntegerFormat = module(3,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 24);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(floatTypeWithIntegerFormat));
+    }
+
+    @Test
+    void rejectsVoidSampledTypeWithKnownImageFormat() {
+        ByteBuffer code = module(3,
+                instruction(2, 19), 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 1);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsImageFormatWithMatchingSampledTypeCategory() {
+        ByteBuffer floatImage = module(3,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 1);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(floatImage));
+
+        ByteBuffer integerImage = module(3,
+                instruction(4, 21), 1, 32, 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 1, 24);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(integerImage));
+    }
+
+    @Test
     void rejectsUnsupportedCoreImageFormatEnumerant() {
         ByteBuffer code = module(5,
                 instruction(4, 21), 1, 32, 0,
