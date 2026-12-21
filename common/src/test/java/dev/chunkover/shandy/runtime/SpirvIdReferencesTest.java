@@ -934,10 +934,29 @@ class SpirvIdReferencesTest {
 
     @Test
     void validatesOptionalImageAccessQualifier() {
-        ByteBuffer valid = module(4,
+        ByteBuffer validReadOnly = module(5,
+                instruction(2, 17), 6,
                 instruction(3, 22), 1, 32,
                 instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 1);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(validReadOnly));
+
+        ByteBuffer validReadWrite = module(5,
+                instruction(2, 17), 14,
+                instruction(3, 22), 1, 32,
+                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 2);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(validReadWrite));
+
+        ByteBuffer missingKernel = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingKernel));
+
+        ByteBuffer missingImageReadWrite = module(4,
+                instruction(3, 22), 1, 32,
+                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 2);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingImageReadWrite));
 
         ByteBuffer invalid = module(4,
                 instruction(3, 22), 1, 32,
