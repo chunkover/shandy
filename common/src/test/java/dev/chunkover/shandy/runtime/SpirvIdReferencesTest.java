@@ -967,6 +967,36 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void enforcesAccessQualifierForSparseImageReads() {
+        ByteBuffer readOnly = module(10,
+                instruction(2, 17), 6,
+                instruction(2, 17), 41,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 30), 3, 1, 2,
+                instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 0,
+                instruction(4, 32), 5, 0, 4,
+                instruction(4, 59), 5, 6, 0,
+                instruction(4, 43), 1, 7, 0,
+                instruction(5, 320), 3, 8, 6, 7);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(readOnly));
+
+        ByteBuffer writeOnly = module(10,
+                instruction(2, 17), 6,
+                instruction(2, 17), 41,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 30), 3, 1, 2,
+                instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 1,
+                instruction(4, 32), 5, 0, 4,
+                instruction(4, 59), 5, 6, 0,
+                instruction(4, 43), 1, 7, 0,
+                instruction(5, 320), 3, 8, 6, 7);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(writeOnly));
+    }
+
+    @Test
     void enforcesSubpassDataImageConstraints() {
         ByteBuffer invalidSampled = module(4,
                 instruction(3, 22), 1, 32,
