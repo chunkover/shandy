@@ -1005,7 +1005,6 @@ class SpirvIdReferencesTest {
     @Test
     void validatesSparseImageReadResultAndCoordinateTypes() {
         ByteBuffer missingCapability = module(12,
-                instruction(2, 17), 6,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 22), 2, 32,
                 instruction(4, 30), 3, 1, 2,
