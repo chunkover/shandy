@@ -949,19 +949,19 @@ class SpirvIdReferencesTest {
 
         ByteBuffer missingKernel = module(4,
                 instruction(3, 22), 1, 32,
-                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 1);
+                instruction(10, 25), 2, 1, 0, 0, 0, 2, 0, 1);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(missingKernel));
 
         ByteBuffer missingImageReadWrite = module(4,
                 instruction(3, 22), 1, 32,
-                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 2);
+                instruction(10, 25), 2, 1, 0, 0, 0, 2, 0, 2);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(missingImageReadWrite));
 
         ByteBuffer invalid = module(4,
                 instruction(3, 22), 1, 32,
-                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 3);
+                instruction(10, 25), 2, 1, 0, 0, 0, 2, 0, 3);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(invalid));
     }
@@ -2338,6 +2338,39 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 1, 12,
                 instruction(6, 89), 1, 13, 9, 10, 12);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+ 
+    @Test
+    void validatesIntegerImageFormatSampledTypeWidths() {
+        ByteBuffer valid32 = module(5,
+                instruction(3, 21), 1, 32, 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 2, 24);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid32));
+
+        ByteBuffer invalid64For32BitFormat = module(5,
+                instruction(3, 21), 1, 64, 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 2, 24);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalid64For32BitFormat));
+
+        ByteBuffer valid64 = module(5,
+                instruction(2, 17), 5016,
+                instruction(3, 21), 1, 64, 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 2, 41);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid64));
+
+        ByteBuffer invalid32For64BitFormat = module(5,
+                instruction(2, 17), 5016,
+                instruction(3, 21), 1, 32, 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 2, 41);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalid32For64BitFormat));
+
+        ByteBuffer missingInt64ImageCapability = module(5,
+                instruction(3, 21), 1, 64, 1,
+                instruction(9, 25), 2, 1, 1, 0, 0, 0, 2, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingInt64ImageCapability));
     }
 
 }
