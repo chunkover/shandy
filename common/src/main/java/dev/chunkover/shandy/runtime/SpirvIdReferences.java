@@ -1011,7 +1011,7 @@ final class SpirvIdReferences {
                 validateTexelImageOperands(code, start, cursor, count, maskIndex,
                         opcode, imageOperandMask, imageInfo, moduleVersion, memoryModel,
                         capabilities, resultTypes, typeOpcodes, integerWidths,
-                        integerSignedness, elementTypes);
+                        integerSignedness, elementTypes, structMembers);
                 if (opcode == 98) {
                     int resultType = word(code, start, cursor + 1);
                     Integer resultComponent = numericComponentType(
