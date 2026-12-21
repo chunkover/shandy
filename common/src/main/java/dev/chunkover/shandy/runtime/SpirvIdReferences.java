@@ -870,32 +870,6 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "Malformed SPIR-V OpImageSparseRead instruction");
                 }
-                int imageId = word(code, start, cursor + 3);
-                Integer imageType = resultTypes.get(imageId);
-                if (!Integer.valueOf(25).equals(
-                        imageType == null ? null : typeOpcodes.get(imageType))) {
-                    throw new IllegalArgumentException(
-                            "SPIR-V OpImageSparseRead operand must have OpTypeImage");
-                }
-                int[] imageInfo = imageParameters.get(imageType);
-                if (imageInfo[4] != 2 || imageInfo[0] == 6) {
-                    throw new IllegalArgumentException(
-                            "SPIR-V OpImageSparseRead requires a storage image that is not SubpassData");
-                }
-                if (imageInfo[6] == 1) {
-                    throw new IllegalArgumentException(
-                            "SPIR-V OpImageSparseRead cannot use a WriteOnly image");
-                }
-                if (imageInfo[5] == 0 && !capabilities.contains(6)
-                        && !capabilities.contains(55)) {
-                    throw new IllegalArgumentException(
-                            "SPIR-V OpImageSparseRead with Unknown format requires StorageImageReadWithoutFormat or Kernel");
-                }
-            } else if (opcode == 320) { // OpImageSparseRead
-                if (count < 5) {
-                    throw new IllegalArgumentException(
-                            "Malformed SPIR-V OpImageSparseRead instruction");
-                }
                 if (!capabilities.contains(41)) {
                     throw new IllegalArgumentException(
                             "SPIR-V OpImageSparseRead requires SparseResidency capability");
