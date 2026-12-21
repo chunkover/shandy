@@ -1013,6 +1013,18 @@ class SpirvIdReferencesTest {
                 instruction(3, 22), 1, 32,
                 instruction(9, 25), 2, 1, 4173, 0, 0, 0, 2, 0);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer nonzeroDepth = module(3,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 4173, 1, 0, 0, 2, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonzeroDepth));
+
+        ByteBuffer arrayed = module(3,
+                instruction(3, 22), 1, 32,
+                instruction(9, 25), 2, 1, 4173, 0, 1, 0, 2, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(arrayed));
     }
     @Test
     void acceptsSampledImageBuiltFromMatchingImageAndSamplerObjects() {
