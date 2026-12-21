@@ -1279,6 +1279,24 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsVulkanMemoryModelCapabilityWithoutVulkanMemoryModel() {
+        ByteBuffer code = module(2,
+                instruction(2, 17), 5345);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void rejectsVulkanMemoryModelWithoutCapability() {
+        ByteBuffer code = module(2,
+                instruction(3, 14), 0, 3);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsImageWriteWithParameterlessVolatileTexelOperand() {
         ByteBuffer code = module(9,
                 instruction(2, 17), 5345,
