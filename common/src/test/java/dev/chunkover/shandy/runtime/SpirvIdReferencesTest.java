@@ -968,7 +968,7 @@ class SpirvIdReferencesTest {
 
     @Test
     void enforcesAccessQualifierForSparseImageReads() {
-        ByteBuffer readOnly = module(11,
+        ByteBuffer readOnly = module(12,
                 instruction(2, 17), 6,
                 instruction(2, 17), 41,
                 instruction(4, 21), 1, 32, 0,
@@ -977,12 +977,14 @@ class SpirvIdReferencesTest {
                 instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 0,
                 instruction(4, 32), 5, 0, 4,
                 instruction(4, 59), 5, 6, 0,
-                instruction(4, 61), 4, 9, 6,
                 instruction(4, 43), 1, 7, 0,
-                instruction(5, 320), 3, 8, 9, 7);
+                instruction(4, 23), 9, 1, 2,
+                instruction(5, 44), 9, 10, 7, 7,
+                instruction(4, 61), 4, 11, 6,
+                instruction(5, 320), 3, 8, 11, 10);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(readOnly));
 
-        ByteBuffer writeOnly = module(11,
+        ByteBuffer writeOnly = module(12,
                 instruction(2, 17), 6,
                 instruction(2, 17), 41,
                 instruction(4, 21), 1, 32, 0,
@@ -991,11 +993,64 @@ class SpirvIdReferencesTest {
                 instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 1,
                 instruction(4, 32), 5, 0, 4,
                 instruction(4, 59), 5, 6, 0,
-                instruction(4, 61), 4, 9, 6,
                 instruction(4, 43), 1, 7, 0,
-                instruction(5, 320), 3, 8, 9, 7);
+                instruction(4, 23), 9, 1, 2,
+                instruction(5, 44), 9, 10, 7, 7,
+                instruction(4, 61), 4, 11, 6,
+                instruction(5, 320), 3, 8, 11, 10);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(writeOnly));
+    }
+
+    @Test
+    void validatesSparseImageReadResultAndCoordinateTypes() {
+        ByteBuffer missingCapability = module(12,
+                instruction(2, 17), 6,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 30), 3, 1, 2,
+                instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 0,
+                instruction(4, 32), 5, 0, 4,
+                instruction(4, 59), 5, 6, 0,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 23), 9, 1, 2,
+                instruction(5, 44), 9, 10, 7, 7,
+                instruction(4, 61), 4, 11, 6,
+                instruction(5, 320), 3, 8, 11, 10);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingCapability));
+
+        ByteBuffer malformedResult = module(12,
+                instruction(2, 17), 41,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(3, 30), 3, 1, // Only one struct member
+                instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 0,
+                instruction(4, 32), 5, 0, 4,
+                instruction(4, 59), 5, 6, 0,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 23), 9, 1, 2,
+                instruction(5, 44), 9, 10, 7, 7,
+                instruction(4, 61), 4, 11, 6,
+                instruction(5, 320), 3, 8, 11, 10);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(malformedResult));
+
+        ByteBuffer mismatchedCoordinate = module(12,
+                instruction(2, 17), 41,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 30), 3, 1, 2,
+                instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 0,
+                instruction(4, 32), 5, 0, 4,
+                instruction(4, 59), 5, 6, 0,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 23), 9, 1, 3,
+                instruction(5, 44), 9, 10, 7, 7, 7,
+                instruction(4, 61), 4, 11, 6,
+                instruction(5, 320), 3, 8, 11, 10);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(mismatchedCoordinate));
     }
 
     @Test
