@@ -1487,14 +1487,13 @@ final class SpirvIdReferences {
             throw new IllegalArgumentException(
                     "SPIR-V Sample image operand must be present if and only if the image is multisampled");
         }
-        if ((mask & (sample | makeAvailable | makeVisible)) != 0) {
-            int requestedBit = (mask & sample) != 0 ? sample
-                    : ((mask & makeAvailable) != 0 ? makeAvailable : makeVisible);
-            int operandId = imageOperandId(code, start, cursor, maskIndex, mask, requestedBit);
+        for (int operandBit : new int[] {sample, makeAvailable, makeVisible}) {
+            if ((mask & operandBit) == 0) continue;
+            int operandId = imageOperandId(code, start, cursor, maskIndex, mask, operandBit);
             Integer operandType = resultTypes.get(operandId);
             if (operandType == null || !Integer.valueOf(21).equals(typeOpcodes.get(operandType))
                     || !Integer.valueOf(32).equals(integerWidths.get(operandType))) {
-                String operandName = requestedBit == sample ? "Sample" : "Scope";
+                String operandName = operandBit == sample ? "Sample" : "Scope";
                 throw new IllegalArgumentException(
                         "SPIR-V " + operandName + " image operand must be a 32-bit integer scalar");
             }
