@@ -212,6 +212,13 @@ final class SpirvIdReferences {
             cursor += count;
         }
 
+        boolean declaresVulkanMemoryModel = memoryModel == 3;
+        boolean hasVulkanMemoryModelCapability = capabilities.contains(5345);
+        if (declaresVulkanMemoryModel != hasVulkanMemoryModelCapability) {
+            throw new IllegalArgumentException(
+                    "SPIR-V VulkanMemoryModel capability and Vulkan memory model must be declared together");
+        }
+
         for (Map.Entry<Integer, BigInteger> literal : constantLiterals.entrySet()) {
             Integer width = integerWidths.get(constantTypes.get(literal.getKey()));
             if (width != null && width > 0 && width <= 64) {
