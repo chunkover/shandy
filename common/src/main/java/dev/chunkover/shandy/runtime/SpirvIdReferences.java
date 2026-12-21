@@ -361,6 +361,18 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V image format requires StorageImageExtendedFormats capability");
                 }
+                if (format != 0) {
+                    if (sampledOpcode == 19) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V image with a known format must not use OpTypeVoid as its sampled type");
+                    }
+                    boolean integerSampledType = sampledOpcode == 21;
+                    boolean integerFormat = format >= 21;
+                    if (integerSampledType != integerFormat) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V image format numeric category must match its sampled type");
+                    }
+                }
                 if (depth < 0 || depth > 2) {
                     throw new IllegalArgumentException("SPIR-V image Depth must be zero, one, or two");
                 }
