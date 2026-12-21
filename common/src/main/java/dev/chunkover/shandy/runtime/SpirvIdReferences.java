@@ -1462,13 +1462,13 @@ final class SpirvIdReferences {
                     "SPIR-V OpImageRead/Write uses an Image Operand not valid for texel access");
         }
         boolean writing = opcode == 99;
-        if (((mask & makeAvailable) != 0) && !writing) {
+        if ((mask & makeAvailable) != 0 && !writing) {
             throw new IllegalArgumentException(
                     "MakeTexelAvailable is only valid with OpImageWrite");
         }
-        if (((mask & makeVisible) != 0) && writing) {
+        if ((mask & makeVisible) != 0 && opcode != 98 && opcode != 320) {
             throw new IllegalArgumentException(
-                    "MakeTexelVisible is only valid with OpImageRead");
+                    "MakeTexelVisible is only valid with OpImageRead or OpImageSparseRead");
         }
         if ((mask & (makeAvailable | makeVisible)) != 0
                 && (mask & nonPrivate) == 0) {
