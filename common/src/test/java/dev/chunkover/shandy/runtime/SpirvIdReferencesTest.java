@@ -937,13 +937,14 @@ class SpirvIdReferencesTest {
         ByteBuffer validReadOnly = module(5,
                 instruction(2, 17), 6,
                 instruction(3, 22), 1, 32,
-                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 1);
+                instruction(10, 25), 2, 1, 0, 0, 0, 2, 0, 1);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(validReadOnly));
 
         ByteBuffer validReadWrite = module(5,
+                instruction(2, 17), 6,
                 instruction(2, 17), 14,
                 instruction(3, 22), 1, 32,
-                instruction(10, 25), 2, 1, 1, 0, 0, 0, 2, 0, 2);
+                instruction(10, 25), 2, 1, 0, 0, 0, 2, 0, 2);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(validReadWrite));
 
         ByteBuffer missingKernel = module(4,
