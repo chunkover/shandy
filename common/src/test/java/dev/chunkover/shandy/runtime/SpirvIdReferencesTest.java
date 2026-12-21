@@ -1005,6 +1005,7 @@ class SpirvIdReferencesTest {
     @Test
     void validatesEverySparseImageReadImageOperandId() {
         ByteBuffer valid = moduleWithVersion(0x00010500, 16,
+                instruction(2, 17), 6,
                 instruction(2, 17), 41,
                 instruction(2, 17), 5345,
                 instruction(3, 14), 0, 3,
@@ -1042,6 +1043,30 @@ class SpirvIdReferencesTest {
                 instruction(8, 320), 3, 8, 11, 10, 0x640, 12, 13);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(invalidScopeType));
+    }
+
+    @Test
+    void rejectsMakeTexelAvailableOnSparseImageRead() {
+        ByteBuffer code = moduleWithVersion(0x00010500, 16,
+                instruction(2, 17), 6,
+                instruction(2, 17), 41,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 22), 2, 32,
+                instruction(4, 30), 3, 1, 2,
+                instruction(10, 25), 4, 2, 1, 0, 0, 0, 2, 3, 0,
+                instruction(4, 32), 5, 0, 4,
+                instruction(4, 59), 5, 6, 0,
+                instruction(4, 43), 1, 7, 0,
+                instruction(4, 23), 9, 1, 2,
+                instruction(5, 44), 9, 10, 7, 7,
+                instruction(4, 61), 4, 11, 6,
+                instruction(4, 43), 1, 12, 0,
+                instruction(8, 320), 3, 8, 11, 10, 0x500, 12);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
     }
 
     @Test
