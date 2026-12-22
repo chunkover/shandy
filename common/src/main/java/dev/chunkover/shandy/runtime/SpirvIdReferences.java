@@ -948,7 +948,8 @@ final class SpirvIdReferences {
                 validateTexelImageOperands(code, start, cursor, count, 5,
                         opcode, imageOperandMask, imageInfo, moduleVersion, memoryModel,
                         capabilities, resultTypes, typeOpcodes, integerWidths,
-                        integerSignedness, elementTypes, structMembers, integerConstants);
+                        integerSignedness, elementTypes, structMembers, integerConstants,
+                        constantInstructionIds, nullConstantIds);
             } else if (opcode == 98 || opcode == 99) { // OpImageRead / OpImageWrite
                 int minimumWords = opcode == 98 ? 5 : 4;
                 if (count < minimumWords) {
@@ -1012,7 +1013,8 @@ final class SpirvIdReferences {
                 validateTexelImageOperands(code, start, cursor, count, maskIndex,
                         opcode, imageOperandMask, imageInfo, moduleVersion, memoryModel,
                         capabilities, resultTypes, typeOpcodes, integerWidths,
-                        integerSignedness, elementTypes, structMembers, integerConstants);
+                        integerSignedness, elementTypes, structMembers, integerConstants,
+                        constantInstructionIds, nullConstantIds);
                 if (opcode == 98) {
                     int resultType = word(code, start, cursor + 1);
                     Integer resultComponent = numericComponentType(
@@ -1414,7 +1416,8 @@ final class SpirvIdReferences {
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
             Map<Integer, Integer> integerSignedness, Map<Integer, Integer> elementTypes,
             Map<Integer, List<Integer>> structMembers,
-            Map<Integer, BigInteger> integerConstants) {
+            Map<Integer, BigInteger> integerConstants,
+            Set<Integer> constantInstructionIds, Set<Integer> nullConstantIds) {
         if (count == maskIndex) {
             if (imageInfo[3] != 0) {
                 throw new IllegalArgumentException(
@@ -1501,6 +1504,19 @@ final class SpirvIdReferences {
                         "SPIR-V " + operandName + " image operand must be a 32-bit integer scalar");
             }
             if (operandBit == makeAvailable || operandBit == makeVisible) {
+                boolean shaderCapability = capabilities.contains(1);
+                boolean cooperativeMatrixNv = capabilities.contains(5357);
+                if (shaderCapability && cooperativeMatrixNv
+                        && !constantInstructionIds.contains(operandId)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Scope image operand must be a constant with CooperativeMatrixNV");
+                }
+                if (shaderCapability && !cooperativeMatrixNv
+                        && !integerConstants.containsKey(operandId)
+                        && !nullConstantIds.contains(operandId)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Scope image operand must be an OpConstant with Shader capability");
+                }
                 BigInteger scope = integerConstants.get(operandId);
                 if (scope != null && (scope.signum() < 0
                         || scope.compareTo(BigInteger.valueOf(6)) > 0)) {
