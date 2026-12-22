@@ -1504,7 +1504,7 @@ final class SpirvIdReferences {
                         "SPIR-V " + operandName + " image operand must be a 32-bit integer scalar");
             }
             if (operandBit == makeAvailable || operandBit == makeVisible) {
-                boolean shaderCapability = capabilities.contains(1);
+                boolean shaderCapability = capabilities.contains(1) || capabilities.contains(4479);
                 boolean cooperativeMatrixNv = capabilities.contains(5357);
                 if (shaderCapability && cooperativeMatrixNv
                         && !constantInstructionIds.contains(operandId)) {
