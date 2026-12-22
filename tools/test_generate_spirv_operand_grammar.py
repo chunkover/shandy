@@ -124,6 +124,34 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
         )
         self.assertIn("static int[] capabilityDependencies(int capability)", generated)
 
+    def test_rejects_unknown_capability_dependency(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            capability = next(
+                item for item in grammar["operand_kinds"] if item["kind"] == "Capability"
+            )
+            capability["enumerants"][1]["capabilities"] = ["MissingCapability"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Capability Shader references unknown dependency MissingCapability"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_cyclic_capability_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            capability = next(
+                item for item in grammar["operand_kinds"] if item["kind"] == "Capability"
+            )
+            capability["enumerants"][0]["capabilities"] = ["Geometry"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Cyclic SPIR-V capability dependency: Matrix -> Geometry -> Shader -> Matrix"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_unpinned_grammar_revision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar = self.write_grammar(directory, revision=10)
