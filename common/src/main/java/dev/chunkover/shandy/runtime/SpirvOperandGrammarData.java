@@ -7,7 +7,8 @@ import java.util.List;
  * Generated operand metadata from Khronos SPIR-V 1.6 revision 9.
  *
  * <p>Source: KhronosGroup/SPIRV-Headers,
- * include/spirv/unified1/spirv.core.grammar.json. Regenerate with
+ * include/spirv/unified1/spirv.core.grammar.json at SPIRV-Headers
+ * commit 7944ae8122329d77f6618b5984bd95335828eb1a. Regenerate with
  * tools/generate_spirv_operand_grammar.py.</p>
  */
 final class SpirvOperandGrammarData {
@@ -59,7 +60,7 @@ final class SpirvOperandGrammarData {
         };
     }
 
-    /** Returns direct dependencies from the pinned Khronos Capability grammar. */
+    /** Returns the capabilities implicitly required by a declared capability. */
     static int[] capabilityDependencies(int capability) {
         return switch (capability) {
             case 1 -> new int[] { 0 };
