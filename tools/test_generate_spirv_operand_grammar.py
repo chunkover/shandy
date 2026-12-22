@@ -36,6 +36,15 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                     "bases": ["IdRef", "LiteralInteger"],
                 },
                 {
+                    "kind": "Capability",
+                    "category": "ValueEnum",
+                    "enumerants": [
+                        {"enumerant": "Matrix", "value": "0"},
+                        {"enumerant": "Shader", "value": "1", "capabilities": ["Matrix"]},
+                        {"enumerant": "Geometry", "value": "2", "capabilities": ["Shader"]}
+                    ],
+                },
+                {
                     "kind": "FunctionControl",
                     "category": "BitEnum",
                     "enumerants": [
@@ -100,6 +109,20 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             generated = generator.generate(self.write_grammar(directory), supported_opcodes={16, 65, 75})
         self.assertIn('new int[] { 1 }', generated)
         self.assertIn('new String[][] { EMPTY }', generated)
+
+
+    def test_generates_capability_dependency_graph(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            generated = generator.generate(self.write_grammar(directory), supported_opcodes={16, 65, 75})
+        self.assertIn(
+            "case 1 -> new int[] { 0 };",
+            generated,
+        )
+        self.assertIn(
+            "case 2 -> new int[] { 1 };",
+            generated,
+        )
+        self.assertIn("static int[] capabilityDependencies(int capability)", generated)
 
     def test_rejects_unpinned_grammar_revision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
