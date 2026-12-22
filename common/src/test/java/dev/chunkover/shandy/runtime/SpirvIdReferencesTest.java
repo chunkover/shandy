@@ -1772,7 +1772,7 @@ class SpirvIdReferencesTest {
 
     @Test
     void acceptsSpecializationConstantTexelScopeWithCooperativeMatrixNv() {
-        ByteBuffer code = moduleWithVersion(0x00010500, 10,
+        ByteBuffer code = moduleWithVersion(0x00010500, 11,
                 instruction(2, 17), 5345,
                 instruction(2, 17), 1,
                 instruction(2, 17), 5357,
@@ -1786,8 +1786,8 @@ class SpirvIdReferencesTest {
                 instruction(3, 1), 4, 6,
                 instruction(3, 1), 9, 7,
                 instruction(3, 1), 1, 8,
-                instruction(4, 50), 1, 8, 2,
-                instruction(6, 99), 5, 6, 7, 1280, 8);
+                instruction(4, 50), 1, 10, 2,
+                instruction(6, 99), 5, 6, 7, 1280, 10);
 
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
