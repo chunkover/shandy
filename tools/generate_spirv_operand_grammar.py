@@ -51,6 +51,20 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         raise SystemExit(f"Expected SPIR-V 1.6 revision 9, got {version}")
 
     operand_kinds = grammar["operand_kinds"]
+
+    capability_kind = next(item for item in operand_kinds if item["kind"] == "Capability")
+    capability_values = {
+        entry["enumerant"]: java_value(entry["value"])
+        for entry in capability_kind.get("enumerants", [])
+    }
+    capability_cases: list[str] = []
+    for entry in capability_kind.get("enumerants", []):
+        dependencies = [capability_values[name] for name in entry.get("capabilities", [])]
+        if dependencies:
+            values = ", ".join(map(str, dependencies))
+            capability_cases.append(
+                f"            case {java_value(entry['value'])} -> new int[] {{ {values} }};"
+            )
     category_cases = [
         f'            case {java_string(item["kind"])} -> {java_string(item["category"])};'
         for item in operand_kinds
@@ -136,6 +150,7 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         " */",
         "final class SpirvOperandGrammarData {",
         "    private static final String[] EMPTY = new String[0];",
+        "    private static final int[] EMPTY_CAPABILITIES = new int[0];",
         "",
         "    private SpirvOperandGrammarData() {}",
         "",
@@ -145,6 +160,14 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         "        return switch (opcode) {",
         *instruction_cases,
         "            default -> null;",
+        "        };",
+        "    }",
+        "",
+        "    /** Returns the capabilities implicitly required by a declared capability. */",
+        "    static int[] capabilityDependencies(int capability) {",
+        "        return switch (capability) {",
+        *capability_cases,
+        "            default -> EMPTY_CAPABILITIES;",
         "        };",
         "    }",
         "",
