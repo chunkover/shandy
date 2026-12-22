@@ -1006,6 +1006,7 @@ class SpirvIdReferencesTest {
     void acceptsSignExtendForSparseImageReadTexelMember() {
         ByteBuffer code = module(13,
                 instruction(2, 17), 41,
+                instruction(2, 17), 6,
                 instruction(4, 21), 1, 32, 1,
                 instruction(4, 23), 2, 1, 2,
                 instruction(4, 30), 3, 1, 1,
