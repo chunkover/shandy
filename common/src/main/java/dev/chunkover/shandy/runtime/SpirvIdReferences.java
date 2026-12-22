@@ -257,7 +257,7 @@ final class SpirvIdReferences {
         validateImageOperations(code, start, words, moduleVersion, resultTypes, typeOpcodes,
                 elementTypes, typeCounts, structMembers, integerWidths, integerSignedness, floatWidths,
                 imageSampledTypes, imageParameters, sampledImageImageTypes, capabilities,
-                memoryModel, constantInstructionIds, arrayLengths,
+                memoryModel, constantInstructionIds, integerConstants, arrayLengths,
                 compositeConstantConstituents, nullConstantIds);
         for (int typeId : typedResultTypeIds) {
             if (!typeDefinitions.contains(typeId)) {
@@ -585,6 +585,7 @@ final class SpirvIdReferences {
             Map<Integer, int[]> imageParameters,
             Map<Integer, Integer> sampledImageImageTypes, Set<Integer> capabilities,
             int memoryModel, Set<Integer> constantInstructionIds,
+            Map<Integer, BigInteger> integerConstants,
             Map<Integer, BigInteger> arrayLengths,
             Map<Integer, List<Integer>> compositeConstantConstituents,
             Set<Integer> nullConstantIds) {
@@ -947,7 +948,7 @@ final class SpirvIdReferences {
                 validateTexelImageOperands(code, start, cursor, count, 5,
                         opcode, imageOperandMask, imageInfo, moduleVersion, memoryModel,
                         capabilities, resultTypes, typeOpcodes, integerWidths,
-                        integerSignedness, elementTypes, structMembers);
+                        integerSignedness, elementTypes, structMembers, integerConstants);
             } else if (opcode == 98 || opcode == 99) { // OpImageRead / OpImageWrite
                 int minimumWords = opcode == 98 ? 5 : 4;
                 if (count < minimumWords) {
@@ -1412,7 +1413,8 @@ final class SpirvIdReferences {
             Set<Integer> capabilities, Map<Integer, Integer> resultTypes,
             Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
             Map<Integer, Integer> integerSignedness, Map<Integer, Integer> elementTypes,
-            Map<Integer, List<Integer>> structMembers) {
+            Map<Integer, List<Integer>> structMembers,
+            Map<Integer, BigInteger> integerConstants) {
         if (count == maskIndex) {
             if (imageInfo[3] != 0) {
                 throw new IllegalArgumentException(
@@ -1497,6 +1499,14 @@ final class SpirvIdReferences {
                 String operandName = operandBit == sample ? "Sample" : "Scope";
                 throw new IllegalArgumentException(
                         "SPIR-V " + operandName + " image operand must be a 32-bit integer scalar");
+            }
+            if (operandBit == makeAvailable || operandBit == makeVisible) {
+                BigInteger scope = integerConstants.get(operandId);
+                if (scope != null && (scope.signum() < 0
+                        || scope.compareTo(BigInteger.valueOf(6)) > 0)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Scope image operand constant must be in the range 0 through 6");
+                }
             }
         }
         if ((mask & (signExtend | zeroExtend)) != 0) {
