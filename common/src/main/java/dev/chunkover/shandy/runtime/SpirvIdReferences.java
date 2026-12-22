@@ -21,15 +21,22 @@ import java.util.Set;
  */
 final class SpirvIdReferences {
     private static final int MAGIC = 0x07230203;
+    // Capability IDs that directly or transitively imply Shader in the
+    // current SPIR-V unified capability table. Keep this list in sync when
+    // updating the SPIR-V grammar/specification version.
     private static final Set<Integer> SHADER_IMPLIED_CAPABILITIES = Set.of(
-            1, 2, 3, 21, 25, 27, 28, 29, 30, 31, 32, 33, 35, 37, 40, 41,
-            42, 45, 48, 49, 50, 51, 52, 53, 55, 56, 4422, 4427, 4428, 4439,
-            4441, 4471, 4472, 4479, 4495, 5008, 5009, 5010, 5013, 5015, 5067,
-            5265, 5266, 5283, 5288, 5291, 5301, 5336, 5340, 5341, 5347, 5350,
-            5353, 5357, 5363, 5372, 5373, 5378, 5379, 5380, 5381, 5423, 5453,
-            6032, 4478, 5191, 5192, 5249, 5251, 5254, 5255, 5259, 5260, 5302,
-            5303, 5306, 5307, 5308, 5309, 5310, 5311, 5312, 5383, 5388, 5409,
-            5437);
+            1, 2, 3, 21, 23, 24, 25, 27, 28, 29, 30, 31, 32, 33, 35, 37,
+            40, 41, 42, 45, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 4422,
+            4427, 4428, 4439, 4441, 4442, 4445, 4471, 4472, 4478, 4479,
+            4495, 5008, 5009, 5010, 5013, 5015, 5067, 5191, 5192, 5249,
+            5251, 5254, 5255, 5259, 5260, 5265, 5266, 5283, 5288, 5291,
+            5301, 5302, 5303, 5306, 5307, 5308, 5309, 5310, 5311, 5312,
+            5336, 5340, 5341, 5347, 5350, 5353, 5357, 5363, 5372, 5373,
+            5378, 5379, 5380, 5381, 5391, 5423, 5453, 6032, 5383, 5388,
+            5409, 5437);
+    // Capabilities that directly or transitively imply RayTracingKHR.
+    private static final Set<Integer> RAY_TRACING_KHR_IMPLIED_CAPABILITIES = Set.of(
+            4478, 4479, 5191, 5383, 5388, 5409, 5437);
 
     private SpirvIdReferences() {}
 
@@ -1425,6 +1432,13 @@ final class SpirvIdReferences {
         return false;
     }
 
+    private static boolean hasRayTracingKhrCapability(Set<Integer> capabilities) {
+        for (int capability : capabilities) {
+            if (RAY_TRACING_KHR_IMPLIED_CAPABILITIES.contains(capability)) return true;
+        }
+        return false;
+    }
+
     private static void validateTexelImageOperands(ByteBuffer code, int start,
             int cursor, int count, int maskIndex, int opcode, int mask,
             int[] imageInfo, int moduleVersion, int memoryModel,
@@ -1539,7 +1553,7 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V Scope image operand constant must be in the range 0 through 6");
                 }
-                if (BigInteger.valueOf(6).equals(scope) && !capabilities.contains(4479)) {
+                if (BigInteger.valueOf(6).equals(scope) && !hasRayTracingKhrCapability(capabilities)) {
                     throw new IllegalArgumentException(
                             "SPIR-V ShaderCallKHR Scope requires RayTracingKHR capability");
                 }
