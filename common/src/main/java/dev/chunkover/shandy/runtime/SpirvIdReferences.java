@@ -1523,6 +1523,10 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V Scope image operand constant must be in the range 0 through 6");
                 }
+                if (BigInteger.valueOf(6).equals(scope) && !capabilities.contains(4479)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V ShaderCallKHR Scope requires RayTracingKHR capability");
+                }
             }
         }
         if ((mask & (signExtend | zeroExtend)) != 0) {
