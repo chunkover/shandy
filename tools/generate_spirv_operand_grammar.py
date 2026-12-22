@@ -44,6 +44,57 @@ def parameter_array(parameters: list[dict[str, str]]) -> str:
     return f"new String[] {{ {values} }}"
 
 
+def capability_dependency_cases(capability_kind: dict) -> list[str]:
+    enumerants = capability_kind.get("enumerants", [])
+    capability_values = {
+        entry["enumerant"]: java_value(entry["value"])
+        for entry in enumerants
+    }
+    dependencies_by_name = {
+        entry["enumerant"]: entry.get("capabilities", [])
+        for entry in enumerants
+    }
+
+    for name, dependencies in dependencies_by_name.items():
+        for dependency in dependencies:
+            if dependency not in capability_values:
+                raise SystemExit(
+                    f"Capability {name} references unknown dependency {dependency}"
+                )
+
+    state: dict[str, int] = {}
+    path: list[str] = []
+
+    def visit(name: str) -> None:
+        state[name] = 1
+        path.append(name)
+        for dependency in dependencies_by_name[name]:
+            if state.get(dependency) == 1:
+                cycle_start = path.index(dependency)
+                cycle = " -> ".join(path[cycle_start:] + [dependency])
+                raise SystemExit(f"Cyclic SPIR-V capability dependency: {cycle}")
+            if state.get(dependency, 0) == 0:
+                visit(dependency)
+        path.pop()
+        state[name] = 2
+
+    for name in dependencies_by_name:
+        if state.get(name, 0) == 0:
+            visit(name)
+
+    cases = []
+    for entry in enumerants:
+        dependencies = [
+            capability_values[name] for name in entry.get("capabilities", [])
+        ]
+        if dependencies:
+            values = ", ".join(map(str, dependencies))
+            cases.append(
+                f"            case {java_value(entry['value'])} -> new int[] {{ {values} }};"
+            )
+    return cases
+
+
 def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = SUPPORTED_OPCODES) -> str:
     grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
     version = (grammar.get("major_version"), grammar.get("minor_version"), grammar.get("revision"))
@@ -53,18 +104,7 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     operand_kinds = grammar["operand_kinds"]
 
     capability_kind = next(item for item in operand_kinds if item["kind"] == "Capability")
-    capability_values = {
-        entry["enumerant"]: java_value(entry["value"])
-        for entry in capability_kind.get("enumerants", [])
-    }
-    capability_cases: list[str] = []
-    for entry in capability_kind.get("enumerants", []):
-        dependencies = [capability_values[name] for name in entry.get("capabilities", [])]
-        if dependencies:
-            values = ", ".join(map(str, dependencies))
-            capability_cases.append(
-                f"            case {java_value(entry['value'])} -> new int[] {{ {values} }};"
-            )
+    capability_cases = capability_dependency_cases(capability_kind)
     category_cases = [
         f'            case {java_string(item["kind"])} -> {java_string(item["category"])};'
         for item in operand_kinds
