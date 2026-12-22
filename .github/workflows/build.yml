@@ -28,6 +28,21 @@ jobs:
       - name: Test SPIR-V grammar generator
         run: python3 -m unittest discover -s tools -p 'test_*.py'
 
+      - name: Verify generated SPIR-V operand metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          grammar="$RUNNER_TEMP/spirv.core.grammar.json"
+          generated="$RUNNER_TEMP/SpirvOperandGrammarData.java"
+          curl --fail --location --silent --show-error \
+            "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/7944ae8122329d77f6618b5984bd95335828eb1a/include/spirv/unified1/spirv.core.grammar.json" \
+            --output "$grammar"
+          python3 tools/generate_spirv_operand_grammar.py \
+            "$grammar" "$generated"
+          diff -u \
+            common/src/main/java/dev/chunkover/shandy/runtime/SpirvOperandGrammarData.java \
+            "$generated"
+
       - name: Build all loader variants
         shell: bash
         run: |
