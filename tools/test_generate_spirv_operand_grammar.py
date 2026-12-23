@@ -428,6 +428,43 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
 
+    def test_rejects_non_object_operand_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["operand_kinds"][0] = None
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "SPIR-V grammar contains an invalid operand kind definition"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_non_string_operand_quantifier(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["instructions"][0]["operands"][2]["quantifier"] = []
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Instruction OpAccessChain has invalid SPIR-V operand quantifier"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_malformed_capability_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            capability = next(
+                item for item in grammar["operand_kinds"] if item["kind"] == "Capability"
+            )
+            capability["enumerants"][1]["capabilities"] = "Matrix"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Capability Shader has invalid dependencies"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+
 
 if __name__ == "__main__":
     unittest.main()
