@@ -136,6 +136,36 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             second = generator.generate(grammar_path)
         self.assertEqual(first, second)
 
+    def test_rejects_duplicate_capability_names(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            capability = next(
+                item for item in grammar["operand_kinds"] if item["kind"] == "Capability"
+            )
+            capability["enumerants"].append(
+                {"enumerant": "Shader", "value": "3"}
+            )
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Duplicate SPIR-V capability enumerant name"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_duplicate_capability_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            capability = next(
+                item for item in grammar["operand_kinds"] if item["kind"] == "Capability"
+            )
+            capability["enumerants"][1]["capabilities"] = ["Matrix", "Matrix"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Capability Shader has duplicate dependencies"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_unknown_capability_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar_path = self.write_grammar(directory)
