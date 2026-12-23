@@ -349,9 +349,10 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             grammar_path = self.write_grammar(directory)
             grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
-            grammar["instructions"].append(
-                {"opname": "OpDuplicate", "opcode": 999, "operands": []}
-            )
+            grammar["instructions"].extend([
+                {"opname": "OpDuplicateA", "opcode": 999, "operands": []},
+                {"opname": "OpDuplicateB", "opcode": 999, "operands": []},
+            ])
             grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
             with self.assertRaisesRegex(
                 SystemExit, "Duplicate SPIR-V instruction opcode 999"
