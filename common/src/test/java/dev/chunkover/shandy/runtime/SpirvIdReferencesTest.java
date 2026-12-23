@@ -2633,6 +2633,26 @@ class SpirvIdReferencesTest {
         assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
     }
 
+
+    @Test
+    void rejectsImageSampleBiasWithoutRequiredShaderCapability() {
+        ByteBuffer code = module(14,
+                instruction(3, 22), 1, 32,
+                instruction(4, 23), 2, 1, 4,
+                instruction(4, 23), 3, 1, 2,
+                instruction(9, 25), 4, 1, 1, 0, 0, 0, 1, 0,
+                instruction(2, 26), 5,
+                instruction(3, 27), 6, 4,
+                instruction(3, 1), 4, 7,
+                instruction(3, 1), 5, 8,
+                instruction(5, 86), 6, 9, 7, 8,
+                instruction(3, 1), 3, 10,
+                instruction(3, 1), 1, 11,
+                instruction(4, 43), 1, 12, 0,
+                instruction(7, 87), 2, 13, 9, 10, 1, 12);
+        assertThrows(IllegalArgumentException.class, () -> SpirvIdReferences.validate(code));
+    }
+
     @Test
     void acceptsExplicitLodImageSampleWithLodOperand() {
         ByteBuffer code = module(15,
