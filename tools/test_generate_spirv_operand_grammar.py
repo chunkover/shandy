@@ -194,6 +194,50 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             ):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
+    def test_rejects_unknown_composite_base(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            composite = next(
+                item for item in grammar["operand_kinds"]
+                if item["category"] == "Composite"
+            )
+            composite["bases"] = ["MissingKind"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Operand kind PairIdRefLiteralInteger references unknown base MissingKind"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_unknown_enumerant_parameter_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["parameters"][0]["kind"] = "MissingKind"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Enumerant ExecutionMode.LocalSize references unknown operand kind MissingKind"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_unknown_instruction_operand_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            instruction = next(
+                item for item in grammar["instructions"] if item["opcode"] == 16
+            )
+            instruction["operands"][0]["kind"] = "MissingKind"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Instruction OpExecutionMode references unknown operand kind MissingKind"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_unpinned_grammar_revision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar = self.write_grammar(directory, revision=10)
