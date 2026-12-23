@@ -36,6 +36,11 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                     "bases": ["IdRef", "LiteralInteger"],
                 },
                 {
+                    "kind": "PairIdRefIdRef",
+                    "category": "Composite",
+                    "bases": ["IdRef", "IdRef"],
+                },
+                {
                     "kind": "Capability",
                     "category": "ValueEnum",
                     "enumerants": [
