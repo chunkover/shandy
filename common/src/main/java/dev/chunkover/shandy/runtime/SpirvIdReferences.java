@@ -592,6 +592,7 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
+            validateImageOperandCapabilities(code, start, cursor, count, opcode, capabilities);
             if (opcode >= 87 && opcode <= 94) {
                 validateImageSample(code, start, cursor, count, opcode, resultTypes,
                         typeOpcodes, elementTypes, typeCounts, integerWidths, floatWidths,
@@ -1405,6 +1406,30 @@ final class SpirvIdReferences {
                     || !Integer.valueOf(32).equals(integerWidths.get(sampleType))) {
                 throw new IllegalArgumentException("SPIR-V OpImageFetch Sample operand must be a 32-bit integer scalar");
             }
+        }
+    }
+
+
+    private static void validateImageOperandCapabilities(ByteBuffer code, int start,
+            int cursor, int count, int opcode, Set<Integer> capabilities) {
+        int maskIndex = switch (opcode) {
+            case 87, 88, 91, 92, 98, 320 -> 5;
+            case 89, 90, 93, 94, 96, 97 -> 6;
+            case 99 -> 4;
+            default -> -1;
+        };
+        if (maskIndex < 0 || count <= maskIndex) return;
+        int remaining = word(code, start, cursor + maskIndex);
+        while (remaining != 0) {
+            int flag = Integer.lowestOneBit(remaining);
+            for (int required : SpirvOperandGrammarData.enumerantCapabilities("ImageOperands", flag)) {
+                if (!hasCapability(capabilities, required)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Image Operands flag " + flag
+                                    + " requires capability " + required);
+                }
+            }
+            remaining &= ~flag;
         }
     }
 
