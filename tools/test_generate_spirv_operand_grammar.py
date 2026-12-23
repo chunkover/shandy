@@ -388,5 +388,46 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                 generator.generate(grammar, supported_opcodes={16, 65, 68, 75})
 
 
+    def test_rejects_boolean_opcode(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["instructions"][0]["opcode"] = True
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Instruction OpAccessChain has invalid SPIR-V opcode True"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_missing_capability_operand_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["operand_kinds"] = [
+                item for item in grammar["operand_kinds"] if item["kind"] != "Capability"
+            ]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "SPIR-V grammar is missing the Capability operand kind"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_malformed_enumerant_aliases(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["aliases"] = "LocalSizeAlias"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Enumerant ExecutionMode.LocalSize has invalid aliases"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+
+
 if __name__ == "__main__":
     unittest.main()
