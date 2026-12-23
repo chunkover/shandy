@@ -49,6 +49,8 @@ def validate_enum_definitions(operand_kind: dict) -> None:
     enumerants = operand_kind.get("enumerants", [])
     names = [entry["enumerant"] for entry in enumerants]
     if len(names) != len(set(names)):
+        if kind == "Capability":
+            raise SystemExit("Duplicate SPIR-V capability enumerant name")
         raise SystemExit(f"Duplicate SPIR-V enumerant name in {kind}")
 
     values: dict[int, str] = {}
