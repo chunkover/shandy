@@ -238,6 +238,75 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             ):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
+    def test_rejects_duplicate_enumerant_values(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"].append(
+                {"enumerant": "DuplicateLocalSize", "value": 17}
+            )
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit,
+                "Duplicate SPIR-V enumerant value in ExecutionMode: LocalSize and DuplicateLocalSize both use 17",
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_duplicate_enumerant_names(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"].append(
+                {"enumerant": "LocalSize", "value": 18}
+            )
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Duplicate SPIR-V enumerant name in ExecutionMode"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_non_single_bit_bit_enum_values(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            function_control = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "FunctionControl"
+            )
+            function_control["enumerants"].append(
+                {"enumerant": "InvalidCombinedFlag", "value": "3"}
+            )
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit,
+                "BitEnum FunctionControl.InvalidCombinedFlag has a value that is not a single bit: 3",
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_alias_collisions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["aliases"] = ["LocalSize"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit,
+                "Duplicate or conflicting SPIR-V enumerant alias in ExecutionMode: LocalSize",
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_unpinned_grammar_revision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar = self.write_grammar(directory, revision=10)
