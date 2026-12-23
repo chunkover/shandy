@@ -315,6 +315,7 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         entry["enumerant"]: java_value(entry["value"])
         for entry in capability_kind["enumerants"]
     }
+    validate_enumerant_capabilities(operand_kinds, capability_kind)
     enumerant_capability_cases: list[str] = []
     for item in operand_kinds:
         if item["category"] not in ("BitEnum", "ValueEnum") or item["kind"] == "Capability":
@@ -338,7 +339,6 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         enumerant_capability_cases.extend(
             ("                default -> EMPTY_CAPABILITIES;", "            };")
         )
-    validate_enumerant_capabilities(operand_kinds, capability_kind)
     category_cases = [
         f'            case {java_string(item["kind"])} -> {java_string(item["category"])};'
         for item in operand_kinds
