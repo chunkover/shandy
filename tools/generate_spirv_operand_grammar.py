@@ -44,6 +44,45 @@ def parameter_array(parameters: list[dict[str, str]]) -> str:
     return f"new String[] {{ {values} }}"
 
 
+def validate_enum_definitions(operand_kind: dict) -> None:
+    kind = operand_kind["kind"]
+    enumerants = operand_kind.get("enumerants", [])
+    names = [entry["enumerant"] for entry in enumerants]
+    if len(names) != len(set(names)):
+        raise SystemExit(f"Duplicate SPIR-V enumerant name in {kind}")
+
+    values: dict[int, str] = {}
+    for entry in enumerants:
+        name = entry["enumerant"]
+        value = java_value(entry["value"])
+        if value < 0 or value > 0x7FFFFFFF:
+            raise SystemExit(
+                f"SPIR-V enumerant {kind}.{name} is outside the supported 32-bit range"
+            )
+        if value in values:
+            raise SystemExit(
+                f"Duplicate SPIR-V enumerant value in {kind}: "
+                f"{values[value]} and {name} both use {value}"
+            )
+        values[value] = name
+
+        if operand_kind["category"] == "BitEnum" and value != 0:
+            if value & (value - 1):
+                raise SystemExit(
+                    f"BitEnum {kind}.{name} has a value that is not a single bit: {value}"
+                )
+
+    aliases: set[str] = set()
+    name_set = set(names)
+    for entry in enumerants:
+        for alias in entry.get("aliases", []):
+            if alias in name_set or alias in aliases:
+                raise SystemExit(
+                    f"Duplicate or conflicting SPIR-V enumerant alias in {kind}: {alias}"
+                )
+            aliases.add(alias)
+
+
 def capability_dependency_cases(capability_kind: dict) -> list[str]:
     enumerants = capability_kind.get("enumerants", [])
     names = [entry["enumerant"] for entry in enumerants]
@@ -114,6 +153,8 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
 
     known_kinds = set(kind_names)
     for item in operand_kinds:
+        if item["category"] in ("ValueEnum", "BitEnum"):
+            validate_enum_definitions(item)
         for base in item.get("bases", []):
             if base not in known_kinds:
                 raise SystemExit(
