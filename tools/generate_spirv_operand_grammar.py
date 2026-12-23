@@ -44,6 +44,42 @@ def parameter_array(parameters: list[dict[str, str]]) -> str:
     return f"new String[] {{ {values} }}"
 
 
+def validate_quantifier(owner: str, operand: dict) -> None:
+    quantifier = operand.get("quantifier", "")
+    if quantifier not in ("", "?", "*"):
+        raise SystemExit(
+            f"{owner} has invalid SPIR-V operand quantifier {quantifier!r}"
+        )
+
+
+def validate_composite_graph(operand_kinds: list[dict]) -> None:
+    composites = {
+        item["kind"]: item.get("bases", [])
+        for item in operand_kinds if item["category"] == "Composite"
+    }
+    state: dict[str, int] = {}
+    path: list[str] = []
+
+    def visit(name: str) -> None:
+        state[name] = 1
+        path.append(name)
+        for base in composites[name]:
+            if base not in composites:
+                continue
+            if state.get(base) == 1:
+                cycle_start = path.index(base)
+                cycle = " -> ".join(path[cycle_start:] + [base])
+                raise SystemExit(f"Cyclic SPIR-V composite operand: {cycle}")
+            if state.get(base, 0) == 0:
+                visit(base)
+        path.pop()
+        state[name] = 2
+
+    for name in composites:
+        if state.get(name, 0) == 0:
+            visit(name)
+
+
 def validate_enum_definitions(operand_kind: dict) -> None:
     kind = operand_kind["kind"]
     enumerants = operand_kind.get("enumerants", [])
@@ -154,9 +190,17 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         raise SystemExit("Duplicate SPIR-V operand kind")
 
     known_kinds = set(kind_names)
+    supported_categories = {"BitEnum", "ValueEnum", "Id", "Literal", "Composite"}
     for item in operand_kinds:
-        if item["category"] in ("ValueEnum", "BitEnum"):
+        category = item["category"]
+        if category not in supported_categories:
+            raise SystemExit(
+                f"Operand kind {item['kind']} has unsupported category {category}"
+            )
+        if category in ("ValueEnum", "BitEnum"):
             validate_enum_definitions(item)
+        if category == "Composite" and not item.get("bases"):
+            raise SystemExit(f"Composite operand kind {item['kind']} has no bases")
         for base in item.get("bases", []):
             if base not in known_kinds:
                 raise SystemExit(
@@ -164,6 +208,9 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
                 )
         for enumerant in item.get("enumerants", []):
             for parameter in enumerant.get("parameters", []):
+                validate_quantifier(
+                    f"Enumerant {item['kind']}.{enumerant['enumerant']}", parameter
+                )
                 parameter_kind = parameter["kind"]
                 if parameter_kind not in known_kinds:
                     raise SystemExit(
@@ -171,6 +218,7 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
                         f"references unknown operand kind {parameter_kind}"
                     )
 
+    validate_composite_graph(operand_kinds)
     capability_kind = next(item for item in operand_kinds if item["kind"] == "Capability")
     capability_cases = capability_dependency_cases(capability_kind)
     category_cases = [
@@ -218,16 +266,23 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     # currently implemented by Shandy. New opcodes are added deliberately.
     instruction_cases: list[str] = []
     found_opcodes: set[int] = set()
+    all_opcodes: set[int] = set()
     for instruction in grammar["instructions"]:
         opcode = instruction["opcode"]
+        if not isinstance(opcode, int) or not 0 <= opcode <= 0xFFFF:
+            raise SystemExit(
+                f"Instruction {instruction['opname']} has invalid SPIR-V opcode {opcode}"
+            )
+        if opcode in all_opcodes:
+            raise SystemExit(f"Duplicate SPIR-V instruction opcode {opcode}")
+        all_opcodes.add(opcode)
         if opcode not in supported_opcodes:
             continue
-        if opcode in found_opcodes:
-            raise SystemExit(f"Duplicate SPIR-V instruction opcode {opcode}")
         found_opcodes.add(opcode)
         first_operand_word = 1
         operands = []
         for operand in instruction.get("operands", []):
+            validate_quantifier(f"Instruction {instruction['opname']}", operand)
             kind = operand["kind"]
             if kind not in known_kinds and kind not in ("IdResultType", "IdResult"):
                 raise SystemExit(
