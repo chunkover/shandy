@@ -135,6 +135,38 @@ def validate_enum_definitions(operand_kind: dict) -> None:
             aliases.add(alias)
 
 
+
+def validate_enumerant_capabilities(operand_kinds: list[dict], capability_kind: dict) -> None:
+    known_capabilities = {
+        entry["enumerant"] for entry in capability_kind["enumerants"]
+    }
+    for operand_kind in operand_kinds:
+        if operand_kind["kind"] == "Capability":
+            continue
+        if operand_kind["category"] not in ("BitEnum", "ValueEnum"):
+            continue
+        for entry in operand_kind.get("enumerants", []):
+            name = entry["enumerant"]
+            requirements = entry.get("capabilities", [])
+            if not isinstance(requirements, list) or any(
+                not isinstance(requirement, str) or not requirement
+                for requirement in requirements
+            ):
+                raise SystemExit(
+                    f"Enumerant {operand_kind['kind']}.{name} has invalid capability requirements"
+                )
+            if len(requirements) != len(set(requirements)):
+                raise SystemExit(
+                    f"Enumerant {operand_kind['kind']}.{name} has duplicate capability requirements"
+                )
+            for requirement in requirements:
+                if requirement not in known_capabilities:
+                    raise SystemExit(
+                        f"Enumerant {operand_kind['kind']}.{name} "
+                        f"references unknown capability {requirement}"
+                    )
+
+
 def capability_dependency_cases(capability_kind: dict) -> list[str]:
     enumerants = capability_kind.get("enumerants", [])
     names = [entry["enumerant"] for entry in enumerants]
@@ -279,6 +311,7 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     if not isinstance(capability_kind.get("enumerants"), list):
         raise SystemExit("Capability operand kind must define an enumerants array")
     capability_cases = capability_dependency_cases(capability_kind)
+    validate_enumerant_capabilities(operand_kinds, capability_kind)
     category_cases = [
         f'            case {java_string(item["kind"])} -> {java_string(item["category"])};'
         for item in operand_kinds
