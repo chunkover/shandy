@@ -243,6 +243,21 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             ):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
+    def test_rejects_malformed_enumerant_integer(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["value"] = "not-an-integer"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Invalid SPIR-V integer value"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_duplicate_enumerant_values(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar_path = self.write_grammar(directory)
