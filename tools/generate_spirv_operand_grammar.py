@@ -276,6 +276,13 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         if opcode in all_opcodes:
             raise SystemExit(f"Duplicate SPIR-V instruction opcode {opcode}")
         all_opcodes.add(opcode)
+        for operand in instruction.get("operands", []):
+            validate_quantifier(f"Instruction {instruction['opname']}", operand)
+            kind = operand["kind"]
+            if kind not in known_kinds and kind not in ("IdResultType", "IdResult"):
+                raise SystemExit(
+                    f"Instruction {instruction['opname']} references unknown operand kind {kind}"
+                )
         if opcode not in supported_opcodes:
             continue
         found_opcodes.add(opcode)
