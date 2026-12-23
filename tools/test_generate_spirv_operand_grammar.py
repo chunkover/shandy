@@ -307,6 +307,68 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             ):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
+    def test_rejects_invalid_operand_quantifier(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["instructions"][0]["operands"][2]["quantifier"] = "+"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Instruction OpAccessChain has invalid SPIR-V operand quantifier"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_unsupported_operand_category(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["operand_kinds"][0]["category"] = "UnknownCategory"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Operand kind IdRef has unsupported category UnknownCategory"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_cyclic_composite_operands(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            composites = [
+                item for item in grammar["operand_kinds"]
+                if item["category"] == "Composite"
+            ]
+            composites[0]["bases"] = [composites[1]["kind"]]
+            composites[1]["bases"] = [composites[0]["kind"]]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Cyclic SPIR-V composite operand"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_duplicate_opcode_outside_selected_subset(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["instructions"].append(
+                {"opname": "OpDuplicate", "opcode": 999, "operands": []}
+            )
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Duplicate SPIR-V instruction opcode 999"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_out_of_range_opcode(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["instructions"][0]["opcode"] = 65536
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Instruction OpAccessChain has invalid SPIR-V opcode 65536"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_unpinned_grammar_revision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar = self.write_grammar(directory, revision=10)
