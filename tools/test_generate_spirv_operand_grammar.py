@@ -525,6 +525,68 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
 
+    def test_accepts_enumerant_capability_requirements(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["capabilities"] = ["Shader"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            generated = generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+        self.assertIn('case 17 -> new String[] { "LiteralInteger", "LiteralInteger", "LiteralInteger" };', generated)
+
+    def test_rejects_malformed_enumerant_capability_requirements(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["capabilities"] = "Shader"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit,
+                "Enumerant ExecutionMode.LocalSize has invalid capability requirements",
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_duplicate_enumerant_capability_requirements(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["capabilities"] = ["Shader", "Shader"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit,
+                "Enumerant ExecutionMode.LocalSize has duplicate capability requirements",
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_unknown_enumerant_capability_requirement(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            execution_mode = next(
+                item for item in grammar["operand_kinds"]
+                if item["kind"] == "ExecutionMode"
+            )
+            execution_mode["enumerants"][0]["capabilities"] = ["MissingCapability"]
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit,
+                "Enumerant ExecutionMode.LocalSize references unknown capability MissingCapability",
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+
 
 if __name__ == "__main__":
     unittest.main()
