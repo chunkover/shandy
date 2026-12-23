@@ -46,6 +46,10 @@ def parameter_array(parameters: list[dict[str, str]]) -> str:
 
 def capability_dependency_cases(capability_kind: dict) -> list[str]:
     enumerants = capability_kind.get("enumerants", [])
+    names = [entry["enumerant"] for entry in enumerants]
+    if len(names) != len(set(names)):
+        raise SystemExit("Duplicate SPIR-V capability enumerant name")
+
     capability_values = {
         entry["enumerant"]: java_value(entry["value"])
         for entry in enumerants
@@ -56,6 +60,8 @@ def capability_dependency_cases(capability_kind: dict) -> list[str]:
     }
 
     for name, dependencies in dependencies_by_name.items():
+        if len(dependencies) != len(set(dependencies)):
+            raise SystemExit(f"Capability {name} has duplicate dependencies")
         for dependency in dependencies:
             if dependency not in capability_values:
                 raise SystemExit(
