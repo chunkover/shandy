@@ -46,7 +46,7 @@ def parameter_array(parameters: list[dict[str, str]]) -> str:
 
 def validate_quantifier(owner: str, operand: dict) -> None:
     quantifier = operand.get("quantifier", "")
-    if quantifier not in ("", "?", "*"):
+    if not isinstance(quantifier, str) or quantifier not in ("", "?", "*"):
         raise SystemExit(
             f"{owner} has invalid SPIR-V operand quantifier {quantifier!r}"
         )
@@ -142,10 +142,16 @@ def capability_dependency_cases(capability_kind: dict) -> list[str]:
         entry["enumerant"]: java_value(entry["value"])
         for entry in enumerants
     }
-    dependencies_by_name = {
-        entry["enumerant"]: entry.get("capabilities", [])
-        for entry in enumerants
-    }
+    dependencies_by_name = {}
+    for entry in enumerants:
+        name = entry["enumerant"]
+        dependencies = entry.get("capabilities", [])
+        if not isinstance(dependencies, list) or any(
+            not isinstance(dependency, str) or not dependency
+            for dependency in dependencies
+        ):
+            raise SystemExit(f"Capability {name} has invalid dependencies")
+        dependencies_by_name[name] = dependencies
 
     for name, dependencies in dependencies_by_name.items():
         if len(dependencies) != len(set(dependencies)):
@@ -202,6 +208,9 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         raise SystemExit(f"Expected SPIR-V 1.6 revision 9, got {version}")
 
     operand_kinds = grammar["operand_kinds"]
+    for item in operand_kinds:
+        if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
+            raise SystemExit("SPIR-V grammar contains an invalid operand kind definition")
     kind_names = [item["kind"] for item in operand_kinds]
     if len(kind_names) != len(set(kind_names)):
         raise SystemExit("Duplicate SPIR-V operand kind")
@@ -209,8 +218,6 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     known_kinds = set(kind_names)
     supported_categories = {"BitEnum", "ValueEnum", "Id", "Literal", "Composite"}
     for item in operand_kinds:
-        if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
-            raise SystemExit("SPIR-V grammar contains an invalid operand kind definition")
         category = item.get("category")
         if not isinstance(category, str) or category not in supported_categories:
             raise SystemExit(
