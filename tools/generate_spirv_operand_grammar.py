@@ -30,7 +30,10 @@ def java_string(value: str) -> str:
 
 
 def java_value(value: int | str) -> int:
-    return int(value, 0) if isinstance(value, str) else int(value)
+    try:
+        return int(value, 0) if isinstance(value, str) else int(value)
+    except (TypeError, ValueError):
+        raise SystemExit(f"Invalid SPIR-V integer value {value!r}") from None
 
 
 def parameter_token(parameter: dict[str, str]) -> str:
