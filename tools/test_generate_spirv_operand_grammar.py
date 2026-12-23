@@ -425,6 +425,40 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             ):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
+    def test_rejects_non_array_enumerants_on_operand_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["operand_kinds"][0]["enumerants"] = {}
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Operand kind IdRef has invalid enumerants list"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_non_value_enum_capability_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            capability = next(
+                item for item in grammar["operand_kinds"] if item["kind"] == "Capability"
+            )
+            capability["category"] = "Literal"
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Capability operand kind must use the ValueEnum category"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
+    def test_rejects_invalid_json_grammar(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = Path(directory) / "spirv.core.grammar.json"
+            grammar_path.write_text("{invalid", encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "Unable to read SPIR-V grammar"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_missing_capability_operand_kind(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar_path = self.write_grammar(directory)
