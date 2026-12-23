@@ -207,6 +207,8 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     if not isinstance(grammar.get("instructions"), list):
         raise SystemExit("SPIR-V grammar instructions must be an array")
     version = (grammar.get("major_version"), grammar.get("minor_version"), grammar.get("revision"))
+    if any(isinstance(part, bool) or not isinstance(part, int) for part in version):
+        raise SystemExit(f"SPIR-V grammar has invalid version fields: {version}")
     if version != (1, 6, 9):
         raise SystemExit(f"Expected SPIR-V 1.6 revision 9, got {version}")
 
