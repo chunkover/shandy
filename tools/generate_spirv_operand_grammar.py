@@ -108,6 +108,25 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         raise SystemExit(f"Expected SPIR-V 1.6 revision 9, got {version}")
 
     operand_kinds = grammar["operand_kinds"]
+    kind_names = [item["kind"] for item in operand_kinds]
+    if len(kind_names) != len(set(kind_names)):
+        raise SystemExit("Duplicate SPIR-V operand kind")
+
+    known_kinds = set(kind_names)
+    for item in operand_kinds:
+        for base in item.get("bases", []):
+            if base not in known_kinds:
+                raise SystemExit(
+                    f"Operand kind {item['kind']} references unknown base {base}"
+                )
+        for enumerant in item.get("enumerants", []):
+            for parameter in enumerant.get("parameters", []):
+                parameter_kind = parameter["kind"]
+                if parameter_kind not in known_kinds:
+                    raise SystemExit(
+                        f"Enumerant {item['kind']}.{enumerant['enumerant']} "
+                        f"references unknown operand kind {parameter_kind}"
+                    )
 
     capability_kind = next(item for item in operand_kinds if item["kind"] == "Capability")
     capability_cases = capability_dependency_cases(capability_kind)
@@ -167,6 +186,10 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         operands = []
         for operand in instruction.get("operands", []):
             kind = operand["kind"]
+            if kind not in known_kinds and kind not in ("IdResultType", "IdResult"):
+                raise SystemExit(
+                    f"Instruction {instruction['opname']} references unknown operand kind {kind}"
+                )
             if kind in ("IdResultType", "IdResult"):
                 first_operand_word += 1
             else:
