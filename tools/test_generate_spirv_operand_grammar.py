@@ -124,6 +124,18 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
         )
         self.assertIn("static int[] capabilityDependencies(int capability)", generated)
 
+    def test_generation_is_deterministic(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            first = generator.generate(grammar_path)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar_path.write_text(
+                json.dumps(grammar, indent=2, sort_keys=True),
+                encoding="utf-8",
+            )
+            second = generator.generate(grammar_path)
+        self.assertEqual(first, second)
+
     def test_rejects_unknown_capability_dependency(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar_path = self.write_grammar(directory)
