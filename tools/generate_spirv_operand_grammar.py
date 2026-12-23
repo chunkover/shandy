@@ -83,6 +83,17 @@ def validate_composite_graph(operand_kinds: list[dict]) -> None:
 def validate_enum_definitions(operand_kind: dict) -> None:
     kind = operand_kind["kind"]
     enumerants = operand_kind.get("enumerants", [])
+    if not isinstance(enumerants, list):
+        raise SystemExit(f"Operand kind {kind} has invalid enumerants list")
+    for entry in enumerants:
+        if not isinstance(entry, dict) or not isinstance(entry.get("enumerant"), str):
+            raise SystemExit(f"Operand kind {kind} has an invalid enumerant definition")
+        value = entry.get("value")
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            raise SystemExit(f"Enumerant {kind}.{entry['enumerant']} has an invalid value")
+        aliases = entry.get("aliases", [])
+        if not isinstance(aliases, list) or any(not isinstance(alias, str) or not alias for alias in aliases):
+            raise SystemExit(f"Enumerant {kind}.{entry['enumerant']} has invalid aliases")
     names = [entry["enumerant"] for entry in enumerants]
     if len(names) != len(set(names)):
         if kind == "Capability":
@@ -180,6 +191,12 @@ def capability_dependency_cases(capability_kind: dict) -> list[str]:
 
 def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = SUPPORTED_OPCODES) -> str:
     grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+    if not isinstance(grammar, dict):
+        raise SystemExit("SPIR-V grammar root must be an object")
+    if not isinstance(grammar.get("operand_kinds"), list):
+        raise SystemExit("SPIR-V grammar operand_kinds must be an array")
+    if not isinstance(grammar.get("instructions"), list):
+        raise SystemExit("SPIR-V grammar instructions must be an array")
     version = (grammar.get("major_version"), grammar.get("minor_version"), grammar.get("revision"))
     if version != (1, 6, 9):
         raise SystemExit(f"Expected SPIR-V 1.6 revision 9, got {version}")
@@ -192,8 +209,10 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     known_kinds = set(kind_names)
     supported_categories = {"BitEnum", "ValueEnum", "Id", "Literal", "Composite"}
     for item in operand_kinds:
-        category = item["category"]
-        if category not in supported_categories:
+        if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
+            raise SystemExit("SPIR-V grammar contains an invalid operand kind definition")
+        category = item.get("category")
+        if not isinstance(category, str) or category not in supported_categories:
             raise SystemExit(
                 f"Operand kind {item['kind']} has unsupported category {category}"
             )
@@ -201,13 +220,27 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
             validate_enum_definitions(item)
         if category == "Composite" and not item.get("bases"):
             raise SystemExit(f"Composite operand kind {item['kind']} has no bases")
+        if "bases" in item and (
+            not isinstance(item["bases"], list)
+            or any(not isinstance(base, str) for base in item["bases"])
+        ):
+            raise SystemExit(f"Composite operand kind {item['kind']} has invalid bases")
         for base in item.get("bases", []):
             if base not in known_kinds:
                 raise SystemExit(
                     f"Operand kind {item['kind']} references unknown base {base}"
                 )
         for enumerant in item.get("enumerants", []):
-            for parameter in enumerant.get("parameters", []):
+            parameters = enumerant.get("parameters", [])
+            if not isinstance(parameters, list):
+                raise SystemExit(
+                    f"Enumerant {item['kind']}.{enumerant['enumerant']} has invalid parameters"
+                )
+            for parameter in parameters:
+                if not isinstance(parameter, dict) or not isinstance(parameter.get("kind"), str):
+                    raise SystemExit(
+                        f"Enumerant {item['kind']}.{enumerant['enumerant']} has an invalid parameter"
+                    )
                 validate_quantifier(
                     f"Enumerant {item['kind']}.{enumerant['enumerant']}", parameter
                 )
@@ -219,7 +252,11 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
                     )
 
     validate_composite_graph(operand_kinds)
-    capability_kind = next(item for item in operand_kinds if item["kind"] == "Capability")
+    capability_kind = next(
+        (item for item in operand_kinds if item["kind"] == "Capability"), None
+    )
+    if capability_kind is None:
+        raise SystemExit("SPIR-V grammar is missing the Capability operand kind")
     capability_cases = capability_dependency_cases(capability_kind)
     category_cases = [
         f'            case {java_string(item["kind"])} -> {java_string(item["category"])};'
@@ -268,15 +305,26 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     found_opcodes: set[int] = set()
     all_opcodes: set[int] = set()
     for instruction in grammar["instructions"]:
-        opcode = instruction["opcode"]
-        if not isinstance(opcode, int) or not 0 <= opcode <= 0xFFFF:
+        if (
+            not isinstance(instruction, dict)
+            or not isinstance(instruction.get("opname"), str)
+            or not instruction["opname"]
+        ):
+            raise SystemExit("SPIR-V grammar contains an invalid instruction definition")
+        opcode = instruction.get("opcode")
+        if isinstance(opcode, bool) or not isinstance(opcode, int) or not 0 <= opcode <= 0xFFFF:
             raise SystemExit(
                 f"Instruction {instruction['opname']} has invalid SPIR-V opcode {opcode}"
             )
         if opcode in all_opcodes:
             raise SystemExit(f"Duplicate SPIR-V instruction opcode {opcode}")
         all_opcodes.add(opcode)
-        for operand in instruction.get("operands", []):
+        instruction_operands = instruction.get("operands", [])
+        if not isinstance(instruction_operands, list):
+            raise SystemExit(f"Instruction {instruction['opname']} has invalid operands")
+        for operand in instruction_operands:
+            if not isinstance(operand, dict) or not isinstance(operand.get("kind"), str):
+                raise SystemExit(f"Instruction {instruction['opname']} has an invalid operand")
             validate_quantifier(f"Instruction {instruction['opname']}", operand)
             kind = operand["kind"]
             if kind not in known_kinds and kind not in ("IdResultType", "IdResult"):
@@ -288,7 +336,7 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         found_opcodes.add(opcode)
         first_operand_word = 1
         operands = []
-        for operand in instruction.get("operands", []):
+        for operand in instruction_operands:
             validate_quantifier(f"Instruction {instruction['opname']}", operand)
             kind = operand["kind"]
             if kind not in known_kinds and kind not in ("IdResultType", "IdResult"):
