@@ -390,6 +390,17 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             ):
                 generator.generate(grammar_path, supported_opcodes={16, 65, 75})
 
+    def test_rejects_boolean_grammar_version(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            grammar_path = self.write_grammar(directory)
+            grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+            grammar["major_version"] = True
+            grammar_path.write_text(json.dumps(grammar), encoding="utf-8")
+            with self.assertRaisesRegex(
+                SystemExit, "SPIR-V grammar has invalid version fields"
+            ):
+                generator.generate(grammar_path, supported_opcodes={16, 65, 75})
+
     def test_rejects_unpinned_grammar_revision(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             grammar = self.write_grammar(directory, revision=10)
