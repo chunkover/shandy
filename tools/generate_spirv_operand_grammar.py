@@ -199,7 +199,10 @@ def capability_dependency_cases(capability_kind: dict) -> list[str]:
 
 
 def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = SUPPORTED_OPCODES) -> str:
-    grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+    try:
+        grammar = json.loads(grammar_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"Unable to read SPIR-V grammar: {error}") from None
     if not isinstance(grammar, dict):
         raise SystemExit("SPIR-V grammar root must be an object")
     if not isinstance(grammar.get("operand_kinds"), list):
@@ -228,6 +231,8 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
             raise SystemExit(
                 f"Operand kind {item['kind']} has unsupported category {category}"
             )
+        if "enumerants" in item and not isinstance(item["enumerants"], list):
+            raise SystemExit(f"Operand kind {item['kind']} has invalid enumerants list")
         if category in ("ValueEnum", "BitEnum"):
             validate_enum_definitions(item)
         if category == "Composite" and not item.get("bases"):
@@ -269,6 +274,10 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
     )
     if capability_kind is None:
         raise SystemExit("SPIR-V grammar is missing the Capability operand kind")
+    if capability_kind["category"] != "ValueEnum":
+        raise SystemExit("Capability operand kind must use the ValueEnum category")
+    if not isinstance(capability_kind.get("enumerants"), list):
+        raise SystemExit("Capability operand kind must define an enumerants array")
     capability_cases = capability_dependency_cases(capability_kind)
     category_cases = [
         f'            case {java_string(item["kind"])} -> {java_string(item["category"])};'
