@@ -1505,6 +1505,10 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V scope operand must be a non-negative 32-bit integer constant");
                 }
+                if (SpirvOperandGrammarData.parameters("Scope", scope.intValue()) == null) {
+                    throw new IllegalArgumentException(
+                            "Unknown SPIR-V Scope enumerant " + scope);
+                }
                 validateEnumerantCapabilities("Scope", scope.intValue(), capabilities);
             }
             for (int index : semanticsIndices) {
@@ -1589,9 +1593,20 @@ final class SpirvIdReferences {
 
     private static void validateBitEnumCapabilities(String kind, int mask,
             Set<Integer> capabilities) {
+        if (mask == 0) {
+            if (SpirvOperandGrammarData.parameters(kind, 0) == null) {
+                throw new IllegalArgumentException(
+                        "Unknown SPIR-V " + kind + " zero enumerant");
+            }
+            return;
+        }
         int remaining = mask;
         while (remaining != 0) {
             int flag = Integer.lowestOneBit(remaining);
+            if (SpirvOperandGrammarData.parameters(kind, flag) == null) {
+                throw new IllegalArgumentException(
+                        "Unknown SPIR-V " + kind + " flag " + flag);
+            }
             validateEnumerantCapabilities(kind, flag, capabilities);
             remaining &= ~flag;
         }
