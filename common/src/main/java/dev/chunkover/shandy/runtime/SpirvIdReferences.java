@@ -1470,31 +1470,10 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            int[] scopeIndices = switch (opcode) {
-                case 224, 6142, 6143 -> new int[] { 1, 2 };
-                case 225 -> new int[] { 1 };
-                case 227, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239,
-                        240, 241, 242, 318, 5614, 5615, 6035 -> new int[] { 4 };
-                case 228, 319, 329 -> new int[] { 2 };
-                case 259, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271,
-                        285, 286, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342,
-                        343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354,
-                        355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366,
-                        4431, 4456, 5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007,
-                        5056, 5074, 5358, 6401, 6402, 6403, 6404, 6405, 6406, 6407,
-                        6408 -> new int[] { 3 };
-                case 260, 287, 288 -> new int[] { 1 };
-                default -> new int[0];
-            };
-            int[] semanticsIndices = switch (opcode) {
-                case 224, 6142, 6143 -> new int[] { 3 };
-                case 225 -> new int[] { 2 };
-                case 227, 229, 232, 233, 234, 235, 236, 237, 238, 239,
-                        240, 241, 242, 318, 5614, 5615, 6035 -> new int[] { 5 };
-                case 228, 319, 329 -> new int[] { 3 };
-                case 230, 231 -> new int[] { 5, 6 };
-                default -> new int[0];
-            };
+            int[] scopeIndices = SpirvOperandGrammarData.instructionIdOperandIndices(
+                    opcode, "IdScope");
+            int[] semanticsIndices = SpirvOperandGrammarData.instructionIdOperandIndices(
+                    opcode, "IdMemorySemantics");
             for (int index : scopeIndices) {
                 BigInteger scope = requireIntegerConstantOperand(code, start, cursor,
                         count, opcode, index, "scope", integerConstants,
