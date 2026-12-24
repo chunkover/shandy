@@ -191,6 +191,25 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsUnknownMemoryScopeAndSemanticsEnumerants() {
+        ByteBuffer unknownScope = module(4,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 7,
+                instruction(4, 43), 1, 3, 64,
+                instruction(3, 225), 2, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownScope));
+
+        ByteBuffer unknownSemanticsFlag = module(4,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 43), 1, 3, 32,
+                instruction(3, 225), 2, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownSemanticsFlag));
+    }
+
+    @Test
     void rejectsMemorySemanticsRequirementsAcrossExtendedInstructions() {
         ByteBuffer namedBarrier = module(5,
                 instruction(4, 21), 1, 32, 0,
