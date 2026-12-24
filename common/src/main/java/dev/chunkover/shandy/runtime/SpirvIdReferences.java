@@ -1492,7 +1492,7 @@ final class SpirvIdReferences {
             case 62 -> new int[] { 3 }; // OpStore
             case 63 -> new int[] { 3, -1 }; // OpCopyMemory: second mask follows first parameters
             case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized: second mask follows first parameters
-            case 4434 -> new int[] { 10, 11 }; // OpUntypedGroupAsyncCopyKHR
+            case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR: second mask follows first parameters
             case 4457, 5359 -> new int[] { 6 }; // CooperativeMatrixLoad
             case 4458, 5360 -> new int[] { 5 }; // CooperativeMatrixStore
             case 5302 -> new int[] { 5 }; // OpCooperativeVectorLoadNV
