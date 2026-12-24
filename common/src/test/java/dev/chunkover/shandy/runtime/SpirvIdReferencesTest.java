@@ -79,6 +79,8 @@ class SpirvIdReferencesTest {
     @Test
     void acceptsLoadMemoryAccessWithRequiredCapability() {
         ByteBuffer code = module(5,
+                instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
+                1919905125, 1869438841, 7103844,
                 instruction(2, 17), 5345,
                 instruction(3, 14), 0, 3,
                 instruction(4, 21), 1, 32, 0,
@@ -105,6 +107,7 @@ class SpirvIdReferencesTest {
     void acceptsMemorySemanticsWithRequiredCapability() {
         ByteBuffer code = module(4,
                 instruction(2, 17), 1,
+                instruction(3, 14), 0, 1,
                 instruction(4, 21), 2, 32, 0,
                 instruction(4, 43), 2, 3, 1,
                 instruction(4, 43), 2, 4, 64,
@@ -619,6 +622,8 @@ class SpirvIdReferencesTest {
     @Test
     void validatesMemoryInstructionsThroughOperandGrammar() {
         ByteBuffer valid = module(8,
+                instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
+                1919905125, 1869438841, 7103844,
                 instruction(2, 17), 5345,
                 instruction(3, 14), 0, 3,
                 instruction(3, 22), 1, 32, // OpTypeFloat %1 32
@@ -672,6 +677,8 @@ class SpirvIdReferencesTest {
         assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
 
         ByteBuffer undefinedScope = module(8,
+                instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
+                1919905125, 1869438841, 7103844,
                 instruction(2, 17), 5345,
                 instruction(3, 14), 0, 3,
                 instruction(3, 22), 1, 32,
