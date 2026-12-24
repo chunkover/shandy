@@ -236,7 +236,8 @@ final class SpirvIdReferences {
                 integerConstants.put(literal.getKey(), value);
             }
         }
-        validateMemorySemanticsCapabilities(code, start, words, integerConstants, capabilities);
+        validateMemorySemanticsCapabilities(code, start, words, integerConstants,
+                constantTypes, integerWidths, capabilities);
 
         for (Map.Entry<Integer, Integer> arrayLength : arrayLengthIds.entrySet()) {
             BigInteger length = integerConstants.get(arrayLength.getValue());
@@ -1456,33 +1457,87 @@ final class SpirvIdReferences {
     }
 
     private static void validateMemorySemanticsCapabilities(ByteBuffer code, int start,
-            int words, Map<Integer, BigInteger> integerConstants, Set<Integer> capabilities) {
+            int words, Map<Integer, BigInteger> integerConstants,
+            Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
+            Set<Integer> capabilities) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
-            int[] semanticsIndices = switch (opcode) {
-                case 224 -> new int[] { 3 }; // OpControlBarrier
-                case 225 -> new int[] { 2 }; // OpMemoryBarrier
+            int[] scopeIndices;
+            int[] semanticsIndices;
+            switch (opcode) {
+                case 224 -> {
+                    scopeIndices = new int[] { 1, 2 };
+                    semanticsIndices = new int[] { 3 };
+                }
+                case 225 -> {
+                    scopeIndices = new int[] { 1 };
+                    semanticsIndices = new int[] { 2 };
+                }
                 case 227, 229, 232, 233, 234, 235, 236, 237, 238, 239,
-                        240, 241, 242, 318, 5614, 5615, 6035 -> new int[] { 5 };
-                case 228, 319, 329 -> new int[] { 3 };
-                case 230, 231 -> new int[] { 5, 6 };
-                case 6142, 6143 -> new int[] { 3 };
-                default -> new int[0];
-            };
-            for (int index : semanticsIndices) {
-                if (count <= index) {
+                        240, 241, 242, 318, 5614, 5615, 6035 -> {
+                    scopeIndices = new int[] { 4 };
+                    semanticsIndices = new int[] { 5 };
+                }
+                case 228, 319, 329 -> {
+                    scopeIndices = new int[] { 2 };
+                    semanticsIndices = new int[] { 3 };
+                }
+                case 230, 231 -> {
+                    scopeIndices = new int[] { 4 };
+                    semanticsIndices = new int[] { 5, 6 };
+                }
+                case 6142, 6143 -> {
+                    scopeIndices = new int[] { 1, 2 };
+                    semanticsIndices = new int[] { 3 };
+                }
+                default -> {
+                    cursor += count;
+                    continue;
+                }
+            }
+            for (int index : scopeIndices) {
+                BigInteger scope = requireIntegerConstantOperand(code, start, cursor,
+                        count, opcode, index, "scope", integerConstants,
+                        constantTypes, integerWidths);
+                if (scope.signum() < 0 || scope.bitLength() > 31) {
                     throw new IllegalArgumentException(
-                            "Malformed SPIR-V memory semantics instruction " + opcode);
+                            "SPIR-V scope operand must be a non-negative 32-bit integer constant");
                 }
-                BigInteger value = integerConstants.get(word(code, start, cursor + index));
-                if (value != null && value.signum() >= 0 && value.bitLength() <= 31) {
-                    validateBitEnumCapabilities("MemorySemantics", value.intValue(), capabilities);
+                validateEnumerantCapabilities("Scope", scope.intValue(), capabilities);
+            }
+            for (int index : semanticsIndices) {
+                BigInteger semantics = requireIntegerConstantOperand(code, start, cursor,
+                        count, opcode, index, "memory semantics", integerConstants,
+                        constantTypes, integerWidths);
+                if (semantics.signum() < 0 || semantics.bitLength() > 31) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V memory semantics operand must be a 32-bit integer constant");
                 }
+                validateBitEnumCapabilities("MemorySemantics", semantics.intValue(), capabilities);
             }
             cursor += count;
         }
+    }
+
+    private static BigInteger requireIntegerConstantOperand(ByteBuffer code, int start,
+            int cursor, int count, int opcode, int index, String operandName,
+            Map<Integer, BigInteger> integerConstants, Map<Integer, Integer> constantTypes,
+            Map<Integer, Integer> integerWidths) {
+        if (count <= index) {
+            throw new IllegalArgumentException(
+                    "Malformed SPIR-V " + operandName + " instruction " + opcode);
+        }
+        int id = word(code, start, cursor + index);
+        BigInteger value = integerConstants.get(id);
+        Integer typeId = constantTypes.get(id);
+        Integer width = integerWidths.get(typeId);
+        if (value == null || width == null || width != 32) {
+            throw new IllegalArgumentException(
+                    "SPIR-V " + operandName + " operand must reference a 32-bit integer constant");
+        }
+        return value;
     }
 
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
