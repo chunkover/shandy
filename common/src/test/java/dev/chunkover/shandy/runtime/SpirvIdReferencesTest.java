@@ -180,6 +180,24 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void acceptsSpecializationConstantsForMemoryScopeAndSemantics() {
+        ByteBuffer specConstant = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 50), 1, 2, 7,
+                instruction(4, 50), 1, 3, 0x40000000,
+                instruction(3, 225), 2, 3);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(specConstant));
+
+        ByteBuffer specConstantOperation = module(6,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 50), 1, 2, 1,
+                instruction(4, 50), 1, 3, 64,
+                instruction(6, 52), 1, 4, 128, 2, 3,
+                instruction(3, 225), 2, 4);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(specConstantOperation));
+    }
+
+    @Test
     void rejectsNon32BitMemoryScopeAndSemanticsOperands() {
         ByteBuffer narrowScope = module(5,
                 instruction(4, 21), 1, 16, 0,
