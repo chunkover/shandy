@@ -1493,8 +1493,8 @@ final class SpirvIdReferences {
             case 63 -> new int[] { 3, -1 }; // OpCopyMemory: second mask follows first parameters
             case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized: second mask follows first parameters
             case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR: second mask follows first parameters
-            case 4457 -> new int[] { -2 }; // OpCooperativeMatrixLoadKHR: optional stride precedes mask
-            case 4458 -> new int[] { -2 }; // OpCooperativeMatrixStoreKHR: optional stride precedes mask
+            case 4457 -> new int[] { 6 }; // OpCooperativeMatrixLoadKHR: MemoryAccess follows optional stride
+            case 4458 -> new int[] { 5 }; // OpCooperativeMatrixStoreKHR: MemoryAccess follows optional stride
             case 5359 -> new int[] { 6 }; // OpCooperativeMatrixLoadNV
             case 5360 -> new int[] { 5 }; // OpCooperativeMatrixStoreNV
             case 5302 -> new int[] { 5 }; // OpCooperativeVectorLoadNV
@@ -1508,10 +1508,7 @@ final class SpirvIdReferences {
         };
         int nextMaskIndex = -1;
         for (int i = 0; i < maskIndices.length; i++) {
-            int minimumCount = opcode == 4457 ? 5 : opcode == 4458 ? 4 : 0;
-            int maskIndex = maskIndices[i] == -2
-                    ? count > minimumCount ? count - 1 : -1
-                    : maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
+            int maskIndex = maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
             if (maskIndex < 0 || count <= maskIndex) {
                 if (opcode == 5367 || opcode == 5368) {
                     throw new IllegalArgumentException(
