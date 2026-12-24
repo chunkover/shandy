@@ -77,6 +77,17 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsUnknownMemoryAccessMask() {
+        ByteBuffer code = module(4,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(5, 61), 1, 3, 2, 0x40000000);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsLoadMemoryAccessWithRequiredCapability() {
         ByteBuffer code = module(6,
                 instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
