@@ -1436,9 +1436,24 @@ final class SpirvIdReferences {
                     validateEnumerantCapabilities("ExecutionMode",
                             word(code, start, cursor + 2), capabilities);
                 }
+                case 54 -> {
+                    requireOperands(count, 5, opcode);
+                    validateBitEnumCapabilities("FunctionControl",
+                            word(code, start, cursor + 3), capabilities);
+                }
                 default -> { }
             }
             cursor += count;
+        }
+    }
+
+    private static void validateBitEnumCapabilities(String kind, int mask,
+            Set<Integer> capabilities) {
+        int remaining = mask;
+        while (remaining != 0) {
+            int flag = Integer.lowestOneBit(remaining);
+            validateEnumerantCapabilities(kind, flag, capabilities);
+            remaining &= ~flag;
         }
     }
 
