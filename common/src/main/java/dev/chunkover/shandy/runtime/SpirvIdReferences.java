@@ -243,7 +243,7 @@ final class SpirvIdReferences {
             }
         }
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
-                constantTypes, integerWidths, capabilities);
+                constantTypes, integerWidths, specializationConstantIds, capabilities);
 
         for (Map.Entry<Integer, Integer> arrayLength : arrayLengthIds.entrySet()) {
             BigInteger length = integerConstants.get(arrayLength.getValue());
