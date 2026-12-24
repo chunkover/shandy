@@ -14,6 +14,7 @@ import java.util.List;
 final class SpirvOperandGrammarData {
     private static final String[] EMPTY = new String[0];
     private static final int[] EMPTY_CAPABILITIES = new int[0];
+    private static final int[] EMPTY_INDICES = new int[0];
 
     private SpirvOperandGrammarData() {}
 
@@ -57,6 +58,431 @@ final class SpirvOperandGrammarData {
             case 254 -> new InstructionLayout(1, new String[] { "IdRef" });
             case 331 -> new InstructionLayout(1, new String[] { "IdRef", "ExecutionMode" });
             default -> null;
+        };
+    }
+
+    /** Returns encoded word indices for ID operands of the requested grammar kind. */
+    static int[] instructionIdOperandIndices(int opcode, String kind) {
+        return switch (opcode) {
+            case 224 -> switch (kind) {
+                case "IdScope" -> new int[] { 1, 2 };
+                case "IdMemorySemantics" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 225 -> switch (kind) {
+                case "IdScope" -> new int[] { 1 };
+                case "IdMemorySemantics" -> new int[] { 2 };
+                default -> EMPTY_INDICES;
+            };
+            case 227 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 228 -> switch (kind) {
+                case "IdScope" -> new int[] { 2 };
+                case "IdMemorySemantics" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 229 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 230 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5, 6 };
+                default -> EMPTY_INDICES;
+            };
+            case 231 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5, 6 };
+                default -> EMPTY_INDICES;
+            };
+            case 232 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 233 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 234 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 235 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 236 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 237 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 238 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 239 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 240 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 241 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 242 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 259 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 260 -> switch (kind) {
+                case "IdScope" -> new int[] { 1 };
+                default -> EMPTY_INDICES;
+            };
+            case 261 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 262 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 263 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 264 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 265 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 266 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 267 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 268 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 269 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 270 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 271 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 285 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 286 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 287 -> switch (kind) {
+                case "IdScope" -> new int[] { 1 };
+                default -> EMPTY_INDICES;
+            };
+            case 288 -> switch (kind) {
+                case "IdScope" -> new int[] { 1 };
+                default -> EMPTY_INDICES;
+            };
+            case 318 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 319 -> switch (kind) {
+                case "IdScope" -> new int[] { 2 };
+                case "IdMemorySemantics" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 329 -> switch (kind) {
+                case "IdScope" -> new int[] { 2 };
+                case "IdMemorySemantics" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 333 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 334 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 335 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 336 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 337 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 338 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 339 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 340 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 341 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 342 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 343 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 344 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 345 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 346 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 347 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 348 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 349 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 350 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 351 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 352 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 353 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 354 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 355 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 356 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 357 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 358 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 359 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 360 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 361 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 362 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 363 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 364 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 365 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 366 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 4431 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 4456 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5000 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5001 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5002 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5003 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5004 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5005 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5006 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5007 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5056 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5074 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5358 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 5614 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 5615 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 6035 -> switch (kind) {
+                case "IdScope" -> new int[] { 4 };
+                case "IdMemorySemantics" -> new int[] { 5 };
+                default -> EMPTY_INDICES;
+            };
+            case 6142 -> switch (kind) {
+                case "IdScope" -> new int[] { 1, 2 };
+                case "IdMemorySemantics" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6143 -> switch (kind) {
+                case "IdScope" -> new int[] { 1, 2 };
+                case "IdMemorySemantics" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6401 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6402 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6403 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6404 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6405 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6406 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6407 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            case 6408 -> switch (kind) {
+                case "IdScope" -> new int[] { 3 };
+                default -> EMPTY_INDICES;
+            };
+            default -> EMPTY_INDICES;
         };
     }
 
