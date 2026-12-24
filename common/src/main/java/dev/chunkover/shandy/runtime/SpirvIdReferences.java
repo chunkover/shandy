@@ -198,6 +198,7 @@ final class SpirvIdReferences {
                 memoryModel = word(code, start, cursor + 2);
             }
             collectReferences(code, start, cursor, count, opcode, references, bound);
+            validateMemoryAccessCapabilities(code, start, cursor, count, opcode, capabilities);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
                     forwardPointerStorageClasses, pointerStorageClasses);
             if (opcode == 32) {
@@ -1450,6 +1451,23 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
+    }
+
+    private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
+            int cursor, int count, int opcode, Set<Integer> capabilities) {
+        int maskIndex = switch (opcode) {
+            case 61 -> 4; // OpLoad
+            case 62 -> 3; // OpStore
+            case 5302 -> 5; // OpCooperativeVectorLoadNV
+            case 5303 -> 4; // OpCooperativeVectorStoreNV
+            case 6221 -> 3; // OpSubgroupBlockPrefetchINTEL
+            case 6258 -> 6; // OpPredicatedLoadINTEL
+            case 6259 -> 4; // OpPredicatedStoreINTEL
+            default -> -1;
+        };
+        if (maskIndex < 0 || count <= maskIndex) return;
+        validateBitEnumCapabilities("MemoryAccess",
+                word(code, start, cursor + maskIndex), capabilities);
     }
 
     private static void validateBitEnumCapabilities(String kind, int mask,
