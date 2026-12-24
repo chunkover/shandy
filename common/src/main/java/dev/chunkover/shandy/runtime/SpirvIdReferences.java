@@ -1489,8 +1489,8 @@ final class SpirvIdReferences {
         int[] maskIndices = switch (opcode) {
             case 61 -> new int[] { 4 }; // OpLoad
             case 62 -> new int[] { 3 }; // OpStore
-            case 63 -> new int[] { 3, 4 }; // OpCopyMemory
-            case 64 -> new int[] { 4, 5 }; // OpCopyMemorySized
+            case 63 -> new int[] { 3, -1 }; // OpCopyMemory: second mask follows first parameters
+            case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized: second mask follows first parameters
             case 4434 -> new int[] { 10, 11 }; // OpUntypedGroupAsyncCopyKHR
             case 4457, 5359 -> new int[] { 6 }; // CooperativeMatrixLoad
             case 4458, 5360 -> new int[] { 5 }; // CooperativeMatrixStore
@@ -1503,16 +1503,24 @@ final class SpirvIdReferences {
             case 6259 -> new int[] { 4 }; // OpPredicatedStoreINTEL
             default -> new int[0];
         };
-        for (int maskIndex : maskIndices) {
-            if (count <= maskIndex) {
+        int nextMaskIndex = -1;
+        for (int i = 0; i < maskIndices.length; i++) {
+            int maskIndex = maskIndices[i] < 0 ? nextMaskIndex : maskIndices[i];
+            if (maskIndex < 0 || count <= maskIndex) {
                 if (opcode == 5367 || opcode == 5368) {
                     throw new IllegalArgumentException(
                             "Malformed SPIR-V MemoryAccess instruction " + opcode);
                 }
                 continue;
             }
-            validateBitEnumCapabilities("MemoryAccess",
-                    word(code, start, cursor + maskIndex), capabilities);
+            int mask = word(code, start, cursor + maskIndex);
+            validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
+            String[] parameters = SpirvOperandGrammarData.parameters("MemoryAccess", mask);
+            if (parameters == null) {
+                throw new IllegalArgumentException(
+                        "Unknown SPIR-V MemoryAccess mask " + mask);
+            }
+            nextMaskIndex = maskIndex + 1 + parameters.length;
         }
     }
 
