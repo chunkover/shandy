@@ -44,6 +44,28 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsLoopControlWithoutRequiredCapability() {
+        ByteBuffer code = module(3,
+                instruction(4, 246), 1, 2, 65536,
+                instruction(2, 248), 1,
+                instruction(2, 248), 2);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsLoopControlWithRequiredCapability() {
+        ByteBuffer code = module(3,
+                instruction(2, 17), 5888,
+                instruction(4, 246), 1, 2, 65536,
+                instruction(2, 248), 1,
+                instruction(2, 248), 2);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsForwardReferencedStructMemberType() {
         ByteBuffer code = module(5,
                 instruction(3, 30), 2, 3, // OpTypeStruct %2 %3 (forward reference)
