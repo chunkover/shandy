@@ -26,6 +26,24 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsMemoryModelWithoutRequiredShaderCapability() {
+        ByteBuffer code = module(1,
+                instruction(3, 14), 0, 1); // Logical, GLSL450 requires Shader
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsMemoryModelWithRequiredShaderCapability() {
+        ByteBuffer code = module(1,
+                instruction(2, 17), 1, // OpCapability Shader
+                instruction(3, 14), 0, 1); // Logical, GLSL450
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsForwardReferencedStructMemberType() {
         ByteBuffer code = module(5,
                 instruction(3, 30), 2, 3, // OpTypeStruct %2 %3 (forward reference)
