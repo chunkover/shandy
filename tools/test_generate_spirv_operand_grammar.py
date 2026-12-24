@@ -14,6 +14,8 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             "revision": revision,
             "operand_kinds": [
                 {"kind": "IdRef", "category": "Id"},
+                {"kind": "IdScope", "category": "Id"},
+                {"kind": "IdMemorySemantics", "category": "Id"},
                 {"kind": "LiteralInteger", "category": "Literal"},
                 {
                     "kind": "ExecutionMode",
@@ -83,6 +85,8 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                     "operands": [
                         {"kind": "IdRef"},
                         {"kind": "ExecutionMode"},
+                        {"kind": "IdScope"},
+                        {"kind": "IdMemorySemantics"},
                     ],
                 },
             ],
@@ -103,6 +107,15 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             generated,
         )
 
+    def test_generates_id_operand_word_indices(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            generated = generator.generate(
+                self.write_grammar(directory), supported_opcodes={16, 65, 75}
+            )
+        self.assertIn('case 16 -> switch (kind) {', generated)
+        self.assertIn('case "IdScope" -> new int[] { 3 };', generated)
+        self.assertIn('case "IdMemorySemantics" -> new int[] { 4 };', generated)
+        self.assertIn("static int[] instructionIdOperandIndices(int opcode, String kind)", generated)
     def test_generates_value_enum_parameters(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             generated = generator.generate(self.write_grammar(directory), supported_opcodes={16, 65, 75})
