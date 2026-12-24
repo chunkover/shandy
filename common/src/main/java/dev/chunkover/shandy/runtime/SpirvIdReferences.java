@@ -1505,8 +1505,11 @@ final class SpirvIdReferences {
         };
         for (int maskIndex : maskIndices) {
             if (count <= maskIndex) {
-                throw new IllegalArgumentException(
-                        "Malformed SPIR-V MemoryAccess instruction " + opcode);
+                if (opcode == 5367 || opcode == 5368) {
+                    throw new IllegalArgumentException(
+                            "Malformed SPIR-V MemoryAccess instruction " + opcode);
+                }
+                continue;
             }
             validateBitEnumCapabilities("MemoryAccess",
                     word(code, start, cursor + maskIndex), capabilities);
