@@ -1508,7 +1508,9 @@ final class SpirvIdReferences {
         };
         int nextMaskIndex = -1;
         for (int i = 0; i < maskIndices.length; i++) {
-            int maskIndex = maskIndices[i] == -2 ? count - 1
+            int minimumCount = opcode == 4457 ? 5 : opcode == 4458 ? 4 : 0;
+            int maskIndex = maskIndices[i] == -2
+                    ? count > minimumCount ? count - 1 : -1
                     : maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
             if (maskIndex < 0 || count <= maskIndex) {
                 if (opcode == 5367 || opcode == 5368) {
