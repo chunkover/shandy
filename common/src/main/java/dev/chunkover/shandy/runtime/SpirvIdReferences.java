@@ -1493,8 +1493,10 @@ final class SpirvIdReferences {
             case 63 -> new int[] { 3, -1 }; // OpCopyMemory: second mask follows first parameters
             case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized: second mask follows first parameters
             case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR: second mask follows first parameters
-            case 4457, 5359 -> new int[] { 6 }; // CooperativeMatrixLoad
-            case 4458, 5360 -> new int[] { 5 }; // CooperativeMatrixStore
+            case 4457 -> new int[] { -2 }; // OpCooperativeMatrixLoadKHR: optional stride precedes mask
+            case 4458 -> new int[] { -2 }; // OpCooperativeMatrixStoreKHR: optional stride precedes mask
+            case 5359 -> new int[] { 6 }; // OpCooperativeMatrixLoadNV
+            case 5360 -> new int[] { 5 }; // OpCooperativeMatrixStoreNV
             case 5302 -> new int[] { 5 }; // OpCooperativeVectorLoadNV
             case 5303 -> new int[] { 4 }; // OpCooperativeVectorStoreNV
             case 5367 -> new int[] { 6 }; // OpCooperativeMatrixLoadTensorNV
@@ -1506,7 +1508,8 @@ final class SpirvIdReferences {
         };
         int nextMaskIndex = -1;
         for (int i = 0; i < maskIndices.length; i++) {
-            int maskIndex = maskIndices[i] < 0 ? nextMaskIndex : maskIndices[i];
+            int maskIndex = maskIndices[i] == -2 ? count - 1
+                    : maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
             if (maskIndex < 0 || count <= maskIndex) {
                 if (opcode == 5367 || opcode == 5368) {
                     throw new IllegalArgumentException(
@@ -1515,12 +1518,17 @@ final class SpirvIdReferences {
                 continue;
             }
             int mask = word(code, start, cursor + maskIndex);
-            validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
             String[] parameters = SpirvOperandGrammarData.parameters("MemoryAccess", mask);
+            if (parameters == null && maskIndices[i] == -2) {
+                // The optional KHR stride is an ID, while MemoryAccess is a mask.
+                // When the final optional word is not a known mask, it is the stride.
+                continue;
+            }
             if (parameters == null) {
                 throw new IllegalArgumentException(
                         "Unknown SPIR-V MemoryAccess mask " + mask);
             }
+            validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
             nextMaskIndex = maskIndex + 1 + parameters.length;
         }
     }
