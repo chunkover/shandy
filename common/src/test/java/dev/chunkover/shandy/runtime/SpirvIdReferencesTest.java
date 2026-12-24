@@ -46,7 +46,7 @@ class SpirvIdReferencesTest {
     @Test
     void rejectsLoopControlWithoutRequiredCapability() {
         ByteBuffer code = module(3,
-                instruction(4, 246), 1, 2, 65536,
+                instruction(5, 246), 1, 2, 65536, 1,
                 instruction(2, 248), 1,
                 instruction(2, 248), 2);
 
