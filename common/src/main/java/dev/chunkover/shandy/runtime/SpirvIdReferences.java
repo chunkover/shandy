@@ -41,6 +41,7 @@ final class SpirvIdReferences {
 
         Set<Integer> definitions = new HashSet<>();
         Set<Integer> constantInstructionIds = new HashSet<>();
+        Set<Integer> specializationConstantIds = new HashSet<>();
         List<Integer> references = new ArrayList<>();
         Map<Integer, Integer> forwardPointerStorageClasses = new HashMap<>();
         Map<Integer, Integer> pointerStorageClasses = new HashMap<>();
@@ -90,6 +91,11 @@ final class SpirvIdReferences {
                 if (resultIndex == 2) {
                     if (opcode >= 41 && opcode <= 52) {
                         constantInstructionIds.add(word(code, start, cursor + resultIndex));
+                    }
+                    if (opcode == 50 || opcode == 52) {
+                        specializationConstantIds.add(word(code, start, cursor + resultIndex));
+                        constantTypes.put(word(code, start, cursor + resultIndex),
+                                word(code, start, cursor + 1));
                     }
                     if (opcode == 46) {
                         nullConstantIds.add(word(code, start, cursor + resultIndex));
@@ -1459,7 +1465,7 @@ final class SpirvIdReferences {
     private static void validateMemorySemanticsCapabilities(ByteBuffer code, int start,
             int words, Map<Integer, BigInteger> integerConstants,
             Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
-            Set<Integer> capabilities) {
+            Set<Integer> specializationConstantIds, Set<Integer> capabilities) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -1492,7 +1498,10 @@ final class SpirvIdReferences {
             for (int index : scopeIndices) {
                 BigInteger scope = requireIntegerConstantOperand(code, start, cursor,
                         count, opcode, index, "scope", integerConstants,
-                        constantTypes, integerWidths);
+                        constantTypes, integerWidths, specializationConstantIds);
+                if (scope == null) {
+                    continue;
+                }
                 if (scope.signum() < 0 || scope.bitLength() > 31) {
                     throw new IllegalArgumentException(
                             "SPIR-V scope operand must be a non-negative 32-bit integer constant");
@@ -1506,7 +1515,10 @@ final class SpirvIdReferences {
             for (int index : semanticsIndices) {
                 BigInteger semantics = requireIntegerConstantOperand(code, start, cursor,
                         count, opcode, index, "memory semantics", integerConstants,
-                        constantTypes, integerWidths);
+                        constantTypes, integerWidths, specializationConstantIds);
+                if (semantics == null) {
+                    continue;
+                }
                 if (semantics.signum() < 0 || semantics.bitLength() > 31) {
                     throw new IllegalArgumentException(
                             "SPIR-V memory semantics operand must be a 32-bit integer constant");
@@ -1520,7 +1532,7 @@ final class SpirvIdReferences {
     private static BigInteger requireIntegerConstantOperand(ByteBuffer code, int start,
             int cursor, int count, int opcode, int index, String operandName,
             Map<Integer, BigInteger> integerConstants, Map<Integer, Integer> constantTypes,
-            Map<Integer, Integer> integerWidths) {
+            Map<Integer, Integer> integerWidths, Set<Integer> specializationConstantIds) {
         if (count <= index) {
             throw new IllegalArgumentException(
                     "Malformed SPIR-V " + operandName + " instruction " + opcode);
@@ -1529,10 +1541,13 @@ final class SpirvIdReferences {
         BigInteger value = integerConstants.get(id);
         Integer typeId = constantTypes.get(id);
         Integer width = integerWidths.get(typeId);
-        if (value == null || width == null || width != 32) {
+        if (width == null || width != 32
+                || (value == null && !specializationConstantIds.contains(id))) {
             throw new IllegalArgumentException(
                     "SPIR-V " + operandName + " operand must reference a 32-bit integer constant");
         }
+        // Specialization constants can change after validation. Match SPIRV-Tools:
+        // validate their scalar type, but do not validate their default mask value.
         return value;
     }
 
