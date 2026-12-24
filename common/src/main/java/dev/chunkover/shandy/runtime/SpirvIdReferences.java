@@ -1441,6 +1441,11 @@ final class SpirvIdReferences {
                     validateBitEnumCapabilities("FunctionControl",
                             word(code, start, cursor + 3), capabilities);
                 }
+                case 246 -> {
+                    requireOperands(count, 4, opcode);
+                    validateBitEnumCapabilities("LoopControl",
+                            word(code, start, cursor + 3), capabilities);
+                }
                 default -> { }
             }
             cursor += count;
