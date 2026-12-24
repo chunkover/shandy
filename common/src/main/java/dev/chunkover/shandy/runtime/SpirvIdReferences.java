@@ -1486,19 +1486,31 @@ final class SpirvIdReferences {
 
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
             int cursor, int count, int opcode, Set<Integer> capabilities) {
-        int maskIndex = switch (opcode) {
-            case 61 -> 4; // OpLoad
-            case 62 -> 3; // OpStore
-            case 5302 -> 5; // OpCooperativeVectorLoadNV
-            case 5303 -> 4; // OpCooperativeVectorStoreNV
-            case 6221 -> 3; // OpSubgroupBlockPrefetchINTEL
-            case 6258 -> 6; // OpPredicatedLoadINTEL
-            case 6259 -> 4; // OpPredicatedStoreINTEL
-            default -> -1;
+        int[] maskIndices = switch (opcode) {
+            case 61 -> new int[] { 4 }; // OpLoad
+            case 62 -> new int[] { 3 }; // OpStore
+            case 63 -> new int[] { 3, 4 }; // OpCopyMemory
+            case 64 -> new int[] { 4, 5 }; // OpCopyMemorySized
+            case 4434 -> new int[] { 10, 11 }; // OpUntypedGroupAsyncCopyKHR
+            case 4457, 5359 -> new int[] { 6 }; // CooperativeMatrixLoad
+            case 4458, 5360 -> new int[] { 5 }; // CooperativeMatrixStore
+            case 5302 -> new int[] { 5 }; // OpCooperativeVectorLoadNV
+            case 5303 -> new int[] { 4 }; // OpCooperativeVectorStoreNV
+            case 5367 -> new int[] { 6 }; // OpCooperativeMatrixLoadTensorNV
+            case 5368 -> new int[] { 4 }; // OpCooperativeMatrixStoreTensorNV
+            case 6221 -> new int[] { 3 }; // OpSubgroupBlockPrefetchINTEL
+            case 6258 -> new int[] { 6 }; // OpPredicatedLoadINTEL
+            case 6259 -> new int[] { 4 }; // OpPredicatedStoreINTEL
+            default -> new int[0];
         };
-        if (maskIndex < 0 || count <= maskIndex) return;
-        validateBitEnumCapabilities("MemoryAccess",
-                word(code, start, cursor + maskIndex), capabilities);
+        for (int maskIndex : maskIndices) {
+            if (count <= maskIndex) {
+                throw new IllegalArgumentException(
+                        "Malformed SPIR-V MemoryAccess instruction " + opcode);
+            }
+            validateBitEnumCapabilities("MemoryAccess",
+                    word(code, start, cursor + maskIndex), capabilities);
+        }
     }
 
     private static void validateBitEnumCapabilities(String kind, int mask,
