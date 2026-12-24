@@ -211,6 +211,8 @@ final class SpirvIdReferences {
             cursor += count;
         }
 
+        validateModuleEnumerantCapabilities(code, start, words, capabilities);
+
         boolean declaresVulkanMemoryModel = memoryModel == 3;
         boolean hasVulkanMemoryModelCapability = capabilities.contains(5345);
         if (declaresVulkanMemoryModel != hasVulkanMemoryModelCapability) {
@@ -1409,6 +1411,47 @@ final class SpirvIdReferences {
         }
     }
 
+
+    private static void validateModuleEnumerantCapabilities(ByteBuffer code, int start,
+            int words, Set<Integer> capabilities) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            switch (opcode) {
+                case 14 -> {
+                    requireOperands(count, 3, opcode);
+                    validateEnumerantCapabilities("AddressingModel",
+                            word(code, start, cursor + 1), capabilities);
+                    validateEnumerantCapabilities("MemoryModel",
+                            word(code, start, cursor + 2), capabilities);
+                }
+                case 15 -> {
+                    requireOperands(count, 4, opcode);
+                    validateEnumerantCapabilities("ExecutionModel",
+                            word(code, start, cursor + 1), capabilities);
+                }
+                case 16, 331 -> {
+                    requireOperands(count, 4, opcode);
+                    validateEnumerantCapabilities("ExecutionMode",
+                            word(code, start, cursor + 2), capabilities);
+                }
+                default -> { }
+            }
+            cursor += count;
+        }
+    }
+
+    private static void validateEnumerantCapabilities(String kind, int value,
+            Set<Integer> capabilities) {
+        for (int required : SpirvOperandGrammarData.enumerantCapabilities(kind, value)) {
+            if (!hasCapability(capabilities, required)) {
+                throw new IllegalArgumentException(
+                        "SPIR-V " + kind + " enumerant " + value
+                                + " requires capability " + required);
+            }
+        }
+    }
 
     private static void validateImageOperandCapabilities(ByteBuffer code, int start,
             int cursor, int count, int opcode, Set<Integer> capabilities) {
