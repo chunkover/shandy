@@ -89,6 +89,30 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsMemorySemanticsWithoutRequiredCapability() {
+        ByteBuffer code = module(4,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 43), 1, 3, 64,
+                instruction(3, 225), 2, 3);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsMemorySemanticsWithRequiredCapability() {
+        ByteBuffer code = module(4,
+                instruction(2, 17), 1,
+                instruction(4, 21), 2, 32, 0,
+                instruction(4, 43), 2, 3, 1,
+                instruction(4, 43), 2, 4, 64,
+                instruction(3, 225), 3, 4);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void acceptsForwardReferencedStructMemberType() {
         ByteBuffer code = module(5,
                 instruction(3, 30), 2, 3, // OpTypeStruct %2 %3 (forward reference)
