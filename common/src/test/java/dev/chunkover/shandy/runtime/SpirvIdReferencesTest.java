@@ -378,6 +378,28 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsFunctionOptNoneWithoutRequiredCapability() {
+        ByteBuffer code = module(4,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 54), 1, 3, 65536, 2);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
+    void acceptsFunctionOptNoneWithRequiredCapability() {
+        ByteBuffer code = module(4,
+                instruction(2, 17), 6094,
+                instruction(2, 19), 1,
+                instruction(3, 33), 2, 1,
+                instruction(5, 54), 1, 3, 65536, 2);
+
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void validatesLiteralExecutionModeParameters() {
         ByteBuffer code = module(2,
                 instruction(2, 19), 1,
