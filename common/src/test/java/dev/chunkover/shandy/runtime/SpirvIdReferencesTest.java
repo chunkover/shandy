@@ -118,6 +118,45 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsMemorySemanticsRequirementsAcrossExtendedInstructions() {
+        ByteBuffer namedBarrier = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 0,
+                instruction(4, 43), 1, 3, 1,
+                instruction(4, 43), 1, 4, 64,
+                instruction(4, 329), 2, 3, 4);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(namedBarrier));
+
+        ByteBuffer atomicFloat = module(6,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 0,
+                instruction(4, 43), 1, 3, 1,
+                instruction(4, 43), 1, 4, 64,
+                instruction(7, 5614), 1, 5, 2, 3, 4, 2);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(atomicFloat));
+
+        ByteBuffer barrierArrive = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 0,
+                instruction(4, 43), 1, 3, 1,
+                instruction(4, 43), 1, 4, 64,
+                instruction(4, 6142), 3, 3, 4);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(barrierArrive));
+
+        ByteBuffer barrierWait = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 0,
+                instruction(4, 43), 1, 3, 1,
+                instruction(4, 43), 1, 4, 64,
+                instruction(4, 6143), 3, 3, 4);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(barrierWait));
+    }
+
+    @Test
     void acceptsForwardReferencedStructMemberType() {
         ByteBuffer code = module(5,
                 instruction(3, 30), 2, 3, // OpTypeStruct %2 %3 (forward reference)
