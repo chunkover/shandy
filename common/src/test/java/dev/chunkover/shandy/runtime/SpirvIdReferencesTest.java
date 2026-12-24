@@ -93,6 +93,19 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesBothUntypedGroupAsyncCopyMemoryAccessMasks() {
+        ByteBuffer code = module(4,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(13, 4434), 1, 3,
+                2, 2, 2, 2, 2, 2, 2,
+                0, 16, 2);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(code));
+    }
+
+    @Test
     void validatesCooperativeMatrixKhrMemoryAccessAfterOptionalStride() {
         ByteBuffer withoutStride = module(5,
                 instruction(3, 22), 1, 32,
