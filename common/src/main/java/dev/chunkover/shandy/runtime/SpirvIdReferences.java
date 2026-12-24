@@ -1465,9 +1465,10 @@ final class SpirvIdReferences {
                 case 224 -> new int[] { 3 }; // OpControlBarrier
                 case 225 -> new int[] { 2 }; // OpMemoryBarrier
                 case 227, 229, 232, 233, 234, 235, 236, 237, 238, 239,
-                        240, 241, 242, 318 -> new int[] { 5 };
-                case 228, 319 -> new int[] { 3 };
+                        240, 241, 242, 318, 5614, 5615, 6035 -> new int[] { 5 };
+                case 228, 319, 329 -> new int[] { 3 };
                 case 230, 231 -> new int[] { 5, 6 };
+                case 6142, 6143 -> new int[] { 3 };
                 default -> new int[0];
             };
             for (int index : semanticsIndices) {
