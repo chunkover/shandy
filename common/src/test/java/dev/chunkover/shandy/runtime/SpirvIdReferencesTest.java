@@ -80,6 +80,7 @@ class SpirvIdReferencesTest {
     void acceptsLoadMemoryAccessWithRequiredCapability() {
         ByteBuffer code = module(4,
                 instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(5, 61), 1, 3, 2, 8);
