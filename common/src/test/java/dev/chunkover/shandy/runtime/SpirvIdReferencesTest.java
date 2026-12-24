@@ -191,6 +191,23 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesScopeOperandsOutsideMemorySemanticsInstructions() {
+        ByteBuffer nonConstantScope = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 45), 1, 2,
+                instruction(4, 5056), 1, 3, 2);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonConstantScope));
+
+        ByteBuffer unknownScope = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 7,
+                instruction(4, 5056), 1, 3, 2);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownScope));
+    }
+
+    @Test
     void rejectsUnknownMemoryScopeAndSemanticsEnumerants() {
         ByteBuffer unknownScope = module(4,
                 instruction(4, 21), 1, 32, 0,
