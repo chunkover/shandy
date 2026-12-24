@@ -380,6 +380,50 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
                 "                    new String[][] { " + ", ".join(parameters) + " });"
             )
 
+    id_operand_cases: list[str] = []
+    for instruction in grammar["instructions"]:
+        opcode = instruction["opcode"]
+        operands = instruction.get("operands", [])
+        positions = {"IdScope": [], "IdMemorySemantics": []}
+        for index, operand in enumerate(operands):
+            kind = operand["kind"]
+            if kind not in positions:
+                continue
+            if operand.get("quantifier", ""):
+                raise SystemExit(
+                    f"Instruction {instruction['opname']} has repeated {kind} operand"
+                )
+            for preceding in operands[:index]:
+                preceding_kind = preceding["kind"]
+                if preceding.get("quantifier", ""):
+                    raise SystemExit(
+                        f"Instruction {instruction['opname']} has a variable-width "
+                        f"operand before {kind}"
+                    )
+                if preceding_kind not in ("IdResultType", "IdResult") and (
+                    preceding_kind not in known_kinds
+                    or next(item for item in operand_kinds
+                            if item["kind"] == preceding_kind)["category"] == "Composite"
+                ):
+                    raise SystemExit(
+                        f"Instruction {instruction['opname']} has an unsupported "
+                        f"operand before {kind}"
+                    )
+            positions[kind].append(index + 1)
+        if any(positions.values()):
+            cases = []
+            for kind, indices in positions.items():
+                if indices:
+                    cases.append(
+                        f'                case {java_string(kind)} -> new int[] {{ '
+                        + ", ".join(map(str, indices)) + " };"
+                    )
+            id_operand_cases.append(
+                f"            case {opcode} -> switch (kind) {{\n"
+                + "\n".join(cases)
+                + "\n                default -> EMPTY_INDICES;\n            };"
+            )
+
     # Keep this focused on instruction families whose operand semantics are
     # currently implemented by Shandy. New opcodes are added deliberately.
     instruction_cases: list[str] = []
@@ -455,6 +499,7 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         "final class SpirvOperandGrammarData {",
         "    private static final String[] EMPTY = new String[0];",
         "    private static final int[] EMPTY_CAPABILITIES = new int[0];",
+        "    private static final int[] EMPTY_INDICES = new int[0];",
         "",
         "    private SpirvOperandGrammarData() {}",
         "",
@@ -464,6 +509,14 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         "        return switch (opcode) {",
         *instruction_cases,
         "            default -> null;",
+        "        };",
+        "    }",
+        "",
+        "    /** Returns encoded word indices for ID operands of the requested grammar kind. */",
+        "    static int[] instructionIdOperandIndices(int opcode, String kind) {",
+        "        return switch (opcode) {",
+        *id_operand_cases,
+        "            default -> EMPTY_INDICES;",
         "        };",
         "    }",
         "",
