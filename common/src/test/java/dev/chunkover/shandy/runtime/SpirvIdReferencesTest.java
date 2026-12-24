@@ -58,7 +58,7 @@ class SpirvIdReferencesTest {
     void acceptsLoopControlWithRequiredCapability() {
         ByteBuffer code = module(3,
                 instruction(2, 17), 5888,
-                instruction(4, 246), 1, 2, 65536,
+                instruction(5, 246), 1, 2, 65536, 1,
                 instruction(2, 248), 1,
                 instruction(2, 248), 2);
 
@@ -618,6 +618,8 @@ class SpirvIdReferencesTest {
     @Test
     void validatesMemoryInstructionsThroughOperandGrammar() {
         ByteBuffer valid = module(8,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(3, 22), 1, 32, // OpTypeFloat %1 32
                 instruction(4, 32), 2, 12, 1, // OpTypePointer %2 StorageBuffer %1
                 instruction(4, 59), 2, 3, 12, // OpVariable %2 %3 StorageBuffer
@@ -669,6 +671,8 @@ class SpirvIdReferencesTest {
         assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
 
         ByteBuffer undefinedScope = module(8,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
                 instruction(3, 22), 1, 32,
                 instruction(4, 32), 2, 12, 1,
                 instruction(4, 59), 2, 3, 12,
