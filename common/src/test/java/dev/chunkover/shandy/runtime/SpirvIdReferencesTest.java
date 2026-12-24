@@ -63,6 +63,7 @@ class SpirvIdReferencesTest {
     @Test
     void rejectsTypedInstructionUsingValueIdAsResultType() {
         ByteBuffer code = module(7,
+                instruction(2, 17), 1,
                 instruction(2, 19), 1, // OpTypeVoid %1
                 instruction(3, 33), 2, 1, // OpTypeFunction %2 %1
                 instruction(4, 21), 3, 32, 0, // OpTypeInt %3 32 0
@@ -292,6 +293,7 @@ class SpirvIdReferencesTest {
     @Test
     void validatesEntryPointWithMultipleInterfaceIds() {
         ByteBuffer code = module(8,
+                instruction(2, 17), 1,
                 instruction(2, 19), 1,
                 instruction(3, 33), 2, 1,
                 instruction(5, 54), 1, 3, 0, 2,
@@ -338,6 +340,7 @@ class SpirvIdReferencesTest {
     @Test
     void acceptsForwardReferencedEntryPointInterfaceIds() {
         ByteBuffer code = module(5,
+                instruction(2, 17), 1, // Shader capability
                 instruction(2, 19), 1, // OpTypeVoid %1
                 instruction(3, 33), 2, 1, // OpTypeFunction %2 %1
                 instruction(5, 54), 1, 3, 0, 2, // OpFunction %3
