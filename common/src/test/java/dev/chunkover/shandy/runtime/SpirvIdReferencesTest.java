@@ -161,6 +161,36 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsNonConstantMemoryScopeAndSemanticsOperands() {
+        ByteBuffer nonConstantScope = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 45), 1, 2,
+                instruction(4, 43), 1, 3, 64,
+                instruction(3, 225), 2, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonConstantScope));
+
+        ByteBuffer nonConstantSemantics = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(3, 45), 1, 3,
+                instruction(3, 225), 2, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonConstantSemantics));
+    }
+
+    @Test
+    void rejectsNon32BitMemoryScopeAndSemanticsOperands() {
+        ByteBuffer narrowScope = module(5,
+                instruction(4, 21), 1, 16, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 43), 1, 3, 64,
+                instruction(3, 225), 2, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(narrowScope));
+    }
+
+    @Test
     void rejectsMemorySemanticsRequirementsAcrossExtendedInstructions() {
         ByteBuffer namedBarrier = module(5,
                 instruction(4, 21), 1, 32, 0,
