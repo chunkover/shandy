@@ -400,11 +400,16 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
                         f"Instruction {instruction['opname']} has a variable-width "
                         f"operand before {kind}"
                     )
-                if preceding_kind not in ("IdResultType", "IdResult") and (
-                    preceding_kind not in known_kinds
-                    or next(item for item in operand_kinds
-                            if item["kind"] == preceding_kind)["category"] == "Composite"
+                if preceding_kind not in known_kinds and preceding_kind not in (
+                    "IdResultType", "IdResult"
                 ):
+                    raise SystemExit(
+                        f"Instruction {instruction['opname']} references unknown operand kind "
+                        f"{preceding_kind}"
+                    )
+                if preceding_kind in known_kinds and next(
+                    item for item in operand_kinds if item["kind"] == preceding_kind
+                )["category"] == "Composite":
                     raise SystemExit(
                         f"Instruction {instruction['opname']} has an unsupported "
                         f"operand before {kind}"
