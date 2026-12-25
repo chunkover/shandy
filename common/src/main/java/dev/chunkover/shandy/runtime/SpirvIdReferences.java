@@ -1625,6 +1625,13 @@ final class SpirvIdReferences {
                         }
                         validateEnumerantCapabilities("Scope", scope.intValue(), capabilities);
                     }
+                } else if ("IdRef".equals(parameter) || "LiteralInteger".equals(parameter)) {
+                    // IdRef operands are checked by the module-wide ID reference pass.
+                    // LiteralInteger occupies one word; its meaning is defined by the
+                    // enumerant that introduced it.
+                } else {
+                    throw new IllegalArgumentException(
+                            "Unsupported SPIR-V MemoryAccess parameter kind " + parameter);
                 }
                 parameterIndex++;
             }
