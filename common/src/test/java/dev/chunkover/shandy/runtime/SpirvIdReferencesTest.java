@@ -450,23 +450,22 @@ class SpirvIdReferencesTest {
                 instruction(2, 17), 6022,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 43), 1, 8, 3,
-                instruction(4, 43), 1, 9, 4,
+                instruction(4, 43), 1, 9, 2,
                 instruction(7, 4456), 5, 1, 8, 9, 9, 9);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(validScope));
 
-        ByteBuffer unknownScope = module(10,
+        ByteBuffer missingScopeConstant = module(10,
                 instruction(2, 17), 6022,
                 instruction(4, 21), 1, 32, 0,
-                instruction(4, 43), 1, 8, 7,
-                instruction(4, 43), 1, 9, 4,
+                instruction(4, 43), 1, 9, 2,
                 instruction(7, 4456), 5, 1, 8, 9, 9, 9);
         assertThrows(IllegalArgumentException.class,
-                () -> SpirvIdReferences.validate(unknownScope));
+                () -> SpirvIdReferences.validate(missingScopeConstant));
 
         ByteBuffer missingCapability = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 43), 1, 8, 3,
-                instruction(4, 43), 1, 9, 4,
+                instruction(4, 43), 1, 9, 2,
                 instruction(7, 4456), 5, 1, 8, 9, 9, 9);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(missingCapability));
