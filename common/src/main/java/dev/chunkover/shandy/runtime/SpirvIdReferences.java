@@ -1479,6 +1479,13 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
+            // OpTypeCooperativeMatrixKHR has an IdScope operand, but that
+            // operand is not a memory-operation scope and is not constrained
+            // by the generic memory Scope enumerant validation.
+            if (opcode == 4456) {
+                cursor += count;
+                continue;
+            }
             int[] scopeIndices = SpirvOperandGrammarData.instructionIdOperandIndices(
                     opcode, "IdScope");
             int[] semanticsIndices = SpirvOperandGrammarData.instructionIdOperandIndices(
