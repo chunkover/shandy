@@ -1551,6 +1551,30 @@ final class SpirvIdReferences {
             case 6259 -> new int[] { 4 }; // OpPredicatedStoreINTEL
             default -> new int[0];
         };
+        if (opcode == 4457 || opcode == 4458) {
+            // KHR cooperative-matrix load/store have an optional stride before
+            // their optional MemoryAccess operand. When only one trailing word
+            // exists, a parameter-free MemoryAccess enumerant can occupy that
+            // position; parameterized masks require additional words and are
+            // otherwise indistinguishable from a stride.
+            int candidateIndex = opcode == 4457 ? 5 : 4;
+            int maskIndex = -1;
+            if (count > candidateIndex + 1) {
+                maskIndex = candidateIndex + 1;
+            } else if (count > candidateIndex) {
+                int candidate = word(code, start, cursor + candidateIndex);
+                String[] parameters = SpirvOperandGrammarData.parameters(
+                        "MemoryAccess", candidate);
+                if (parameters != null && parameters.length == 0) {
+                    maskIndex = candidateIndex;
+                }
+            }
+            if (maskIndex >= 0) {
+                int mask = word(code, start, cursor + maskIndex);
+                validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
+            }
+            return;
+        }
         int nextMaskIndex = -1;
         for (int i = 0; i < maskIndices.length; i++) {
             int maskIndex = maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
