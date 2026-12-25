@@ -1564,7 +1564,7 @@ final class SpirvIdReferences {
                 BigInteger columns = requireIntegerConstantOperand(code, start, cursor,
                         count, opcode, 5, "Cooperative Matrix columns",
                         integerConstants, constantTypes, integerWidths, specializationConstantIds);
-                requireIntegerConstantOperand(code, start, cursor,
+                BigInteger use = requireIntegerConstantOperand(code, start, cursor,
                         count, opcode, 6, "Cooperative Matrix use",
                         integerConstants, constantTypes, integerWidths, specializationConstantIds);
                 if ((rows != null && rows.signum() <= 0)
@@ -1575,6 +1575,11 @@ final class SpirvIdReferences {
                 if (scope != null && scope.signum() < 0) {
                     throw new IllegalArgumentException(
                             "SPIR-V Cooperative Matrix scope must be a non-negative enumerant");
+                }
+                if (use != null && (use.signum() < 0
+                        || use.compareTo(BigInteger.valueOf(2)) > 0)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix use must be MatrixAKHR, MatrixBKHR, or MatrixAccumulatorKHR");
                 }
             }
             int[] maskIndices = switch (opcode) {
