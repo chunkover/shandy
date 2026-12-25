@@ -136,6 +136,31 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesKhrCooperativeMatrixMemoryAccessWithoutStride() {
+        ByteBuffer loadWithoutStride = module(9,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(6, 4457), 1, 4, 3, 8, 1);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(loadWithoutStride));
+
+        ByteBuffer storeWithoutStride = module(9,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(5, 4458), 3, 8, 1, 1);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(storeWithoutStride));
+
+        ByteBuffer unknownLoadMaskWithoutStride = module(9,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(6, 4457), 1, 4, 3, 8, 0x40000000);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownLoadMaskWithoutStride));
+    }
+
+    @Test
     void rejectsMemorySemanticsWithoutRequiredCapability() {
         ByteBuffer code = module(4,
                 instruction(4, 21), 1, 32, 0,
