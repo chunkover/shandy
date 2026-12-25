@@ -1571,22 +1571,6 @@ final class SpirvIdReferences {
         }
     }
 
-    private static int memoryAccessParameterWordCount(int mask) {
-        if (mask == 0) {
-            return SpirvOperandGrammarData.parameters("MemoryAccess", 0) == null ? -1 : 0;
-        }
-        int remaining = mask;
-        int parameterWords = 0;
-        while (remaining != 0) {
-            int flag = Integer.lowestOneBit(remaining);
-            String[] parameters = SpirvOperandGrammarData.parameters("MemoryAccess", flag);
-            if (parameters == null) return -1;
-            parameterWords += parameters.length;
-            remaining &= ~flag;
-        }
-        return parameterWords;
-    }
-
     private static int validateMemoryAccessMask(ByteBuffer code, int start, int cursor,
             int count, int opcode, int maskIndex, Set<Integer> capabilities,
             Map<Integer, BigInteger> integerConstants, Map<Integer, Integer> constantTypes,
