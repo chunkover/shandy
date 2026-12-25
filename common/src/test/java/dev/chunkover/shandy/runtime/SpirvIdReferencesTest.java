@@ -277,56 +277,65 @@ class SpirvIdReferencesTest {
     }
 
     @Test
-    void validatesCooperativeMatrixKhrMemoryAccessAfterOptionalStride() {
-        ByteBuffer strideWithoutMemoryMask = module(9,
-                instruction(3, 22), 1, 32,
+    void validatesCooperativeMatrixKhrMemoryAccessOptionalStrideOrder() {
+        ByteBuffer loadWithoutOptionalOperands = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(5, 4457), 1, 4, 3, 8);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(loadWithoutOptionalOperands));
+
+        ByteBuffer loadWithStrideOnly = module(9,
+                instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
                 instruction(6, 4457), 1, 4, 3, 8, 8);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(strideWithoutMemoryMask));
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(loadWithStrideOnly));
 
-        ByteBuffer withStrideAndMemoryMask = module(5,
-                instruction(3, 22), 1, 32,
+        ByteBuffer storeWithoutOptionalOperands = module(9,
+                instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(7, 4457), 1, 4, 3, 3, 3, 8);
-        assertThrows(IllegalArgumentException.class,
-                () -> SpirvIdReferences.validate(withStrideAndMemoryMask));
+                instruction(4, 43), 1, 8, 0,
+                instruction(4, 4458), 3, 8, 8);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(storeWithoutOptionalOperands));
+
+        ByteBuffer storeWithStrideOnly = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(5, 4458), 3, 8, 8, 8);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(storeWithStrideOnly));
+
+        // A MemoryAccess operand cannot be supplied without the preceding stride.
+        ByteBuffer memoryMaskWithoutStride = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(6, 4457), 1, 4, 3, 8, 2);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(memoryMaskWithoutStride));
     }
 
     @Test
-    void validatesKhrCooperativeMatrixMemoryAccessWithoutStride() {
-        ByteBuffer loadWithoutStride = module(9,
-                instruction(3, 22), 1, 32,
-                instruction(4, 32), 2, 7, 1,
-                instruction(4, 59), 2, 3, 7,
-                instruction(6, 4457), 1, 4, 3, 8, 1);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(loadWithoutStride));
-
-        ByteBuffer storeWithoutStride = module(9,
-                instruction(3, 22), 1, 32,
-                instruction(4, 32), 2, 7, 1,
-                instruction(4, 59), 2, 3, 7,
-                instruction(5, 4458), 3, 8, 1, 1);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(storeWithoutStride));
-
-    }
-
-    @Test
-    void validatesParameterizedCooperativeMatrixMemoryAccessWithoutStride() {
+    void validatesParameterizedCooperativeMatrixMemoryAccessAfterStride() {
         ByteBuffer validAlignedLoad = module(9,
-                instruction(3, 22), 1, 32,
+                instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(6, 4457), 1, 4, 3, 2, 4);
+                instruction(4, 43), 1, 8, 0,
+                instruction(8, 4457), 1, 4, 3, 8, 8, 2, 4);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(validAlignedLoad));
 
         ByteBuffer zeroAlignmentLoad = module(9,
-                instruction(3, 22), 1, 32,
+                instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(6, 4457), 1, 4, 3, 2, 0);
+                instruction(4, 43), 1, 8, 0,
+                instruction(8, 4457), 1, 4, 3, 8, 8, 2, 0);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(zeroAlignmentLoad));
     }
