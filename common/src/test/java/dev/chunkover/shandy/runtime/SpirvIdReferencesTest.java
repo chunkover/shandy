@@ -77,6 +77,28 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesMemoryAccessAliasingIdReferences() {
+        ByteBuffer valid = module(5,
+                instruction(2, 17), 5910,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 32), 3, 7, 1,
+                instruction(4, 59), 3, 4, 7,
+                instruction(5, 62), 4, 2, 65536, 2);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer outOfBound = module(5,
+                instruction(2, 17), 5910,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 32), 3, 7, 1,
+                instruction(4, 59), 3, 4, 7,
+                instruction(5, 62), 4, 2, 65536, 9);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(outOfBound));
+    }
+
+    @Test
     void rejectsUnknownMemoryAccessMask() {
         ByteBuffer code = module(4,
                 instruction(4, 21), 1, 32, 0,
