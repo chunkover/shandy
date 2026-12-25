@@ -1572,13 +1572,9 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V Cooperative Matrix rows and columns must be positive");
                 }
-                if (scope != null) {
-                    if (scope.signum() < 0 || scope.bitLength() > 31
-                            || SpirvOperandGrammarData.parameters("Scope", scope.intValue()) == null) {
-                        throw new IllegalArgumentException(
-                                "Unknown SPIR-V Cooperative Matrix Scope enumerant " + scope);
-                    }
-                    validateEnumerantCapabilities("Scope", scope.intValue(), capabilities);
+                if (scope != null && (scope.signum() < 0 || scope.bitLength() > 31)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix scope must be a non-negative 32-bit integer");
                 }
                 if (!capabilities.contains(6022)) {
                     throw new IllegalArgumentException(
