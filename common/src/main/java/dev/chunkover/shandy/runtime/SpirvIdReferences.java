@@ -84,7 +84,7 @@ final class SpirvIdReferences {
                 requireOperands(count, resultIndex + 1, opcode);
                 int resultId = word(code, start, cursor + resultIndex);
                 addId(definitions, resultId, bound, "result", opcode);
-                if (opcode >= 19 && opcode <= 39) {
+                if ((opcode >= 19 && opcode <= 39) || opcode == 4456) {
                     typeDefinitions.add(resultId);
                     typeOpcodes.put(resultId, opcode);
                 }
@@ -114,7 +114,7 @@ final class SpirvIdReferences {
                     typedResultTypeIds.add(resultTypeId);
                     resultTypes.put(resultId, resultTypeId);
                 }
-                if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29) {
+                if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29 || opcode == 4456) {
                     requireOperands(count, 3, opcode);
                     elementTypes.put(resultId, word(code, start, cursor + 2));
                 }
@@ -242,7 +242,7 @@ final class SpirvIdReferences {
             }
         }
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
-                constantInstructionIds, integerConstants, constantTypes, integerWidths,
+                pointerPointeeTypes, constantInstructionIds, integerConstants, constantTypes, integerWidths,
                 specializationConstantIds, capabilities, references, bound);
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
                 constantTypes, integerWidths, specializationConstantIds, capabilities);
@@ -1534,7 +1534,8 @@ final class SpirvIdReferences {
 
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
             int words, Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
-            Set<Integer> constantInstructionIds, Map<Integer, BigInteger> integerConstants,
+            Map<Integer, Integer> pointerPointeeTypes, Set<Integer> constantInstructionIds,
+            Map<Integer, BigInteger> integerConstants,
             Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
             Set<Integer> specializationConstantIds, Set<Integer> capabilities,
             List<Integer> references, int bound) {
@@ -1555,6 +1556,28 @@ final class SpirvIdReferences {
                 default -> SpirvOperandGrammarData.instructionMemoryAccessOperandIndices(opcode);
             };
             if (opcode == 4457 || opcode == 4458) {
+                int pointerIndex = opcode == 4457 ? 3 : 1;
+                int pointerId = word(code, start, cursor + pointerIndex);
+                Integer pointerType = resultTypes.get(pointerId);
+                Integer pointeeType = pointerType == null ? null : pointerPointeeTypes.get(pointerType);
+                Integer pointeeOpcode = pointeeType == null ? null : typeOpcodes.get(pointeeType);
+                if (pointerType == null || !Integer.valueOf(32).equals(typeOpcodes.get(pointerType))
+                        || pointeeOpcode == null
+                        || (pointeeOpcode != 21 && pointeeOpcode != 22 && pointeeOpcode != 23)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix Pointer must point to a scalar or vector type");
+                }
+
+                int matrixType = opcode == 4457
+                        ? word(code, start, cursor + 1)
+                        : resultTypes.getOrDefault(word(code, start, cursor + 2), 0);
+                if (!Integer.valueOf(4456).equals(typeOpcodes.get(matrixType))) {
+                    throw new IllegalArgumentException(
+                            opcode == 4457
+                                    ? "SPIR-V Cooperative Matrix Load result type must be OpTypeCooperativeMatrixKHR"
+                                    : "SPIR-V Cooperative Matrix Store object must have OpTypeCooperativeMatrixKHR");
+                }
+
                 int layoutIndex = opcode == 4457 ? 4 : 3;
                 int layoutId = word(code, start, cursor + layoutIndex);
                 Integer layoutType = constantTypes.get(layoutId);
