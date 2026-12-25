@@ -121,6 +121,32 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesMemoryAccessAlignmentLiteral() {
+        ByteBuffer valid = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(6, 61), 1, 4, 3, 2, 4);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer nonPowerOfTwo = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(6, 61), 1, 4, 3, 2, 3);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonPowerOfTwo));
+
+        ByteBuffer zero = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(6, 61), 1, 4, 3, 2, 0);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(zero));
+    }
+
+    @Test
     void rejectsUnknownMemoryAccessMask() {
         ByteBuffer code = module(4,
                 instruction(4, 21), 1, 32, 0,
