@@ -282,7 +282,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(5, 4457), 5, 4, 3, 8);
         assertThrows(IllegalArgumentException.class,
@@ -292,7 +292,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(6, 4457), 5, 4, 3, 8, 8);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(loadWithStrideOnly));
@@ -301,7 +301,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(3, 45), 5, 9,
                 instruction(4, 4458), 3, 9, 8);
@@ -312,7 +312,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(3, 45), 5, 9,
                 instruction(5, 4458), 3, 9, 8, 8);
@@ -323,7 +323,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(6, 4457), 5, 4, 3, 8, 3);
         assertThrows(IllegalArgumentException.class,
@@ -337,7 +337,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 9, 64, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(5, 43), 9, 10, 1, 0,
                 instruction(6, 4457), 5, 4, 3, 10, 8);
@@ -349,7 +349,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 9, 64, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(5, 43), 9, 10, 8, 0,
                 instruction(6, 4457), 5, 4, 3, 8, 10);
@@ -363,7 +363,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(6, 4457), 5, 4, 3, 3, 8);
         assertThrows(IllegalArgumentException.class,
@@ -386,7 +386,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(8, 4457), 5, 4, 3, 8, 8, 2, 4);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(validAlignedLoad));
@@ -395,7 +395,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(8, 4457), 5, 4, 3, 8, 8, 2, 0);
         assertThrows(IllegalArgumentException.class,
@@ -405,7 +405,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(9, 4457), 5, 4, 3, 8, 8, 2, 4, 1);
         assertThrows(IllegalArgumentException.class,
@@ -417,7 +417,7 @@ class SpirvIdReferencesTest {
         ByteBuffer aggregateComponent = module(12,
                 instruction(4, 21), 1, 32, 0,
                 instruction(3, 30), 9, 1,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 9, 8, 8, 8, 8);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(aggregateComponent));
@@ -430,7 +430,7 @@ class SpirvIdReferencesTest {
                 instruction(3, 30), 9, 1,
                 instruction(4, 32), 2, 7, 9,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(6, 4457), 5, 4, 3, 8, 8);
         assertThrows(IllegalArgumentException.class,
@@ -440,7 +440,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(6, 4457), 1, 4, 3, 8, 8);
         assertThrows(IllegalArgumentException.class,
@@ -450,7 +450,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
-                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 8, 1,
                 instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(3, 45), 1, 9,
                 instruction(5, 4458), 3, 9, 8, 8);
