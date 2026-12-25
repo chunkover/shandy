@@ -429,6 +429,33 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
                 + "\n                default -> EMPTY_INDICES;\n            };"
             )
 
+    memory_access_operand_cases: list[str] = []
+    for instruction in grammar["instructions"]:
+        indices = []
+        for index, operand in enumerate(instruction.get("operands", [])):
+            if operand["kind"] != "MemoryAccess":
+                continue
+            # A fixed word index is safe only when every preceding operand has
+            # a fixed one-word encoding. Optional/repeated prefixes are handled
+            # by the runtime's instruction-specific parser.
+            if any(item.get("quantifier", "") for item in instruction["operands"][:index]):
+                continue
+            for preceding in instruction["operands"][:index]:
+                preceding_kind = preceding["kind"]
+                if preceding_kind in known_kinds and next(
+                    item for item in operand_kinds if item["kind"] == preceding_kind
+                )["category"] == "Composite":
+                    raise SystemExit(
+                        f"Instruction {instruction['opname']} has an unsupported "
+                        f"operand before MemoryAccess"
+                    )
+            indices.append(index + 1)
+        if indices:
+            memory_access_operand_cases.append(
+                f'            case {instruction["opcode"]} -> new int[] {{ '
+                + ", ".join(map(str, indices)) + " };"
+            )
+
     # Keep this focused on instruction families whose operand semantics are
     # currently implemented by Shandy. New opcodes are added deliberately.
     instruction_cases: list[str] = []
@@ -521,6 +548,14 @@ def generate(grammar_path: Path, supported_opcodes: set[int] | frozenset[int] = 
         "    static int[] instructionIdOperandIndices(int opcode, String kind) {",
         "        return switch (opcode) {",
         *id_operand_cases,
+        "            default -> EMPTY_INDICES;",
+        "        };",
+        "    }",
+        "",
+        "    /** Returns fixed encoded word indices for MemoryAccess operands. */",
+        "    static int[] instructionMemoryAccessOperandIndices(int opcode) {",
+        "        return switch (opcode) {",
+        *memory_access_operand_cases,
         "            default -> EMPTY_INDICES;",
         "        };",
         "    }",
