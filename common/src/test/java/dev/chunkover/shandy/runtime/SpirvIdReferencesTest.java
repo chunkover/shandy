@@ -900,6 +900,51 @@ class SpirvIdReferencesTest {
 
 
     @Test
+    void validatesMemoryAccessScopeParameterConstants() {
+        ByteBuffer nonConstantScope = module(8,
+                instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
+                1919905125, 1869438841, 7103844,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 21), 4, 32, 0,
+                instruction(3, 1), 4, 5,
+                instruction(6, 61), 1, 6, 3, 8, 5);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonConstantScope));
+
+        ByteBuffer unknownScope = module(8,
+                instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
+                1919905125, 1869438841, 7103844,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 21), 4, 32, 0,
+                instruction(4, 43), 4, 5, 7,
+                instruction(6, 61), 1, 6, 3, 8, 5);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownScope));
+
+        ByteBuffer specializationScope = module(8,
+                instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
+                1919905125, 1869438841, 7103844,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 21), 4, 32, 0,
+                instruction(4, 50), 4, 5, 7,
+                instruction(6, 61), 1, 6, 3, 8, 5);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(specializationScope));
+    }
+
+
+    @Test
     void validatesFunctionAndStructuredControlFlowInstructions() {
         ByteBuffer function = module(10,
                 instruction(2, 19), 1, // OpTypeVoid %1
