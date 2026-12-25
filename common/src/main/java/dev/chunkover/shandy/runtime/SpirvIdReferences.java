@@ -204,7 +204,6 @@ final class SpirvIdReferences {
                 memoryModel = word(code, start, cursor + 2);
             }
             collectReferences(code, start, cursor, count, opcode, references, bound);
-            validateMemoryAccessCapabilities(code, start, cursor, count, opcode, capabilities);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
                     forwardPointerStorageClasses, pointerStorageClasses);
             if (opcode == 32) {
@@ -242,6 +241,8 @@ final class SpirvIdReferences {
                 integerConstants.put(literal.getKey(), value);
             }
         }
+        validateMemoryAccessCapabilities(code, start, words, integerConstants,
+                constantTypes, integerWidths, specializationConstantIds, capabilities);
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
                 constantTypes, integerWidths, specializationConstantIds, capabilities);
 
@@ -1531,65 +1532,105 @@ final class SpirvIdReferences {
     }
 
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
-            int cursor, int count, int opcode, Set<Integer> capabilities) {
-        int[] maskIndices = switch (opcode) {
-            // These instructions have a second optional mask after parameters
-            // belonging to the first mask, so its position is data-dependent.
-            case 63 -> new int[] { 3, -1 }; // OpCopyMemory
-            case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized
-            case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR
-            // The optional stride precedes MemoryAccess in these two opcodes.
-            case 4457, 4458 -> new int[0];
-            default -> SpirvOperandGrammarData.instructionMemoryAccessOperandIndices(opcode);
-        };
-        if (opcode == 4457 || opcode == 4458) {
-            // KHR cooperative-matrix load/store have an optional stride before
-            // their optional MemoryAccess operand. When only one trailing word
-            // exists, a parameter-free MemoryAccess enumerant can occupy that
-            // position; parameterized masks require additional words and are
-            // otherwise indistinguishable from a stride.
-            int candidateIndex = opcode == 4457 ? 5 : 4;
-            int maskIndex = -1;
-            if (count > candidateIndex + 1) {
-                maskIndex = candidateIndex + 1;
-            } else if (count > candidateIndex) {
-                int candidate = word(code, start, cursor + candidateIndex);
-                String[] parameters = SpirvOperandGrammarData.parameters(
-                        "MemoryAccess", candidate);
-                if (parameters != null && parameters.length == 0) {
-                    maskIndex = candidateIndex;
+            int words, Map<Integer, BigInteger> integerConstants,
+            Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
+            Set<Integer> specializationConstantIds, Set<Integer> capabilities) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            int[] maskIndices = switch (opcode) {
+                // These instructions have a second optional mask after parameters
+                // belonging to the first mask, so its position is data-dependent.
+                case 63 -> new int[] { 3, -1 }; // OpCopyMemory
+                case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized
+                case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR
+                // The optional stride precedes MemoryAccess in these two opcodes.
+                case 4457, 4458 -> new int[0];
+                default -> SpirvOperandGrammarData.instructionMemoryAccessOperandIndices(opcode);
+            };
+            if (opcode == 4457 || opcode == 4458) {
+                // With no stride, parameterized masks are ambiguous with a stride ID.
+                int candidateIndex = opcode == 4457 ? 5 : 4;
+                int maskIndex = -1;
+                if (count > candidateIndex + 1) {
+                    maskIndex = candidateIndex + 1;
+                } else if (count > candidateIndex) {
+                    int candidate = word(code, start, cursor + candidateIndex);
+                    String[] parameters = SpirvOperandGrammarData.parameters(
+                            "MemoryAccess", candidate);
+                    if (parameters != null && parameters.length == 0) {
+                        maskIndex = candidateIndex;
+                    }
                 }
+                if (maskIndex >= 0) {
+                    validateMemoryAccessMask(code, start, cursor, count, opcode, maskIndex,
+                            capabilities, integerConstants, constantTypes, integerWidths,
+                            specializationConstantIds);
+                }
+                cursor += count;
+                continue;
             }
-            if (maskIndex >= 0) {
-                int mask = word(code, start, cursor + maskIndex);
-                validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
+
+            int nextMaskIndex = -1;
+            for (int i = 0; i < maskIndices.length; i++) {
+                int maskIndex = maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
+                if (maskIndex < 0 || count <= maskIndex) {
+                    if (opcode == 5367 || opcode == 5368) {
+                        throw new IllegalArgumentException(
+                                "Malformed SPIR-V MemoryAccess instruction " + opcode);
+                    }
+                    continue;
+                }
+                nextMaskIndex = validateMemoryAccessMask(code, start, cursor, count, opcode,
+                        maskIndex, capabilities, integerConstants, constantTypes,
+                        integerWidths, specializationConstantIds);
             }
-            return;
+            cursor += count;
         }
-        int nextMaskIndex = -1;
-        for (int i = 0; i < maskIndices.length; i++) {
-            int maskIndex = maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
-            if (maskIndex < 0 || count <= maskIndex) {
-                if (opcode == 5367 || opcode == 5368) {
-                    throw new IllegalArgumentException(
-                            "Malformed SPIR-V MemoryAccess instruction " + opcode);
-                }
-                continue;
-            }
-            int mask = word(code, start, cursor + maskIndex);
-            String[] parameters = SpirvOperandGrammarData.parameters("MemoryAccess", mask);
-            if (parameters == null && maskIndices[i] == -2) {
-                // The optional KHR stride is an ID, while MemoryAccess is a mask.
-                // When the final optional word is not a known mask, it is the stride.
-                continue;
-            }
+    }
+
+    private static int validateMemoryAccessMask(ByteBuffer code, int start, int cursor,
+            int count, int opcode, int maskIndex, Set<Integer> capabilities,
+            Map<Integer, BigInteger> integerConstants, Map<Integer, Integer> constantTypes,
+            Map<Integer, Integer> integerWidths, Set<Integer> specializationConstantIds) {
+        int mask = word(code, start, cursor + maskIndex);
+        validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
+        int parameterIndex = maskIndex + 1;
+        if (mask == 0) return parameterIndex;
+        int remaining = mask;
+        while (remaining != 0) {
+            int flag = Integer.lowestOneBit(remaining);
+            String[] parameters = SpirvOperandGrammarData.parameters("MemoryAccess", flag);
             if (parameters == null) {
                 throw new IllegalArgumentException(
-                        "Unknown SPIR-V MemoryAccess mask " + mask);
+                        "Unknown SPIR-V MemoryAccess flag " + flag);
             }
-            validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
-            nextMaskIndex = maskIndex + 1 + parameters.length;
+            for (String parameter : parameters) {
+                if (count <= parameterIndex) {
+                    throw new IllegalArgumentException(
+                            "Malformed SPIR-V MemoryAccess parameters for instruction " + opcode);
+                }
+                if ("IdScope".equals(parameter)) {
+                    BigInteger scope = requireIntegerConstantOperand(code, start, cursor,
+                            count, opcode, parameterIndex, "MemoryAccess scope",
+                            integerConstants, constantTypes, integerWidths,
+                            specializationConstantIds);
+                    if (scope != null) {
+                        if (scope.signum() < 0 || scope.bitLength() > 31
+                                || SpirvOperandGrammarData.parameters(
+                                        "Scope", scope.intValue()) == null) {
+                            throw new IllegalArgumentException(
+                                    "Unknown SPIR-V MemoryAccess Scope enumerant " + scope);
+                        }
+                        validateEnumerantCapabilities("Scope", scope.intValue(), capabilities);
+                    }
+                }
+                parameterIndex++;
+            }
+            remaining &= ~flag;
         }
+        return parameterIndex;
     }
 
     private static void validateBitEnumCapabilities(String kind, int mask,
