@@ -1555,14 +1555,17 @@ final class SpirvIdReferences {
                 // With no stride, parameterized masks are ambiguous with a stride ID.
                 int candidateIndex = opcode == 4457 ? 5 : 4;
                 int maskIndex = -1;
-                if (count > candidateIndex + 1) {
-                    maskIndex = candidateIndex + 1;
-                } else if (count > candidateIndex) {
+                if (count > candidateIndex) {
                     int candidate = word(code, start, cursor + candidateIndex);
-                    String[] parameters = SpirvOperandGrammarData.parameters(
-                            "MemoryAccess", candidate);
-                    if (parameters != null && parameters.length == 0) {
+                    int parameterWords = memoryAccessParameterWordCount(candidate);
+                    // Prefer a complete no-stride MemoryAccess sequence. This
+                    // includes parameterized masks such as Aligned, whose
+                    // literal otherwise looks like a second mask after a stride.
+                    if (parameterWords >= 0
+                            && count == candidateIndex + 1 + parameterWords) {
                         maskIndex = candidateIndex;
+                    } else if (count > candidateIndex + 1) {
+                        maskIndex = candidateIndex + 1;
                     }
                 }
                 if (maskIndex >= 0) {
@@ -1590,6 +1593,22 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
+    }
+
+    private static int memoryAccessParameterWordCount(int mask) {
+        if (mask == 0) {
+            return SpirvOperandGrammarData.parameters("MemoryAccess", 0) == null ? -1 : 0;
+        }
+        int remaining = mask;
+        int parameterWords = 0;
+        while (remaining != 0) {
+            int flag = Integer.lowestOneBit(remaining);
+            String[] parameters = SpirvOperandGrammarData.parameters("MemoryAccess", flag);
+            if (parameters == null) return -1;
+            parameterWords += parameters.length;
+            remaining &= ~flag;
+        }
+        return parameterWords;
     }
 
     private static int validateMemoryAccessMask(ByteBuffer code, int start, int cursor,
