@@ -145,6 +145,52 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesSecondCopyMemorySizedAccessMaskAfterFirstMaskParameters() {
+        ByteBuffer valid = module(6,
+                instruction(2, 17), 5910,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 32), 3, 7, 1,
+                instruction(4, 59), 3, 4, 7,
+                instruction(4, 59), 3, 5, 7,
+                instruction(8, 64), 4, 5, 2, 131072, 2, 131072, 2);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer undefinedSecondMaskParameter = module(6,
+                instruction(2, 17), 5910,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(4, 32), 3, 7, 1,
+                instruction(4, 59), 3, 4, 7,
+                instruction(4, 59), 3, 5, 7,
+                instruction(8, 64), 4, 5, 2, 131072, 2, 131072, 6);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(undefinedSecondMaskParameter));
+    }
+
+    @Test
+    void validatesSecondUntypedGroupAsyncCopyMaskAfterFirstMaskParameters() {
+        ByteBuffer valid = module(5,
+                instruction(2, 17), 5910,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(13, 4434), 1, 3,
+                2, 2, 2, 2, 2, 2, 2,
+                131072, 2, 131072, 2);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer undefinedSecondMaskParameter = module(5,
+                instruction(2, 17), 5910,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 2, 1,
+                instruction(13, 4434), 1, 3,
+                2, 2, 2, 2, 2, 2, 2,
+                131072, 2, 131072, 4);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(undefinedSecondMaskParameter));
+    }
+
+    @Test
     void validatesMemoryAccessAlignmentLiteral() {
         ByteBuffer valid = module(5,
                 instruction(4, 21), 1, 32, 0,
