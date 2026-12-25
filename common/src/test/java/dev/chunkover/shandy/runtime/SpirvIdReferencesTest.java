@@ -278,47 +278,54 @@ class SpirvIdReferencesTest {
 
     @Test
     void validatesCooperativeMatrixKhrMemoryAccessStrideOrder() {
-        ByteBuffer loadWithoutOptionalOperands = module(9,
+        ByteBuffer loadWithoutOptionalOperands = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(5, 4457), 1, 4, 3, 8);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(5, 4457), 5, 4, 3, 8);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(loadWithoutOptionalOperands));
 
-        ByteBuffer loadWithStrideOnly = module(9,
+        ByteBuffer loadWithStrideOnly = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(6, 4457), 1, 4, 3, 8, 8);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(6, 4457), 5, 4, 3, 8, 8);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(loadWithStrideOnly));
 
-        ByteBuffer storeWithoutOptionalOperands = module(9,
+        ByteBuffer storeWithoutOptionalOperands = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(4, 4458), 3, 8, 8);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(3, 45), 5, 9,
+                instruction(4, 4458), 3, 9, 8);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(storeWithoutOptionalOperands));
 
-        ByteBuffer storeWithStrideOnly = module(9,
+        ByteBuffer storeWithStrideOnly = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(5, 4458), 3, 8, 8, 8);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(3, 45), 5, 9,
+                instruction(5, 4458), 3, 9, 8, 8);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(storeWithStrideOnly));
 
         // The optional operand in this position is Stride, not MemoryAccess.
-        ByteBuffer nonIntegerStride = module(9,
+        ByteBuffer nonIntegerStride = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(6, 4457), 1, 4, 3, 8, 3);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(6, 4457), 5, 4, 3, 8, 3);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(nonIntegerStride));
     }
@@ -331,8 +338,9 @@ class SpirvIdReferencesTest {
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(5, 43), 9, 10, 1, 0,
-                instruction(6, 4457), 1, 4, 3, 10, 8);
+                instruction(6, 4457), 5, 4, 3, 10, 8);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(non32BitLayout));
 
@@ -342,58 +350,63 @@ class SpirvIdReferencesTest {
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(5, 43), 9, 10, 8, 0,
-                instruction(6, 4457), 1, 4, 3, 8, 10);
+                instruction(6, 4457), 5, 4, 3, 8, 10);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(non32BitStride));
     }
 
     @Test
     void rejectsInvalidCooperativeMatrixMemoryLayouts() {
-        ByteBuffer nonConstantLayout = module(9,
+        ByteBuffer nonConstantLayout = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(6, 4457), 1, 4, 3, 3, 8);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(6, 4457), 5, 4, 3, 3, 8);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(nonConstantLayout));
 
-        ByteBuffer unknownLayout = module(9,
+        ByteBuffer unknownLayout = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 2,
-                instruction(6, 4457), 1, 4, 3, 8, 8);
+                instruction(6, 4457), 5, 4, 3, 8, 8);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(unknownLayout));
     }
 
     @Test
     void validatesParameterizedCooperativeMatrixMemoryAccessAfterStride() {
-        ByteBuffer validAlignedLoad = module(9,
+        ByteBuffer validAlignedLoad = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(8, 4457), 1, 4, 3, 8, 8, 2, 4);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(8, 4457), 5, 4, 3, 8, 8, 2, 4);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(validAlignedLoad));
 
-        ByteBuffer zeroAlignmentLoad = module(9,
+        ByteBuffer zeroAlignmentLoad = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(8, 4457), 1, 4, 3, 8, 8, 2, 0);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(8, 4457), 5, 4, 3, 8, 8, 2, 0);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(zeroAlignmentLoad));
 
-        ByteBuffer trailingOperand = module(9,
+        ByteBuffer trailingOperand = module(10,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
-                instruction(9, 4457), 1, 4, 3, 8, 8, 2, 4, 1);
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(9, 4457), 5, 4, 3, 8, 8, 2, 4, 1);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(trailingOperand));
     }
