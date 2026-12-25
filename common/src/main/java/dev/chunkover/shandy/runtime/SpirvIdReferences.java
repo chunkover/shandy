@@ -1533,23 +1533,14 @@ final class SpirvIdReferences {
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
             int cursor, int count, int opcode, Set<Integer> capabilities) {
         int[] maskIndices = switch (opcode) {
-            case 61 -> new int[] { 4 }; // OpLoad
-            case 62 -> new int[] { 3 }; // OpStore
-            case 63 -> new int[] { 3, -1 }; // OpCopyMemory: second mask follows first parameters
-            case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized: second mask follows first parameters
-            case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR: second mask follows first parameters
-            case 4457 -> new int[] { 6 }; // OpCooperativeMatrixLoadKHR: MemoryAccess follows optional stride
-            case 4458 -> new int[] { 5 }; // OpCooperativeMatrixStoreKHR: MemoryAccess follows optional stride
-            case 5359 -> new int[] { 6 }; // OpCooperativeMatrixLoadNV
-            case 5360 -> new int[] { 5 }; // OpCooperativeMatrixStoreNV
-            case 5302 -> new int[] { 5 }; // OpCooperativeVectorLoadNV
-            case 5303 -> new int[] { 4 }; // OpCooperativeVectorStoreNV
-            case 5367 -> new int[] { 6 }; // OpCooperativeMatrixLoadTensorNV
-            case 5368 -> new int[] { 4 }; // OpCooperativeMatrixStoreTensorNV
-            case 6221 -> new int[] { 3 }; // OpSubgroupBlockPrefetchINTEL
-            case 6258 -> new int[] { 6 }; // OpPredicatedLoadINTEL
-            case 6259 -> new int[] { 4 }; // OpPredicatedStoreINTEL
-            default -> new int[0];
+            // These instructions have a second optional mask after parameters
+            // belonging to the first mask, so its position is data-dependent.
+            case 63 -> new int[] { 3, -1 }; // OpCopyMemory
+            case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized
+            case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR
+            // The optional stride precedes MemoryAccess in these two opcodes.
+            case 4457, 4458 -> new int[0];
+            default -> SpirvOperandGrammarData.instructionMemoryAccessOperandIndices(opcode);
         };
         if (opcode == 4457 || opcode == 4458) {
             // KHR cooperative-matrix load/store have an optional stride before
