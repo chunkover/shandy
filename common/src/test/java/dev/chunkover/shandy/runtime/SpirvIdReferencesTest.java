@@ -900,6 +900,36 @@ class SpirvIdReferencesTest {
 
 
     @Test
+    void validatesScopeParametersAcrossBothCopyMemoryAccessMasks() {
+        ByteBuffer valid = module(9,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 59), 2, 4, 12,
+                instruction(4, 21), 5, 32, 0,
+                instruction(4, 43), 5, 6, 1,
+                instruction(4, 43), 5, 7, 3,
+                instruction(8, 63), 3, 4, 8, 6, 16, 7);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer invalidSecondScope = module(9,
+                instruction(2, 17), 5345,
+                instruction(3, 14), 0, 3,
+                instruction(3, 22), 1, 32,
+                instruction(4, 32), 2, 12, 1,
+                instruction(4, 59), 2, 3, 12,
+                instruction(4, 59), 2, 4, 12,
+                instruction(4, 21), 5, 32, 0,
+                instruction(4, 43), 5, 6, 1,
+                instruction(3, 1), 5, 7,
+                instruction(8, 63), 3, 4, 8, 6, 16, 7);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidSecondScope));
+    }
+
+    @Test
     void validatesMemoryAccessScopeParameterConstants() {
         ByteBuffer nonConstantScope = module(8,
                 instruction(8, 10), 1599492179, 1599227979, 1802270070, 1834970721,
