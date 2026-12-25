@@ -90,6 +90,15 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                     ],
                 },
                 {
+                    "opname": "OpStore",
+                    "opcode": 62,
+                    "operands": [
+                        {"kind": "IdRef"},
+                        {"kind": "IdRef"},
+                        {"kind": "MemoryAccess", "quantifier": "?"},
+                    ],
+                },
+                {
                     "opname": "OpCooperativeMatrixLoadKHR",
                     "opcode": 4457,
                     "operands": [
@@ -153,6 +162,7 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
             )
         self.assertIn("static int[] instructionMemoryAccessOperandIndices(int opcode)", generated)
         self.assertIn("case 61 -> new int[] { 4 };", generated)
+        self.assertIn("case 62 -> new int[] { 3 };", generated)
         # The optional stride makes the KHR matrix mask position dynamic.
         self.assertNotIn("case 4457 ->", generated)
 
