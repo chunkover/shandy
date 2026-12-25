@@ -413,6 +413,24 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesCooperativeMatrixUseEnumerants() {
+        ByteBuffer validUse = module(10,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 8, 1,
+                instruction(4, 43), 1, 9, 2,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 9);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(validUse));
+
+        ByteBuffer invalidUse = module(10,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 8, 1,
+                instruction(4, 43), 1, 9, 3,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 9);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(invalidUse));
+    }
+
+    @Test
     void rejectsNonScalarCooperativeMatrixComponentTypes() {
         ByteBuffer aggregateComponent = module(12,
                 instruction(4, 21), 1, 32, 0,
