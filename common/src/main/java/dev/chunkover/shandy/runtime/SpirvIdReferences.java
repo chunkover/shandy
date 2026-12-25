@@ -241,9 +241,9 @@ final class SpirvIdReferences {
                 integerConstants.put(literal.getKey(), value);
             }
         }
-        validateMemoryAccessCapabilities(code, start, words, integerConstants,
-                constantTypes, integerWidths, specializationConstantIds, capabilities,
-                references, bound);
+        validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
+                integerConstants, constantTypes, integerWidths,
+                specializationConstantIds, capabilities, references, bound);
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
                 constantTypes, integerWidths, specializationConstantIds, capabilities);
 
@@ -1533,7 +1533,8 @@ final class SpirvIdReferences {
     }
 
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
-            int words, Map<Integer, BigInteger> integerConstants,
+            int words, Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, BigInteger> integerConstants,
             Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
             Set<Integer> specializationConstantIds, Set<Integer> capabilities,
             List<Integer> references, int bound) {
@@ -1553,6 +1554,20 @@ final class SpirvIdReferences {
                 case 4458 -> new int[] { 5 }; // OpCooperativeMatrixStoreKHR
                 default -> SpirvOperandGrammarData.instructionMemoryAccessOperandIndices(opcode);
             };
+            if (opcode == 4457 || opcode == 4458) {
+                int strideIndex = opcode == 4457 ? 5 : 4;
+                if (count > strideIndex) {
+                    int strideId = word(code, start, cursor + strideIndex);
+                    Integer strideType = resultTypes.get(strideId);
+                    if (strideType == null
+                            || !Integer.valueOf(21).equals(typeOpcodes.get(strideType))
+                            || !Integer.valueOf(32).equals(integerWidths.get(strideType))) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V Cooperative Matrix Stride must have a 32-bit integer scalar type");
+                    }
+                }
+            }
+
             int nextMaskIndex = -1;
             for (int i = 0; i < maskIndices.length; i++) {
                 int maskIndex = maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
@@ -1566,6 +1581,10 @@ final class SpirvIdReferences {
                 nextMaskIndex = validateMemoryAccessMask(code, start, cursor, count, opcode,
                         maskIndex, capabilities, integerConstants, constantTypes,
                         integerWidths, specializationConstantIds, references, bound);
+                if ((opcode == 4457 || opcode == 4458) && count != nextMaskIndex) {
+                    throw new IllegalArgumentException(
+                            "Malformed SPIR-V Cooperative Matrix MemoryAccess operand count");
+                }
             }
             cursor += count;
         }
