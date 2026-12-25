@@ -1550,6 +1550,33 @@ final class SpirvIdReferences {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
+            if (opcode == 4456) { // OpTypeCooperativeMatrixKHR
+                if (count != 7) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V OpTypeCooperativeMatrixKHR must have component type, scope, rows, columns, and use operands");
+                }
+                BigInteger scope = requireIntegerConstantOperand(code, start, cursor,
+                        count, opcode, 3, "Cooperative Matrix scope",
+                        integerConstants, constantTypes, integerWidths, specializationConstantIds);
+                BigInteger rows = requireIntegerConstantOperand(code, start, cursor,
+                        count, opcode, 4, "Cooperative Matrix rows",
+                        integerConstants, constantTypes, integerWidths, specializationConstantIds);
+                BigInteger columns = requireIntegerConstantOperand(code, start, cursor,
+                        count, opcode, 5, "Cooperative Matrix columns",
+                        integerConstants, constantTypes, integerWidths, specializationConstantIds);
+                requireIntegerConstantOperand(code, start, cursor,
+                        count, opcode, 6, "Cooperative Matrix use",
+                        integerConstants, constantTypes, integerWidths, specializationConstantIds);
+                if ((rows != null && rows.signum() <= 0)
+                        || (columns != null && columns.signum() <= 0)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix rows and columns must be positive");
+                }
+                if (scope != null && scope.signum() < 0) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix scope must be a non-negative enumerant");
+                }
+            }
             int[] maskIndices = switch (opcode) {
                 // These instructions have a second optional mask after parameters
                 // belonging to the first mask, so its position is data-dependent.
