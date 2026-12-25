@@ -443,6 +443,13 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V TileImageDataEXT images require Arrayed=0");
                 }
+            } else if (opcode == 4456) { // OpTypeCooperativeMatrixKHR
+                Integer componentType = elementTypes.get(typeId);
+                Integer componentOpcode = componentType == null ? null : typeOpcodes.get(componentType);
+                if (componentOpcode == null || (componentOpcode != 21 && componentOpcode != 22)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix component type must be a scalar integer or float");
+                }
             } else if (opcode == 27) { // OpTypeSampledImage
                 Integer imageType = sampledImageImageTypes.get(typeId);
                 if (imageType == null || !Integer.valueOf(25).equals(typeOpcodes.get(imageType))) {
