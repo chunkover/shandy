@@ -277,14 +277,15 @@ class SpirvIdReferencesTest {
     }
 
     @Test
-    void validatesCooperativeMatrixKhrMemoryAccessOptionalStrideOrder() {
+    void validatesCooperativeMatrixKhrMemoryAccessStrideOrder() {
         ByteBuffer loadWithoutOptionalOperands = module(9,
                 instruction(4, 21), 1, 32, 0,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
                 instruction(5, 4457), 1, 4, 3, 8);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(loadWithoutOptionalOperands));
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(loadWithoutOptionalOperands));
 
         ByteBuffer loadWithStrideOnly = module(9,
                 instruction(4, 21), 1, 32, 0,
@@ -300,7 +301,8 @@ class SpirvIdReferencesTest {
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 0,
                 instruction(4, 4458), 3, 8, 8);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(storeWithoutOptionalOperands));
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(storeWithoutOptionalOperands));
 
         ByteBuffer storeWithStrideOnly = module(9,
                 instruction(4, 21), 1, 32, 0,
