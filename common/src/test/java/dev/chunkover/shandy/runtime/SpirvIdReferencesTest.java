@@ -324,6 +324,31 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsNon32BitCooperativeMatrixLayoutAndStrideTypes() {
+        ByteBuffer non32BitLayout = module(11,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 21), 9, 64, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(5, 43), 9, 10, 1, 0,
+                instruction(6, 4457), 1, 4, 3, 10, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(non32BitLayout));
+
+        ByteBuffer non32BitStride = module(11,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 21), 9, 64, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(5, 43), 9, 10, 8, 0,
+                instruction(6, 4457), 1, 4, 3, 8, 10);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(non32BitStride));
+    }
+
+    @Test
     void rejectsInvalidCooperativeMatrixMemoryLayouts() {
         ByteBuffer nonConstantLayout = module(9,
                 instruction(4, 21), 1, 32, 0,
