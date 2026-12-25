@@ -374,6 +374,7 @@ class SpirvIdReferencesTest {
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
                 instruction(4, 43), 1, 8, 2,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
                 instruction(6, 4457), 5, 4, 3, 8, 8);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(unknownLayout));
