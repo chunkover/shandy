@@ -104,6 +104,26 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesGeneratedStoreMemoryAccessOperandPosition() {
+        ByteBuffer valid = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 4, 1,
+                instruction(5, 62), 3, 4, 1);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer unknownMask = module(5,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 4, 1,
+                instruction(5, 62), 3, 4, 0x40000000);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownMask));
+    }
+
+    @Test
     void validatesBothUntypedGroupAsyncCopyMemoryAccessMasks() {
         ByteBuffer code = module(4,
                 instruction(4, 21), 1, 32, 0,
