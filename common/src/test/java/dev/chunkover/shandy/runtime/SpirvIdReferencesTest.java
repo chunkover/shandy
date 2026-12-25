@@ -412,6 +412,41 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesCooperativeMatrixLoadAndStoreTypes() {
+        ByteBuffer pointerToAggregate = module(12,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 30), 9, 1,
+                instruction(4, 32), 2, 7, 9,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(6, 4457), 5, 4, 3, 8, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(pointerToAggregate));
+
+        ByteBuffer nonCooperativeLoadResult = module(10,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(6, 4457), 1, 4, 3, 8, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonCooperativeLoadResult));
+
+        ByteBuffer nonCooperativeStoreObject = module(10,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(3, 45), 1, 9,
+                instruction(5, 4458), 3, 9, 8, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonCooperativeStoreObject));
+    }
+
+    @Test
     void rejectsMemorySemanticsWithoutRequiredCapability() {
         ByteBuffer code = module(4,
                 instruction(4, 21), 1, 32, 0,
