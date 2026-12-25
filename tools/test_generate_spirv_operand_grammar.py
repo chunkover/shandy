@@ -16,6 +16,14 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                 {"kind": "IdRef", "category": "Id"},
                 {"kind": "IdScope", "category": "Id"},
                 {"kind": "IdMemorySemantics", "category": "Id"},
+                {
+                    "kind": "MemoryAccess",
+                    "category": "BitEnum",
+                    "enumerants": [
+                        {"enumerant": "None", "value": "0"},
+                        {"enumerant": "Volatile", "value": "1"},
+                    ],
+                },
                 {"kind": "LiteralInteger", "category": "Literal"},
                 {
                     "kind": "ExecutionMode",
@@ -72,6 +80,28 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
                     ],
                 },
                 {
+                    "opname": "OpLoad",
+                    "opcode": 61,
+                    "operands": [
+                        {"kind": "IdResultType"},
+                        {"kind": "IdResult"},
+                        {"kind": "IdRef"},
+                        {"kind": "MemoryAccess", "quantifier": "?"},
+                    ],
+                },
+                {
+                    "opname": "OpCooperativeMatrixLoadKHR",
+                    "opcode": 4457,
+                    "operands": [
+                        {"kind": "IdResultType"},
+                        {"kind": "IdResult"},
+                        {"kind": "IdRef"},
+                        {"kind": "IdRef"},
+                        {"kind": "IdRef", "quantifier": "?"},
+                        {"kind": "MemoryAccess", "quantifier": "?"},
+                    ],
+                },
+                {
                     "opname": "OpGroupMemberDecorate",
                     "opcode": 75,
                     "operands": [
@@ -116,6 +146,16 @@ class OperandGrammarGeneratorTests(unittest.TestCase):
         self.assertIn('case "IdScope" -> new int[] { 3 };', generated)
         self.assertIn('case "IdMemorySemantics" -> new int[] { 4 };', generated)
         self.assertIn("static int[] instructionIdOperandIndices(int opcode, String kind)", generated)
+    def test_generates_fixed_memory_access_operand_positions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            generated = generator.generate(
+                self.write_grammar(directory), supported_opcodes={16, 65, 75}
+            )
+        self.assertIn("static int[] instructionMemoryAccessOperandIndices(int opcode)", generated)
+        self.assertIn("case 61 -> new int[] { 4 };", generated)
+        # The optional stride makes the KHR matrix mask position dynamic.
+        self.assertNotIn("case 4457 ->", generated)
+
     def test_generates_value_enum_parameters(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             generated = generator.generate(self.write_grammar(directory), supported_opcodes={16, 65, 75})
