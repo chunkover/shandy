@@ -322,6 +322,27 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsInvalidCooperativeMatrixMemoryLayouts() {
+        ByteBuffer nonConstantLayout = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 0,
+                instruction(6, 4457), 1, 4, 3, 3, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(nonConstantLayout));
+
+        ByteBuffer unknownLayout = module(9,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 59), 2, 3, 7,
+                instruction(4, 43), 1, 8, 2,
+                instruction(6, 4457), 1, 4, 3, 8, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(unknownLayout));
+    }
+
+    @Test
     void validatesParameterizedCooperativeMatrixMemoryAccessAfterStride() {
         ByteBuffer validAlignedLoad = module(9,
                 instruction(4, 21), 1, 32, 0,
