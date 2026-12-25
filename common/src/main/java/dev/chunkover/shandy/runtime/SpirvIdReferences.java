@@ -1573,7 +1573,11 @@ final class SpirvIdReferences {
                 }
 
                 int strideIndex = opcode == 4457 ? 5 : 4;
-                if (count > strideIndex) {
+                if (count <= strideIndex) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix MemoryLayout requires a Stride operand");
+                }
+                {
                     int strideId = word(code, start, cursor + strideIndex);
                     Integer strideType = resultTypes.get(strideId);
                     if (strideType == null
