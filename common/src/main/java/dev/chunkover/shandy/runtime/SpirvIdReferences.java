@@ -1547,36 +1547,12 @@ final class SpirvIdReferences {
                 case 63 -> new int[] { 3, -1 }; // OpCopyMemory
                 case 64 -> new int[] { 4, -1 }; // OpCopyMemorySized
                 case 4434 -> new int[] { 10, -1 }; // OpUntypedGroupAsyncCopyKHR
-                // The optional stride precedes MemoryAccess in these two opcodes.
-                case 4457, 4458 -> new int[0];
+                // The optional stride must precede MemoryAccess, as required by
+                // the SPIR-V grammar for these instructions.
+                case 4457 -> new int[] { 6 }; // OpCooperativeMatrixLoadKHR
+                case 4458 -> new int[] { 5 }; // OpCooperativeMatrixStoreKHR
                 default -> SpirvOperandGrammarData.instructionMemoryAccessOperandIndices(opcode);
             };
-            if (opcode == 4457 || opcode == 4458) {
-                // With no stride, parameterized masks are ambiguous with a stride ID.
-                int candidateIndex = opcode == 4457 ? 5 : 4;
-                int maskIndex = -1;
-                if (count > candidateIndex) {
-                    int candidate = word(code, start, cursor + candidateIndex);
-                    int parameterWords = memoryAccessParameterWordCount(candidate);
-                    // Prefer a complete no-stride MemoryAccess sequence. This
-                    // includes parameterized masks such as Aligned, whose
-                    // literal otherwise looks like a second mask after a stride.
-                    if (parameterWords >= 0
-                            && count == candidateIndex + 1 + parameterWords) {
-                        maskIndex = candidateIndex;
-                    } else if (count > candidateIndex + 1) {
-                        maskIndex = candidateIndex + 1;
-                    }
-                }
-                if (maskIndex >= 0) {
-                    validateMemoryAccessMask(code, start, cursor, count, opcode, maskIndex,
-                            capabilities, integerConstants, constantTypes, integerWidths,
-                            specializationConstantIds, references, bound);
-                }
-                cursor += count;
-                continue;
-            }
-
             int nextMaskIndex = -1;
             for (int i = 0; i < maskIndices.length; i++) {
                 int maskIndex = maskIndices[i] == -1 ? nextMaskIndex : maskIndices[i];
