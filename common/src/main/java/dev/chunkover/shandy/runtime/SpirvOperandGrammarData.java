@@ -57,6 +57,8 @@ final class SpirvOperandGrammarData {
             case 250 -> new InstructionLayout(1, new String[] { "IdRef", "IdRef", "IdRef", "LiteralInteger*" });
             case 254 -> new InstructionLayout(1, new String[] { "IdRef" });
             case 331 -> new InstructionLayout(1, new String[] { "IdRef", "ExecutionMode" });
+            case 4456 -> new InstructionLayout(1,
+                    new String[] { "IdRef", "IdScope", "IdRef", "IdRef", "IdRef" });
             default -> null;
         };
     }
