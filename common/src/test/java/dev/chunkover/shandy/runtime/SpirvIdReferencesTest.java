@@ -412,6 +412,17 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void rejectsNonScalarCooperativeMatrixComponentTypes() {
+        ByteBuffer aggregateComponent = module(12,
+                instruction(4, 21), 1, 32, 0,
+                instruction(3, 30), 9, 1,
+                instruction(4, 43), 1, 8, 0,
+                instruction(7, 4456), 5, 9, 8, 8, 8, 8);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(aggregateComponent));
+    }
+
+    @Test
     void validatesCooperativeMatrixLoadAndStoreTypes() {
         ByteBuffer pointerToAggregate = module(12,
                 instruction(4, 21), 1, 32, 0,
