@@ -242,7 +242,7 @@ final class SpirvIdReferences {
             }
         }
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
-                integerConstants, constantTypes, integerWidths,
+                constantInstructionIds, integerConstants, constantTypes, integerWidths,
                 specializationConstantIds, capabilities, references, bound);
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
                 constantTypes, integerWidths, specializationConstantIds, capabilities);
@@ -1534,7 +1534,7 @@ final class SpirvIdReferences {
 
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
             int words, Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
-            Map<Integer, BigInteger> integerConstants,
+            Set<Integer> constantInstructionIds, Map<Integer, BigInteger> integerConstants,
             Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
             Set<Integer> specializationConstantIds, Set<Integer> capabilities,
             List<Integer> references, int bound) {
@@ -1555,6 +1555,23 @@ final class SpirvIdReferences {
                 default -> SpirvOperandGrammarData.instructionMemoryAccessOperandIndices(opcode);
             };
             if (opcode == 4457 || opcode == 4458) {
+                int layoutIndex = opcode == 4457 ? 4 : 3;
+                int layoutId = word(code, start, cursor + layoutIndex);
+                Integer layoutType = constantTypes.get(layoutId);
+                if (!constantInstructionIds.contains(layoutId)
+                        || layoutType == null
+                        || !Integer.valueOf(21).equals(typeOpcodes.get(layoutType))
+                        || !Integer.valueOf(32).equals(integerWidths.get(layoutType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix MemoryLayout must be a 32-bit integer constant");
+                }
+                BigInteger layout = integerConstants.get(layoutId);
+                if (layout == null || (layout.signum() < 0
+                        || layout.compareTo(BigInteger.ONE) > 0)) {
+                    throw new IllegalArgumentException(
+                            "Unknown SPIR-V Cooperative Matrix MemoryLayout enumerant " + layout);
+                }
+
                 int strideIndex = opcode == 4457 ? 5 : 4;
                 if (count > strideIndex) {
                     int strideId = word(code, start, cursor + strideIndex);
