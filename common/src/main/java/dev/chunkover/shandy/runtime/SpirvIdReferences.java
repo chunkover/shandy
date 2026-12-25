@@ -242,7 +242,8 @@ final class SpirvIdReferences {
             }
         }
         validateMemoryAccessCapabilities(code, start, words, integerConstants,
-                constantTypes, integerWidths, specializationConstantIds, capabilities);
+                constantTypes, integerWidths, specializationConstantIds, capabilities,
+                references, bound);
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
                 constantTypes, integerWidths, specializationConstantIds, capabilities);
 
@@ -1534,7 +1535,8 @@ final class SpirvIdReferences {
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
             int words, Map<Integer, BigInteger> integerConstants,
             Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
-            Set<Integer> specializationConstantIds, Set<Integer> capabilities) {
+            Set<Integer> specializationConstantIds, Set<Integer> capabilities,
+            List<Integer> references, int bound) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
@@ -1566,7 +1568,7 @@ final class SpirvIdReferences {
                 if (maskIndex >= 0) {
                     validateMemoryAccessMask(code, start, cursor, count, opcode, maskIndex,
                             capabilities, integerConstants, constantTypes, integerWidths,
-                            specializationConstantIds);
+                            specializationConstantIds, references, bound);
                 }
                 cursor += count;
                 continue;
@@ -1584,7 +1586,7 @@ final class SpirvIdReferences {
                 }
                 nextMaskIndex = validateMemoryAccessMask(code, start, cursor, count, opcode,
                         maskIndex, capabilities, integerConstants, constantTypes,
-                        integerWidths, specializationConstantIds);
+                        integerWidths, specializationConstantIds, references, bound);
             }
             cursor += count;
         }
@@ -1593,7 +1595,8 @@ final class SpirvIdReferences {
     private static int validateMemoryAccessMask(ByteBuffer code, int start, int cursor,
             int count, int opcode, int maskIndex, Set<Integer> capabilities,
             Map<Integer, BigInteger> integerConstants, Map<Integer, Integer> constantTypes,
-            Map<Integer, Integer> integerWidths, Set<Integer> specializationConstantIds) {
+            Map<Integer, Integer> integerWidths, Set<Integer> specializationConstantIds,
+            List<Integer> references, int bound) {
         int mask = word(code, start, cursor + maskIndex);
         validateBitEnumCapabilities("MemoryAccess", mask, capabilities);
         int parameterIndex = maskIndex + 1;
@@ -1625,8 +1628,10 @@ final class SpirvIdReferences {
                         }
                         validateEnumerantCapabilities("Scope", scope.intValue(), capabilities);
                     }
-                } else if ("IdRef".equals(parameter) || "LiteralInteger".equals(parameter)) {
-                    // IdRef operands are checked by the module-wide ID reference pass.
+                } else if ("IdRef".equals(parameter)) {
+                    addId(references, word(code, start, cursor + parameterIndex),
+                            bound, "MemoryAccess parameter", opcode);
+                } else if ("LiteralInteger".equals(parameter)) {
                     // LiteralInteger occupies one word; its meaning is defined by the
                     // enumerant that introduced it.
                 } else {
