@@ -1632,8 +1632,11 @@ final class SpirvIdReferences {
                     addId(references, word(code, start, cursor + parameterIndex),
                             bound, "MemoryAccess parameter", opcode);
                 } else if ("LiteralInteger".equals(parameter)) {
-                    // LiteralInteger occupies one word; its meaning is defined by the
-                    // enumerant that introduced it.
+                    int literal = word(code, start, cursor + parameterIndex);
+                    if (flag == 2 && Integer.bitCount(literal) != 1) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V MemoryAccess Aligned operand must be a nonzero power of two");
+                    }
                 } else {
                     throw new IllegalArgumentException(
                             "Unsupported SPIR-V MemoryAccess parameter kind " + parameter);
