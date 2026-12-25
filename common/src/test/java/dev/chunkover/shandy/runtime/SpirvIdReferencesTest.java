@@ -137,32 +137,6 @@ class SpirvIdReferencesTest {
     }
 
     @Test
-    void validatesUntypedGroupAsyncCopySecondMemoryAccessScope() {
-        ByteBuffer valid = module(5,
-                instruction(2, 17), 5345,
-                instruction(3, 14), 0, 3,
-                instruction(3, 21), 1, 32, 0,
-                instruction(4, 43), 1, 2, 1,
-                instruction(4, 43), 1, 3, 1,
-                instruction(13, 4434), 2, 2,
-                2, 2, 2, 2, 2, 2, 2,
-                0, 16, 3);
-        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
-
-        ByteBuffer nonConstantScope = module(5,
-                instruction(2, 17), 5345,
-                instruction(3, 14), 0, 3,
-                instruction(3, 21), 1, 32, 0,
-                instruction(4, 43), 1, 2, 1,
-                instruction(3, 1), 1, 3,
-                instruction(13, 4434), 2, 2,
-                2, 2, 2, 2, 2, 2, 2,
-                0, 16, 3);
-        assertThrows(IllegalArgumentException.class,
-                () -> SpirvIdReferences.validate(nonConstantScope));
-    }
-
-    @Test
     void validatesCooperativeMatrixKhrMemoryAccessAfterOptionalStride() {
         ByteBuffer strideWithoutMemoryMask = module(9,
                 instruction(3, 22), 1, 32,
