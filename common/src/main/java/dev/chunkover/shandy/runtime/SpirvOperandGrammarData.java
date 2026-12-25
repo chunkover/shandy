@@ -486,6 +486,27 @@ final class SpirvOperandGrammarData {
         };
     }
 
+    /** Returns fixed encoded word indices for MemoryAccess operands. */
+    static int[] instructionMemoryAccessOperandIndices(int opcode) {
+        return switch (opcode) {
+            case 61 -> new int[] { 4 };
+            case 62 -> new int[] { 3 };
+            case 63 -> new int[] { 3 };
+            case 64 -> new int[] { 4 };
+            case 4434 -> new int[] { 10 };
+            case 5302 -> new int[] { 5 };
+            case 5303 -> new int[] { 4 };
+            case 5359 -> new int[] { 6 };
+            case 5360 -> new int[] { 5 };
+            case 5367 -> new int[] { 6 };
+            case 5368 -> new int[] { 4 };
+            case 6221 -> new int[] { 3 };
+            case 6258 -> new int[] { 6 };
+            case 6259 -> new int[] { 4 };
+            default -> EMPTY_INDICES;
+        };
+    }
+
     /** Returns the capabilities implicitly required by a declared capability. */
     static int[] capabilityDependencies(int capability) {
         return switch (capability) {
