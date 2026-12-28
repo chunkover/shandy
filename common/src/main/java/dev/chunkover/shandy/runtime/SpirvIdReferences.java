@@ -69,12 +69,15 @@ final class SpirvIdReferences {
         Set<Integer> nullConstantIds = new HashSet<>();
         Set<Integer> typeDefinitions = new HashSet<>();
         Set<Integer> capabilities = new HashSet<>();
+        Set<String> extensions = new HashSet<>();
+        boolean usesCooperativeMatrix = false;
         int memoryModel = -1;
         List<Integer> typedResultTypeIds = new ArrayList<>();
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
+            if (opcode >= 4456 && opcode <= 4460) usesCooperativeMatrix = true;
             if (count == 0 || count > words - cursor) {
                 throw new IllegalArgumentException("Malformed SPIR-V instruction at word " + cursor);
             }
@@ -190,6 +193,9 @@ final class SpirvIdReferences {
                     floatWidths.put(resultId, width);
                 }
             }
+            if (opcode == 10) { // OpExtension
+                extensions.add(readLiteralString(code, start, cursor + 1, count - 1));
+            }
             if (opcode == 17) { // OpCapability
                 requireOperands(count, 2, opcode);
                 if (count != 2) {
@@ -218,6 +224,28 @@ final class SpirvIdReferences {
         }
 
         validateModuleEnumerantCapabilities(code, start, words, capabilities);
+
+        if (usesCooperativeMatrix) {
+            if (moduleVersion < 0x00010300) {
+                throw new IllegalArgumentException(
+                        "SPIR-V cooperative matrix requires SPIR-V version 1.3 or newer");
+            }
+            if (!extensions.contains("SPV_KHR_cooperative_matrix")) {
+                throw new IllegalArgumentException(
+                        "SPIR-V cooperative matrix instructions require SPV_KHR_cooperative_matrix");
+            }
+            if (capabilities.contains(1)) { // Shader
+                if (!capabilities.contains(5345) || memoryModel != 3) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Shader cooperative matrix requires the Vulkan memory model");
+                }
+                if (moduleVersion < 0x00010500
+                        && !extensions.contains("SPV_KHR_vulkan_memory_model")) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Shader cooperative matrix requires SPV_KHR_vulkan_memory_model before SPIR-V 1.5");
+                }
+            }
+        }
 
         boolean declaresVulkanMemoryModel = memoryModel == 3;
         boolean hasVulkanMemoryModelCapability = capabilities.contains(5345);
@@ -297,6 +325,34 @@ final class SpirvIdReferences {
                 throw new IllegalArgumentException("Undefined SPIR-V ID reference " + id);
             }
         }
+    }
+
+    private static String readLiteralString(ByteBuffer code, int start, int firstWord, int wordCount) {
+        if (wordCount <= 0) {
+            throw new IllegalArgumentException("SPIR-V literal string must not be empty");
+        }
+        StringBuilder value = new StringBuilder();
+        boolean terminated = false;
+        for (int index = 0; index < wordCount; index++) {
+            int word = word(code, start, firstWord + index);
+            for (int shift = 0; shift < 32; shift += 8) {
+                int character = (word >>> shift) & 0xff;
+                if (terminated) {
+                    if (character != 0) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V literal string has non-zero data after its terminator");
+                    }
+                } else if (character == 0) {
+                    terminated = true;
+                } else {
+                    value.append((char) character);
+                }
+            }
+        }
+        if (!terminated) {
+            throw new IllegalArgumentException("SPIR-V literal string is not null-terminated");
+        }
+        return value.toString();
     }
 
     private static void validateAggregateTypes(Set<Integer> typeDefinitions,
