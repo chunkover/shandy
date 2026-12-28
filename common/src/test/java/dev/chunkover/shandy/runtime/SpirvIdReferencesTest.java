@@ -43,8 +43,8 @@ class SpirvIdReferencesTest {
     private static int[] cooperativeMatrixExtension() {
         return new int[] {
                 instruction(8, 10),
-                0x5f505653, 0x6f6f635f, 0x61726570, 0x65766974,
-                0x61765f6d, 0x69727461, 0x007869
+                0x5f565053, 0x5f52484b, 0x706f6f63, 0x74617265,
+                0x5f657669, 0x7274616d, 0x00007869
         };
     }
 
