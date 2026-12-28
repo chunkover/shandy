@@ -14,11 +14,45 @@ class SpirvIdReferencesTest {
     }
 
     private static ByteBuffer moduleWithVersion(int version, int bound, int... instructions) {
+        boolean cooperativeMatrix = containsCooperativeMatrixInstruction(instructions);
+        int[] body = cooperativeMatrix
+                ? prepend(cooperativeMatrixExtension(), instructions) : instructions;
+        return rawModuleWithVersion(version, bound, body);
+    }
+
+    private static ByteBuffer rawModuleWithVersion(int version, int bound, int... instructions) {
         ByteBuffer code = ByteBuffer.allocateDirect((5 + instructions.length) * Integer.BYTES)
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0x07230203).putInt(version).putInt(0).putInt(bound).putInt(0);
         for (int word : instructions) code.putInt(word);
         return code.flip();
+    }
+
+    private static boolean containsCooperativeMatrixInstruction(int[] instructions) {
+        for (int cursor = 0; cursor < instructions.length;) {
+            int header = instructions[cursor];
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode >= 4456 && opcode <= 4460) return true;
+            if (count <= 0 || count > instructions.length - cursor) return false;
+            cursor += count;
+        }
+        return false;
+    }
+
+    private static int[] cooperativeMatrixExtension() {
+        return new int[] {
+                instruction(8, 10),
+                0x5f505653, 0x6f6f635f, 0x61726570, 0x65766974,
+                0x61765f6d, 0x69727461, 0x007869
+        };
+    }
+
+    private static int[] prepend(int[] prefix, int[] values) {
+        int[] result = new int[prefix.length + values.length];
+        System.arraycopy(prefix, 0, result, 0, prefix.length);
+        System.arraycopy(values, 0, result, prefix.length, values.length);
+        return result;
     }
 
     private static int instruction(int count, int opcode) {
@@ -469,6 +503,32 @@ class SpirvIdReferencesTest {
                 instruction(7, 4456), 5, 1, 8, 9, 9, 9);
         assertThrows(IllegalArgumentException.class,
                 () -> SpirvIdReferences.validate(missingCapability));
+    }
+
+    @Test
+    void requiresCooperativeMatrixExtensionDeclaration() {
+        ByteBuffer missingExtension = rawModuleWithVersion(0x00010600, 10,
+                instruction(2, 17), 6022,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 2,
+                instruction(7, 4456), 5, 1, 8, 9, 9, 9);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingExtension));
+    }
+
+    @Test
+    void requiresVulkanMemoryModelForShaderCooperativeMatrix() {
+        ByteBuffer missingVulkanMemoryModel = module(10,
+                instruction(2, 17), 1,
+                instruction(2, 17), 6022,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 2,
+                instruction(3, 14), 0, 1,
+                instruction(7, 4456), 5, 1, 8, 9, 9, 9);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(missingVulkanMemoryModel));
     }
 
     @Test
