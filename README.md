@@ -1,5 +1,8 @@
 # Shandy
 
+![Screenshot1](./assets/readme/screenshot1.png)
+![Screenshot2](./assets/readme/screenshot2.png)
+
 **Shandy is a shader-agnostic rendering framework for Minecraft mods.** Shandy aims to let mod developers declare, compose, validate, schedule, and execute rendering work through a consistent API. Built-in shader-optional effects are the accessible entry point; the rendering pipeline, resource lifecycle, and platform integration are the core product.
 
 Shandy is not merely a collection of shader effects or a shader-loading helper. The long-term design includes a typed render graph, explicit resource lifetimes, lifecycle-aware execution, diagnostics, and carefully constrained optimization.
