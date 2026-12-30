@@ -1,7 +1,9 @@
 # Shandy
 
-![Screenshot1](./assets/readme/screenshot1.png)
-![Screenshot2](./assets/readme/screenshot2.png)
+<p align="center">
+<img src="./assets/readme/screenshot1.png" width="49%">
+<img src="./assets/readme/screenshot2.png" width="49%">
+</p>
 
 **Shandy is a shader-agnostic rendering framework for Minecraft mods.** Shandy aims to let mod developers declare, compose, validate, schedule, and execute rendering work through a consistent API. Built-in shader-optional effects are the accessible entry point; the rendering pipeline, resource lifecycle, and platform integration are the core product.
 
