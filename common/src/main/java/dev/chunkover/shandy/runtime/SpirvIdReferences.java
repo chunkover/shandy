@@ -302,6 +302,8 @@ final class SpirvIdReferences {
                 integerConstants);
         validateCooperativeMatrixSelect(code, start, words, resultTypes, typeOpcodes,
                 elementTypes, structMembers);
+        validateCooperativeMatrixPhi(code, start, words, resultTypes, typeOpcodes,
+                elementTypes, structMembers);
         validateCooperativeMatrixCompositeCreation(code, start, words, resultTypes,
                 typeOpcodes, elementTypes);
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
@@ -595,6 +597,34 @@ final class SpirvIdReferences {
                     if (!Integer.valueOf(20).equals(typeOpcodes.get(conditionType))) {
                         throw new IllegalArgumentException(
                                 "SPIR-V OpSelect with a cooperative matrix result requires a scalar Boolean condition");
+                    }
+                }
+            }
+            cursor += count;
+        }
+    }
+
+    private static void validateCooperativeMatrixPhi(ByteBuffer code, int start, int words,
+            Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> elementTypes, Map<Integer, List<Integer>> structMembers) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 245) { // OpPhi
+                if (count < 5 || (count & 1) == 0) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpPhi");
+                }
+                int resultType = word(code, start, cursor + 1);
+                if (containsCooperativeMatrixType(resultType, typeOpcodes, elementTypes,
+                        structMembers, new HashSet<>())) {
+                    for (int operand = cursor + 3; operand < cursor + count; operand += 2) {
+                        int incomingValue = word(code, start, operand);
+                        Integer incomingType = resultTypes.get(incomingValue);
+                        if (incomingType == null || !incomingType.equals(resultType)) {
+                            throw new IllegalArgumentException(
+                                    "SPIR-V OpPhi incoming values must match the cooperative matrix result type");
+                        }
                     }
                 }
             }
