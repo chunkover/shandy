@@ -602,25 +602,6 @@ final class SpirvIdReferences {
         }
     }
 
-    private static boolean containsCooperativeMatrixType(int typeId,
-            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
-            Map<Integer, List<Integer>> structMembers, Set<Integer> visited) {
-        if (isCooperativeMatrixType(typeId, typeOpcodes)) return true;
-        if (!visited.add(typeId)) return false;
-        int opcode = typeOpcodes.getOrDefault(typeId, 0);
-        if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29) {
-            return containsCooperativeMatrixType(elementTypes.getOrDefault(typeId, 0),
-                    typeOpcodes, elementTypes, structMembers, visited);
-        }
-        if (opcode == 30) {
-            for (int member : structMembers.getOrDefault(typeId, List.of())) {
-                if (containsCooperativeMatrixType(member, typeOpcodes, elementTypes,
-                        structMembers, visited)) return true;
-            }
-        }
-        return false;
-    }
-
     private static boolean isCooperativeMatrixType(int typeId, Map<Integer, Integer> typeOpcodes) {
         return Integer.valueOf(4456).equals(typeOpcodes.get(typeId));
     }
