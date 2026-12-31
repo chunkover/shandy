@@ -297,6 +297,8 @@ final class SpirvIdReferences {
         validateCooperativeMatrixOperations(code, start, words, resultTypes, typeOpcodes,
                 integerWidths, integerSignedness, elementTypes, cooperativeMatrixParameters,
                 integerConstants);
+        validateCooperativeMatrixCompositeCreation(code, start, words, resultTypes,
+                typeOpcodes, elementTypes);
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
                 pointerPointeeTypes, constantInstructionIds, integerConstants, constantTypes, integerWidths,
                 specializationConstantIds, capabilities, references, bound);
@@ -352,6 +354,35 @@ final class SpirvIdReferences {
             if (!definitions.contains(id)) {
                 throw new IllegalArgumentException("Undefined SPIR-V ID reference " + id);
             }
+        }
+    }
+
+    private static void validateCooperativeMatrixCompositeCreation(ByteBuffer code, int start,
+            int words, Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> elementTypes) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 44 || opcode == 80) {
+                int resultType = word(code, start, cursor + 1);
+                if (Integer.valueOf(4456).equals(typeOpcodes.get(resultType))) {
+                    if (count != 4) {
+                        throw new IllegalArgumentException(
+                                opcode == 44
+                                        ? "SPIR-V cooperative matrix OpConstantComposite must have exactly one constituent"
+                                        : "SPIR-V cooperative matrix OpCompositeConstruct must have exactly one constituent");
+                    }
+                    int constituent = word(code, start, cursor + 3);
+                    int constituentType = resultTypes.getOrDefault(constituent, 0);
+                    if (!Integer.valueOf(elementTypes.getOrDefault(resultType, 0))
+                            .equals(constituentType)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V cooperative matrix composite constituent must match its scalar component type");
+                    }
+                }
+            }
+            cursor += count;
         }
     }
 
