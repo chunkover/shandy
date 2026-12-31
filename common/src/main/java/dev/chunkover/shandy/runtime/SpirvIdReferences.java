@@ -2035,6 +2035,12 @@ final class SpirvIdReferences {
                     throw new IllegalArgumentException(
                             "SPIR-V Cooperative Matrix Pointer must point to a scalar or vector type");
                 }
+                if (capabilities.contains(1) && !pointerTraversesArray(
+                        code, start, words, word(code, start, cursor + pointerIndex),
+                        resultTypes, pointerPointeeTypes, typeOpcodes)) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Shader cooperative matrix Load/Store pointer must point into an array");
+                }
 
                 int matrixType = opcode == 4457
                         ? word(code, start, cursor + 1)
@@ -2107,6 +2113,37 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
+    }
+
+    private static boolean pointerTraversesArray(ByteBuffer code, int start, int words,
+            int pointerId, Map<Integer, Integer> resultTypes,
+            Map<Integer, Integer> pointerPointeeTypes, Map<Integer, Integer> typeOpcodes) {
+        Set<Integer> arrayPointers = new HashSet<>();
+        boolean changed;
+        do {
+            changed = false;
+            for (int cursor = 5; cursor < words;) {
+                int header = word(code, start, cursor);
+                int count = header >>> 16;
+                int opcode = header & 0xffff;
+                if (opcode == 59) { // OpVariable
+                    int variableId = word(code, start, cursor + 2);
+                    Integer pointerType = resultTypes.get(variableId);
+                    Integer pointee = pointerType == null ? null : pointerPointeeTypes.get(pointerType);
+                    Integer pointeeOpcode = pointee == null ? null : typeOpcodes.get(pointee);
+                    if (pointeeOpcode != null && (pointeeOpcode == 28 || pointeeOpcode == 29)) {
+                        changed |= arrayPointers.add(variableId);
+                    }
+                } else if (opcode == 65 || opcode == 66 || opcode == 67 || opcode == 70) {
+                    int baseId = word(code, start, cursor + 3);
+                    if (arrayPointers.contains(baseId)) {
+                        changed |= arrayPointers.add(word(code, start, cursor + 2));
+                    }
+                }
+                cursor += count;
+            }
+        } while (changed);
+        return arrayPointers.contains(pointerId);
     }
 
     private static int validateMemoryAccessMask(ByteBuffer code, int start, int cursor,
