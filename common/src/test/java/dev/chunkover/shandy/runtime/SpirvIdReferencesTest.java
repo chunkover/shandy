@@ -580,8 +580,8 @@ class SpirvIdReferencesTest {
                 instruction(4, 43), 1, 10, 8,
                 instruction(4, 43), 1, 11, 2,
                 instruction(7, 4456), 20, 1, 8, 9, 10, 11,
-                instruction(1, 45), 20, 23,
-                instruction(1, 45), 1, 24,
+                instruction(3, 45), 20, 23,
+                instruction(3, 45), 1, 24,
                 instruction(2, 248), 31
         };
         int[] valid = prepend(declarations, new int[] {
