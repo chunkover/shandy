@@ -459,6 +459,42 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesCooperativeMatrixStrideValueConstraints() {
+        ByteBuffer zeroStrideLoad = module(12,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 9, 0,
+                instruction(2, 17), 6022,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(6, 4457), 5, 4, 3, 8, 9);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(zeroStrideLoad));
+
+        ByteBuffer negativeStrideLoad = module(12,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 9, 0xffffffff,
+                instruction(2, 17), 6022,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(6, 4457), 5, 4, 3, 8, 9);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(negativeStrideLoad));
+
+        ByteBuffer zeroStrideStore = module(12,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 32), 2, 7, 1,
+                instruction(4, 43), 1, 8, 0,
+                instruction(4, 43), 1, 9, 0,
+                instruction(2, 17), 6022,
+                instruction(7, 4456), 5, 1, 8, 8, 8, 8,
+                instruction(3, 45), 5, 10,
+                instruction(5, 4458), 3, 10, 8, 9);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(zeroStrideStore));
+    }
+
+    @Test
     void validatesCooperativeMatrixUseEnumerants() {
         ByteBuffer validUse = module(10,
                 instruction(4, 21), 1, 32, 0,
