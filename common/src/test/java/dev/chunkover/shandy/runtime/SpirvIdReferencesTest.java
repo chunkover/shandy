@@ -461,6 +461,7 @@ class SpirvIdReferencesTest {
     @Test
     void validatesCooperativeMatrixLengthAndMulAdd() {
         int[] declarations = {
+                instruction(2, 17), 6022,
                 instruction(4, 21), 1, 32, 1,
                 instruction(4, 21), 2, 32, 0,
                 instruction(4, 43), 1, 8, 3,
@@ -503,6 +504,7 @@ class SpirvIdReferencesTest {
     @Test
     void validatesCooperativeMatrixCompositeConstruction() {
         ByteBuffer valid = module(32,
+                instruction(2, 17), 6022,
                 instruction(4, 21), 1, 32, 1,
                 instruction(4, 21), 2, 32, 0,
                 instruction(4, 43), 1, 8, 3,
@@ -537,7 +539,7 @@ class SpirvIdReferencesTest {
 
     @Test
     void validatesCooperativeMatrixStrideValueConstraints() {
-        ByteBuffer zeroStrideLoad = module(13,
+        ByteBuffer zeroStrideLoad = module(14,
                 instruction(4, 21), 1, 32, 1,
                 instruction(4, 32), 2, 7, 1,
                 instruction(4, 59), 2, 3, 7,
@@ -546,9 +548,10 @@ class SpirvIdReferencesTest {
                 instruction(4, 43), 1, 10, 8,
                 instruction(4, 43), 1, 11, 0,
                 instruction(4, 43), 1, 12, 0,
+                instruction(4, 43), 1, 13, 1,
                 instruction(2, 17), 6022,
                 instruction(7, 4456), 5, 1, 8, 9, 10, 11,
-                instruction(6, 4457), 5, 4, 3, 8, 12);
+                instruction(6, 4457), 5, 4, 3, 13, 12);
         assertDoesNotThrow(() -> SpirvIdReferences.validate(zeroStrideLoad));
 
         ByteBuffer negativeStrideLoad = module(13,
