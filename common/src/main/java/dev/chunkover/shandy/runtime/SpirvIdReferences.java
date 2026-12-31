@@ -300,6 +300,8 @@ final class SpirvIdReferences {
         validateCooperativeMatrixArithmeticAndConversions(code, start, words, resultTypes,
                 typeOpcodes, integerWidths, elementTypes, cooperativeMatrixParameters,
                 integerConstants);
+        validateCooperativeMatrixSelect(code, start, words, resultTypes, typeOpcodes,
+                elementTypes, structMembers);
         validateCooperativeMatrixCompositeCreation(code, start, words, resultTypes,
                 typeOpcodes, elementTypes);
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
@@ -573,6 +575,50 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
+    }
+
+    private static void validateCooperativeMatrixSelect(ByteBuffer code, int start, int words,
+            Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> elementTypes, Map<Integer, List<Integer>> structMembers) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 169) { // OpSelect
+                if (count != 6) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpSelect");
+                }
+                int resultType = word(code, start, cursor + 1);
+                if (containsCooperativeMatrixType(resultType, typeOpcodes, elementTypes,
+                        structMembers, new HashSet<>())) {
+                    int conditionType = resultTypes.getOrDefault(word(code, start, cursor + 3), 0);
+                    if (!Integer.valueOf(20).equals(typeOpcodes.get(conditionType))) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V OpSelect with a cooperative matrix result requires a scalar Boolean condition");
+                    }
+                }
+            }
+            cursor += count;
+        }
+    }
+
+    private static boolean containsCooperativeMatrixType(int typeId,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
+            Map<Integer, List<Integer>> structMembers, Set<Integer> visited) {
+        if (isCooperativeMatrixType(typeId, typeOpcodes)) return true;
+        if (!visited.add(typeId)) return false;
+        int opcode = typeOpcodes.getOrDefault(typeId, 0);
+        if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29) {
+            return containsCooperativeMatrixType(elementTypes.getOrDefault(typeId, 0),
+                    typeOpcodes, elementTypes, structMembers, visited);
+        }
+        if (opcode == 30) {
+            for (int member : structMembers.getOrDefault(typeId, List.of())) {
+                if (containsCooperativeMatrixType(member, typeOpcodes, elementTypes,
+                        structMembers, visited)) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isCooperativeMatrixType(int typeId, Map<Integer, Integer> typeOpcodes) {
