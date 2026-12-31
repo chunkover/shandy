@@ -54,6 +54,7 @@ final class SpirvIdReferences {
         Set<Integer> floatTypes = new HashSet<>();
         Map<Integer, Integer> integerSignedness = new HashMap<>();
         Map<Integer, Integer> typeOpcodes = new HashMap<>();
+        Map<Integer, int[]> cooperativeMatrixParameters = new HashMap<>();
         Map<Integer, Integer> typeCounts = new HashMap<>();
         Map<Integer, Integer> elementTypes = new HashMap<>();
         Map<Integer, List<Integer>> structMembers = new HashMap<>();
@@ -121,6 +122,13 @@ final class SpirvIdReferences {
                 if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29 || opcode == 4456) {
                     requireOperands(count, 3, opcode);
                     elementTypes.put(resultId, word(code, start, cursor + 2));
+                }
+                if (opcode == 4456) {
+                    requireOperands(count, 7, opcode);
+                    cooperativeMatrixParameters.put(resultId, new int[] {
+                            word(code, start, cursor + 3), word(code, start, cursor + 4),
+                            word(code, start, cursor + 5), word(code, start, cursor + 6)
+                    });
                 }
                 if (opcode == 23 || opcode == 24) {
                     requireOperands(count, 4, opcode);
@@ -286,6 +294,9 @@ final class SpirvIdReferences {
                 integerConstants.put(literal.getKey(), value);
             }
         }
+        validateCooperativeMatrixOperations(code, start, words, resultTypes, typeOpcodes,
+                integerWidths, integerSignedness, elementTypes, cooperativeMatrixParameters,
+                integerConstants);
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
                 pointerPointeeTypes, constantInstructionIds, integerConstants, constantTypes, integerWidths,
                 specializationConstantIds, capabilities, references, bound);
@@ -342,6 +353,97 @@ final class SpirvIdReferences {
                 throw new IllegalArgumentException("Undefined SPIR-V ID reference " + id);
             }
         }
+    }
+
+    private static void validateCooperativeMatrixOperations(ByteBuffer code, int start, int words,
+            Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, Integer> integerWidths, Map<Integer, Integer> integerSignedness,
+            Map<Integer, Integer> elementTypes, Map<Integer, int[]> matrixParameters,
+            Map<Integer, BigInteger> integerConstants) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 4460) {
+                if (count != 4) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpCooperativeMatrixLengthKHR");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int matrixType = word(code, start, cursor + 3);
+                if (!Integer.valueOf(21).equals(typeOpcodes.get(resultType))
+                        || !Integer.valueOf(32).equals(integerWidths.get(resultType))
+                        || !Integer.valueOf(0).equals(integerSignedness.get(resultType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix Length result type must be an unsigned 32-bit integer");
+                }
+                if (!Integer.valueOf(4456).equals(typeOpcodes.get(matrixType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix Length operand must be a cooperative matrix type");
+                }
+            } else if (opcode == 4459) {
+                if (count != 6 && count != 7) {
+                    throw new IllegalArgumentException("Malformed SPIR-V OpCooperativeMatrixMulAddKHR");
+                }
+                int resultType = word(code, start, cursor + 1);
+                int aType = resultTypes.getOrDefault(word(code, start, cursor + 3), 0);
+                int bType = resultTypes.getOrDefault(word(code, start, cursor + 4), 0);
+                int cType = resultTypes.getOrDefault(word(code, start, cursor + 5), 0);
+                if (!Integer.valueOf(4456).equals(typeOpcodes.get(resultType))
+                        || !Integer.valueOf(4456).equals(typeOpcodes.get(aType))
+                        || !Integer.valueOf(4456).equals(typeOpcodes.get(bType))
+                        || !Integer.valueOf(4456).equals(typeOpcodes.get(cType))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix MulAdd result and operands must be cooperative matrix types");
+                }
+                int[] result = matrixParameters.get(resultType);
+                int[] a = matrixParameters.get(aType);
+                int[] b = matrixParameters.get(bType);
+                int[] c = matrixParameters.get(cType);
+                if (result == null || a == null || b == null || c == null
+                        || !sameConstantValue(result[0], a[0], integerConstants)
+                        || !sameConstantValue(result[0], b[0], integerConstants)
+                        || !sameConstantValue(result[0], c[0], integerConstants)
+                        || !sameConstantValue(result[1], a[1], integerConstants)
+                        || !sameConstantValue(result[1], c[1], integerConstants)
+                        || !sameConstantValue(result[2], b[2], integerConstants)
+                        || !sameConstantValue(result[2], c[2], integerConstants)
+                        || !sameConstantValue(a[2], b[1], integerConstants)
+                        || !sameConstantValue(result[3], c[3], integerConstants)
+                        || !BigInteger.ZERO.equals(integerConstants.get(a[3]))
+                        || !BigInteger.ONE.equals(integerConstants.get(b[3]))
+                        || !BigInteger.valueOf(2).equals(integerConstants.get(c[3]))
+                        || !BigInteger.valueOf(2).equals(integerConstants.get(result[3]))) {
+                    throw new IllegalArgumentException(
+                            "SPIR-V Cooperative Matrix MulAdd operand scopes, dimensions, or uses are incompatible");
+                }
+                if (count == 7) {
+                    int mask = word(code, start, cursor + 6);
+                    if ((mask & ~0x1f) != 0) {
+                        throw new IllegalArgumentException(
+                                "Unknown SPIR-V Cooperative Matrix Operands mask bits");
+                    }
+                    int[] operandTypes = { aType, bType, cType, resultType };
+                    int[] signedBits = { 0x1, 0x2, 0x4, 0x8 };
+                    for (int index = 0; index < signedBits.length; index++) {
+                        if ((mask & signedBits[index]) != 0) {
+                            int componentType = elementTypes.getOrDefault(operandTypes[index], 0);
+                            if (!Integer.valueOf(21).equals(typeOpcodes.get(componentType))) {
+                                throw new IllegalArgumentException(
+                                        "Signed Cooperative Matrix operands require integer component types");
+                            }
+                        }
+                    }
+                }
+            }
+            cursor += count;
+        }
+    }
+
+    private static boolean sameConstantValue(int leftId, int rightId,
+            Map<Integer, BigInteger> integerConstants) {
+        BigInteger left = integerConstants.get(leftId);
+        BigInteger right = integerConstants.get(rightId);
+        return left != null && right != null ? left.equals(right) : leftId == rightId;
     }
 
     private static boolean containsCooperativeMatrixType(int typeId,
