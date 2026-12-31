@@ -459,6 +459,83 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesCooperativeMatrixLengthAndMulAdd() {
+        int[] declarations = {
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 21), 2, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 16,
+                instruction(4, 43), 1, 10, 16,
+                instruction(4, 43), 1, 11, 16,
+                instruction(4, 43), 1, 12, 0,
+                instruction(4, 43), 1, 13, 1,
+                instruction(4, 43), 1, 14, 2,
+                instruction(7, 4456), 20, 1, 8, 9, 10, 12,
+                instruction(7, 4456), 21, 1, 8, 10, 11, 13,
+                instruction(7, 4456), 22, 1, 8, 9, 11, 14,
+                instruction(7, 4456), 23, 1, 8, 9, 11, 14
+        };
+        int[] valid = prepend(declarations, new int[] {
+                instruction(3, 1), 20, 24,
+                instruction(3, 1), 21, 25,
+                instruction(3, 1), 22, 26,
+                instruction(4, 4460), 2, 27, 20,
+                instruction(6, 4459), 23, 28, 24, 25, 26
+        });
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(module(40, valid)));
+
+        int[] invalidLength = prepend(declarations, new int[] {
+                instruction(4, 4460), 1, 27, 20
+        });
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(module(40, invalidLength)));
+
+        int[] invalidMulAdd = prepend(declarations, new int[] {
+                instruction(3, 1), 20, 24,
+                instruction(3, 1), 21, 25,
+                instruction(3, 1), 22, 26,
+                instruction(6, 4459), 20, 28, 24, 25, 26
+        });
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(module(40, invalidMulAdd)));
+    }
+
+    @Test
+    void validatesCooperativeMatrixCompositeConstruction() {
+        ByteBuffer valid = module(32,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 21), 2, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 16,
+                instruction(4, 43), 1, 10, 0,
+                instruction(4, 43), 2, 11, 1,
+                instruction(7, 4456), 20, 1, 8, 9, 9, 10,
+                instruction(4, 44), 20, 21, 10);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
+
+        ByteBuffer multipleConstituents = module(32,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 16,
+                instruction(4, 43), 1, 10, 0,
+                instruction(7, 4456), 20, 1, 8, 9, 9, 10,
+                instruction(5, 44), 20, 21, 10, 10);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(multipleConstituents));
+
+        ByteBuffer mismatchedComponent = module(32,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 21), 2, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 16,
+                instruction(4, 43), 2, 10, 1,
+                instruction(7, 4456), 20, 1, 8, 9, 9, 8,
+                instruction(4, 44), 20, 21, 10);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(mismatchedComponent));
+    }
+
+    @Test
     void validatesCooperativeMatrixStrideValueConstraints() {
         ByteBuffer zeroStrideLoad = module(12,
                 instruction(4, 21), 1, 32, 1,
