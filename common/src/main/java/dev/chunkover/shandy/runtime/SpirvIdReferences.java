@@ -2037,7 +2037,7 @@ final class SpirvIdReferences {
                 }
                 if (capabilities.contains(1) && !pointerTraversesArray(
                         code, start, words, word(code, start, cursor + pointerIndex),
-                        resultTypes, pointerPointeeTypes, typeOpcodes)) {
+                        resultTypes, pointerPointeeTypes, typeOpcodes, structMembers, integerConstants)) {
                     throw new IllegalArgumentException(
                             "SPIR-V Shader cooperative matrix Load/Store pointer must point into an array");
                 }
@@ -2117,33 +2117,101 @@ final class SpirvIdReferences {
 
     private static boolean pointerTraversesArray(ByteBuffer code, int start, int words,
             int pointerId, Map<Integer, Integer> resultTypes,
-            Map<Integer, Integer> pointerPointeeTypes, Map<Integer, Integer> typeOpcodes) {
-        Set<Integer> arrayPointers = new HashSet<>();
-        boolean changed;
-        do {
-            changed = false;
-            for (int cursor = 5; cursor < words;) {
-                int header = word(code, start, cursor);
-                int count = header >>> 16;
-                int opcode = header & 0xffff;
-                if (opcode == 59) { // OpVariable
-                    int variableId = word(code, start, cursor + 2);
-                    Integer pointerType = resultTypes.get(variableId);
-                    Integer pointee = pointerType == null ? null : pointerPointeeTypes.get(pointerType);
-                    Integer pointeeOpcode = pointee == null ? null : typeOpcodes.get(pointee);
-                    if (pointeeOpcode != null && (pointeeOpcode == 28 || pointeeOpcode == 29)) {
-                        changed |= arrayPointers.add(variableId);
-                    }
-                } else if (opcode == 65 || opcode == 66 || opcode == 67 || opcode == 70) {
-                    int baseId = word(code, start, cursor + 3);
-                    if (arrayPointers.contains(baseId)) {
-                        changed |= arrayPointers.add(word(code, start, cursor + 2));
-                    }
-                }
-                cursor += count;
+            Map<Integer, Integer> pointerPointeeTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, List<Integer>> structMembers,
+            Map<Integer, BigInteger> integerConstants) {
+        Map<Integer, Integer> definitionOffsets = new HashMap<>();
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if ((opcode == 59 || opcode == 65 || opcode == 66 || opcode == 67 || opcode == 70)
+                    && count >= (opcode == 59 ? 4 : 4)) {
+                int resultId = word(code, start, cursor + 2);
+                definitionOffsets.put(resultId, cursor);
             }
-        } while (changed);
-        return arrayPointers.contains(pointerId);
+            cursor += count;
+        }
+        return pointerTraversesArray(code, start, pointerId, definitionOffsets,
+                resultTypes, pointerPointeeTypes, typeOpcodes, structMembers,
+                integerConstants, new HashSet<>());
+    }
+
+    private static boolean pointerTraversesArray(ByteBuffer code, int start, int pointerId,
+            Map<Integer, Integer> definitionOffsets, Map<Integer, Integer> resultTypes,
+            Map<Integer, Integer> pointerPointeeTypes, Map<Integer, Integer> typeOpcodes,
+            Map<Integer, List<Integer>> structMembers, Map<Integer, BigInteger> integerConstants,
+            Set<Integer> visited) {
+        if (!visited.add(pointerId)) return false;
+        Integer offset = definitionOffsets.get(pointerId);
+        if (offset == null) return false;
+        int header = word(code, start, offset);
+        int opcode = header & 0xffff;
+        int count = header >>> 16;
+        if (opcode == 59) {
+            Integer pointerType = resultTypes.get(pointerId);
+            Integer pointee = pointerType == null ? null : pointerPointeeTypes.get(pointerType);
+            Integer pointeeOpcode = pointee == null ? null : typeOpcodes.get(pointee);
+            return pointeeOpcode != null && (pointeeOpcode == 28 || pointeeOpcode == 29);
+        }
+        if (opcode != 65 && opcode != 66 && opcode != 67 && opcode != 70) return false;
+
+        int baseId = word(code, start, offset + 3);
+        Integer basePointerType = resultTypes.get(baseId);
+        Integer currentType = basePointerType == null ? null : pointerPointeeTypes.get(basePointerType);
+        if (currentType == null) return false;
+        boolean traversedArray = pointerTraversesArray(code, start, baseId, definitionOffsets,
+                resultTypes, pointerPointeeTypes, typeOpcodes, structMembers,
+                integerConstants, visited);
+
+        // PtrAccessChain's Element operand performs pointer arithmetic but does not
+        // itself select a member of the pointee type.
+        int firstIndex = opcode == 67 || opcode == 70 ? 5 : 4;
+        for (int index = firstIndex; index < count; index++) {
+            Integer currentOpcode = typeOpcodes.get(currentType);
+            if (currentOpcode == null) return false;
+            int indexId = word(code, start, offset + index);
+            if (currentOpcode == 28 || currentOpcode == 29) {
+                traversedArray = true;
+                currentType = currentOpcode == 28 ? typeElementType(code, start, currentType,
+                        typeOpcodes, resultTypes) : typeElementType(code, start, currentType,
+                        typeOpcodes, resultTypes);
+            } else if (currentOpcode == 30) {
+                BigInteger member = integerConstants.get(indexId);
+                List<Integer> members = structMembers.get(currentType);
+                if (member == null || member.signum() < 0 || member.bitLength() > 31
+                        || members == null || member.intValue() >= members.size()) return false;
+                currentType = members.get(member.intValue());
+            } else if (currentOpcode == 23 || currentOpcode == 24) {
+                Integer element = typeElementType(code, start, currentType, typeOpcodes, resultTypes);
+                if (element == null) return false;
+                currentType = element;
+            } else {
+                return false;
+            }
+        }
+        return traversedArray;
+    }
+
+    private static Integer typeElementType(ByteBuffer code, int start, int typeId,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> resultTypes) {
+        // Type declarations are scanned from the module so this helper also works
+        // for vectors, matrices, fixed arrays, and runtime arrays.
+        Integer result = null;
+        // The caller's type table records the opcode; find the declaration's first
+        // type operand without relying on declaration order.
+        for (int cursor = 5; cursor < code.limit() / Integer.BYTES; ) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if ((opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29)
+                    && count >= 3 && word(code, start, cursor + 1) == typeId) {
+                result = word(code, start, cursor + 2);
+                break;
+            }
+            cursor += count;
+        }
+        return result;
     }
 
     private static int validateMemoryAccessMask(ByteBuffer code, int start, int cursor,
