@@ -502,6 +502,47 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesCooperativeMatrixArithmeticAndConversions() {
+        int[] declarations = {
+                instruction(2, 17), 6022,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 21), 2, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 8,
+                instruction(4, 43), 1, 10, 8,
+                instruction(4, 43), 1, 11, 2,
+                instruction(7, 4456), 20, 1, 8, 9, 10, 11,
+                instruction(7, 4456), 21, 2, 8, 9, 10, 11
+        };
+        int[] valid = prepend(declarations, new int[] {
+                instruction(3, 1), 20, 24,
+                instruction(3, 1), 20, 25,
+                instruction(3, 1), 1, 26,
+                instruction(4, 128), 20, 30, 24, 25,
+                instruction(4, 126), 20, 31, 24,
+                instruction(5, 143), 20, 32, 24, 26,
+                instruction(4, 113), 21, 33, 24
+        });
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(module(40, valid)));
+
+        int[] mismatchedArithmetic = prepend(declarations, new int[] {
+                instruction(3, 1), 20, 24,
+                instruction(3, 1), 21, 25,
+                instruction(5, 128), 20, 30, 24, 25
+        });
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(module(40, mismatchedArithmetic)));
+
+        int[] mismatchedConversion = prepend(declarations, new int[] {
+                instruction(3, 1), 20, 24,
+                instruction(4, 113), 21, 33, 24
+        });
+        // The conversion preserves dimensions, scope, and use; only component
+        // signedness differs, so this is valid for OpUConvert.
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(module(40, mismatchedConversion)));
+    }
+
+    @Test
     void validatesCooperativeMatrixCompositeConstruction() {
         ByteBuffer valid = module(32,
                 instruction(2, 17), 6022,
