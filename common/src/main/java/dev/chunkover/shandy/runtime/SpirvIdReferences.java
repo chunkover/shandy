@@ -2173,9 +2173,7 @@ final class SpirvIdReferences {
             int indexId = word(code, start, offset + index);
             if (currentOpcode == 28 || currentOpcode == 29) {
                 traversedArray = true;
-                currentType = currentOpcode == 28 ? typeElementType(code, start, currentType,
-                        typeOpcodes, resultTypes) : typeElementType(code, start, currentType,
-                        typeOpcodes, resultTypes);
+                currentType = typeElementType(code, start, words, currentType);
             } else if (currentOpcode == 30) {
                 BigInteger member = integerConstants.get(indexId);
                 List<Integer> members = structMembers.get(currentType);
@@ -2183,7 +2181,7 @@ final class SpirvIdReferences {
                         || members == null || member.intValue() >= members.size()) return false;
                 currentType = members.get(member.intValue());
             } else if (currentOpcode == 23 || currentOpcode == 24) {
-                Integer element = typeElementType(code, start, currentType, typeOpcodes, resultTypes);
+                Integer element = typeElementType(code, start, words, currentType);
                 if (element == null) return false;
                 currentType = element;
             } else {
@@ -2193,14 +2191,13 @@ final class SpirvIdReferences {
         return traversedArray;
     }
 
-    private static Integer typeElementType(ByteBuffer code, int start, int typeId,
-            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> resultTypes) {
+    private static Integer typeElementType(ByteBuffer code, int start, int words, int typeId) {
         // Type declarations are scanned from the module so this helper also works
         // for vectors, matrices, fixed arrays, and runtime arrays.
         Integer result = null;
         // The caller's type table records the opcode; find the declaration's first
         // type operand without relying on declaration order.
-        for (int cursor = 5; cursor < code.limit() / Integer.BYTES; ) {
+        for (int cursor = 5; cursor < words; ) {
             int header = word(code, start, cursor);
             int count = header >>> 16;
             int opcode = header & 0xffff;
