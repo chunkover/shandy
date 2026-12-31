@@ -516,6 +516,7 @@ class SpirvIdReferencesTest {
         assertDoesNotThrow(() -> SpirvIdReferences.validate(valid));
 
         ByteBuffer multipleConstituents = module(32,
+                instruction(2, 17), 6022,
                 instruction(4, 21), 1, 32, 1,
                 instruction(4, 43), 1, 8, 3,
                 instruction(4, 43), 1, 9, 16,
@@ -526,6 +527,7 @@ class SpirvIdReferencesTest {
                 () -> SpirvIdReferences.validate(multipleConstituents));
 
         ByteBuffer mismatchedComponent = module(32,
+                instruction(2, 17), 6022,
                 instruction(4, 21), 1, 32, 1,
                 instruction(4, 21), 2, 32, 0,
                 instruction(4, 43), 1, 8, 3,
