@@ -297,6 +297,9 @@ final class SpirvIdReferences {
         validateCooperativeMatrixOperations(code, start, words, resultTypes, typeOpcodes,
                 integerWidths, integerSignedness, elementTypes, cooperativeMatrixParameters,
                 integerConstants);
+        validateCooperativeMatrixArithmeticAndConversions(code, start, words, resultTypes,
+                typeOpcodes, integerWidths, elementTypes, cooperativeMatrixParameters,
+                integerConstants);
         validateCooperativeMatrixCompositeCreation(code, start, words, resultTypes,
                 typeOpcodes, elementTypes);
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
@@ -467,6 +470,135 @@ final class SpirvIdReferences {
                 }
             }
             cursor += count;
+        }
+    }
+
+    private static void validateCooperativeMatrixArithmeticAndConversions(ByteBuffer code,
+            int start, int words, Map<Integer, Integer> resultTypes,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> integerWidths,
+            Map<Integer, Integer> elementTypes, Map<Integer, int[]> matrixParameters,
+            Map<Integer, BigInteger> integerConstants) {
+        for (int cursor = 5; cursor < words;) {
+            int header = word(code, start, cursor);
+            int count = header >>> 16;
+            int opcode = header & 0xffff;
+            if (opcode == 126 || opcode == 127) { // SNegate / FNegate
+                if (count != 4) throw new IllegalArgumentException("Malformed SPIR-V cooperative matrix negate");
+                int resultType = word(code, start, cursor + 1);
+                int operandType = resultTypes.getOrDefault(word(code, start, cursor + 3), 0);
+                if (isCooperativeMatrixType(resultType, typeOpcodes)
+                        || isCooperativeMatrixType(operandType, typeOpcodes)) {
+                    requireMatchingCooperativeMatrixTypes(resultType, operandType, typeOpcodes,
+                            elementTypes, matrixParameters, integerConstants, "negate");
+                    int componentType = elementTypes.getOrDefault(resultType, 0);
+                    int requiredOpcode = opcode == 126 ? 21 : 22;
+                    if (!Integer.valueOf(requiredOpcode).equals(typeOpcodes.get(componentType))) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V cooperative matrix negate has an incompatible component type");
+                    }
+                }
+            } else if (opcode >= 128 && opcode <= 136) { // integer/floating binary arithmetic
+                if (count != 5) throw new IllegalArgumentException("Malformed SPIR-V cooperative matrix arithmetic");
+                int resultType = word(code, start, cursor + 1);
+                int leftType = resultTypes.getOrDefault(word(code, start, cursor + 3), 0);
+                int rightType = resultTypes.getOrDefault(word(code, start, cursor + 4), 0);
+                if (isCooperativeMatrixType(resultType, typeOpcodes)
+                        || isCooperativeMatrixType(leftType, typeOpcodes)
+                        || isCooperativeMatrixType(rightType, typeOpcodes)) {
+                    requireMatchingCooperativeMatrixTypes(resultType, leftType, typeOpcodes,
+                            elementTypes, matrixParameters, integerConstants, "binary arithmetic");
+                    requireMatchingCooperativeMatrixTypes(resultType, rightType, typeOpcodes,
+                            elementTypes, matrixParameters, integerConstants, "binary arithmetic");
+                    int componentType = elementTypes.getOrDefault(resultType, 0);
+                    boolean floating = opcode == 129 || opcode == 131 || opcode == 133 || opcode == 136;
+                    if (!Integer.valueOf(floating ? 22 : 21).equals(typeOpcodes.get(componentType))) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V cooperative matrix arithmetic has an incompatible component type");
+                    }
+                }
+            } else if (opcode == 143) { // OpMatrixTimesScalar
+                if (count != 5) throw new IllegalArgumentException("Malformed SPIR-V OpMatrixTimesScalar");
+                int resultType = word(code, start, cursor + 1);
+                int matrixType = resultTypes.getOrDefault(word(code, start, cursor + 3), 0);
+                if (isCooperativeMatrixType(resultType, typeOpcodes)
+                        || isCooperativeMatrixType(matrixType, typeOpcodes)) {
+                    requireMatchingCooperativeMatrixTypes(resultType, matrixType, typeOpcodes,
+                            elementTypes, matrixParameters, integerConstants, "matrix-times-scalar");
+                    int scalarType = resultTypes.getOrDefault(word(code, start, cursor + 4), 0);
+                    if (scalarType != elementTypes.getOrDefault(resultType, 0)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V cooperative matrix scalar operand must match its component type");
+                    }
+                }
+            } else if (opcode >= 109 && opcode <= 115 || opcode == 124) {
+                if (count != 4) throw new IllegalArgumentException("Malformed SPIR-V cooperative matrix conversion");
+                int resultType = word(code, start, cursor + 1);
+                int operandType = resultTypes.getOrDefault(word(code, start, cursor + 3), 0);
+                if (isCooperativeMatrixType(resultType, typeOpcodes)
+                        || isCooperativeMatrixType(operandType, typeOpcodes)) {
+                    if (!isCooperativeMatrixType(resultType, typeOpcodes)
+                            || !isCooperativeMatrixType(operandType, typeOpcodes)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V cooperative matrix conversion requires cooperative matrix source and result types");
+                    }
+                    int[] result = matrixParameters.get(resultType);
+                    int[] operand = matrixParameters.get(operandType);
+                    if (result == null || operand == null
+                            || !sameConstantValue(result[0], operand[0], integerConstants)
+                            || !sameConstantValue(result[1], operand[1], integerConstants)
+                            || !sameConstantValue(result[2], operand[2], integerConstants)
+                            || !sameConstantValue(result[3], operand[3], integerConstants)) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V cooperative matrix conversion must preserve scope, dimensions, and use");
+                    }
+                    int destinationComponent = elementTypes.getOrDefault(resultType, 0);
+                    int sourceComponent = elementTypes.getOrDefault(operandType, 0);
+                    int destinationOpcode = typeOpcodes.getOrDefault(destinationComponent, 0);
+                    int sourceOpcode = typeOpcodes.getOrDefault(sourceComponent, 0);
+                    boolean valid = switch (opcode) {
+                        case 109, 110 -> sourceOpcode == 22 && destinationOpcode == 21;
+                        case 111, 112 -> sourceOpcode == 21 && destinationOpcode == 22;
+                        case 113, 114 -> sourceOpcode == 21 && destinationOpcode == 21;
+                        case 115 -> sourceOpcode == 22 && destinationOpcode == 22;
+                        case 124 -> sourceOpcode == 21 && destinationOpcode == 21
+                                && Integer.valueOf(integerWidths.getOrDefault(sourceComponent, -1))
+                                        .equals(integerWidths.get(destinationComponent));
+                        default -> false;
+                    };
+                    if (!valid) {
+                        throw new IllegalArgumentException(
+                                "SPIR-V cooperative matrix conversion has incompatible component types");
+                    }
+                }
+            }
+            cursor += count;
+        }
+    }
+
+    private static boolean isCooperativeMatrixType(int typeId, Map<Integer, Integer> typeOpcodes) {
+        return Integer.valueOf(4456).equals(typeOpcodes.get(typeId));
+    }
+
+    private static void requireMatchingCooperativeMatrixTypes(int resultType, int operandType,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
+            Map<Integer, int[]> matrixParameters, Map<Integer, BigInteger> integerConstants,
+            String operation) {
+        if (!isCooperativeMatrixType(resultType, typeOpcodes)
+                || !isCooperativeMatrixType(operandType, typeOpcodes)) {
+            throw new IllegalArgumentException(
+                    "SPIR-V cooperative matrix " + operation + " requires cooperative matrix types");
+        }
+        int[] result = matrixParameters.get(resultType);
+        int[] operand = matrixParameters.get(operandType);
+        if (result == null || operand == null
+                || !sameConstantValue(result[0], operand[0], integerConstants)
+                || !sameConstantValue(result[1], operand[1], integerConstants)
+                || !sameConstantValue(result[2], operand[2], integerConstants)
+                || !sameConstantValue(result[3], operand[3], integerConstants)
+                || !Integer.valueOf(elementTypes.getOrDefault(resultType, 0))
+                        .equals(elementTypes.get(operandType))) {
+            throw new IllegalArgumentException(
+                    "SPIR-V cooperative matrix " + operation + " operands must have matching types");
         }
     }
 
