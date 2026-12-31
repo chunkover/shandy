@@ -48,6 +48,7 @@ final class SpirvIdReferences {
         Map<Integer, Integer> resultTypes = new HashMap<>();
         Map<Integer, Integer> pointerPointeeTypes = new HashMap<>();
         Map<Integer, Integer> pointerTypeStorageClasses = new HashMap<>();
+        Map<Integer, Integer> variableStorageClasses = new HashMap<>();
         Map<Integer, Integer> integerWidths = new HashMap<>();
         Map<Integer, Integer> floatWidths = new HashMap<>();
         Set<Integer> floatTypes = new HashSet<>();
@@ -212,6 +213,11 @@ final class SpirvIdReferences {
             collectReferences(code, start, cursor, count, opcode, references, bound);
             collectForwardPointerMetadata(code, start, cursor, count, opcode,
                     forwardPointerStorageClasses, pointerStorageClasses);
+            if (opcode == 59) { // OpVariable
+                requireOperands(count, 4, opcode);
+                variableStorageClasses.put(word(code, start, cursor + 2),
+                        word(code, start, cursor + 3));
+            }
             if (opcode == 32) {
                 requireOperands(count, 4, opcode);
                 int pointerTypeId = word(code, start, cursor + 1);
@@ -221,6 +227,17 @@ final class SpirvIdReferences {
                 pointerTypeStorageClasses.put(pointerTypeId, storageClass);
             }
             cursor += count;
+        }
+
+        for (Map.Entry<Integer, Integer> variable : variableStorageClasses.entrySet()) {
+            Integer pointerType = resultTypes.get(variable.getKey());
+            Integer pointeeType = pointerType == null ? null : pointerPointeeTypes.get(pointerType);
+            if (pointeeType != null && containsCooperativeMatrixType(
+                    pointeeType, typeOpcodes, elementTypes, structMembers, new HashSet<>())
+                    && variable.getValue() != 6 && variable.getValue() != 7) {
+                throw new IllegalArgumentException(
+                        "SPIR-V cooperative matrix types may only be allocated in Private or Function storage");
+            }
         }
 
         validateModuleEnumerantCapabilities(code, start, words, capabilities);
@@ -325,6 +342,29 @@ final class SpirvIdReferences {
                 throw new IllegalArgumentException("Undefined SPIR-V ID reference " + id);
             }
         }
+    }
+
+    private static boolean containsCooperativeMatrixType(int typeId,
+            Map<Integer, Integer> typeOpcodes, Map<Integer, Integer> elementTypes,
+            Map<Integer, List<Integer>> structMembers, Set<Integer> visited) {
+        if (!visited.add(typeId)) return false;
+        Integer opcode = typeOpcodes.get(typeId);
+        if (Integer.valueOf(4456).equals(opcode)) return true;
+        if (opcode == null) return false;
+        if (opcode == 23 || opcode == 24 || opcode == 28 || opcode == 29) {
+            Integer elementType = elementTypes.get(typeId);
+            return elementType != null && containsCooperativeMatrixType(
+                    elementType, typeOpcodes, elementTypes, structMembers, visited);
+        }
+        if (opcode == 30) {
+            for (int memberType : structMembers.getOrDefault(typeId, List.of())) {
+                if (containsCooperativeMatrixType(
+                        memberType, typeOpcodes, elementTypes, structMembers, visited)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String readLiteralString(ByteBuffer code, int start, int firstWord, int wordCount) {
