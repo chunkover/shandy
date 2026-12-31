@@ -307,7 +307,7 @@ final class SpirvIdReferences {
         validateCooperativeMatrixCompositeCreation(code, start, words, resultTypes,
                 typeOpcodes, elementTypes);
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
-                pointerPointeeTypes, constantInstructionIds, integerConstants, constantTypes, integerWidths,
+                pointerPointeeTypes, structMembers, constantInstructionIds, integerConstants, constantTypes, integerWidths,
                 specializationConstantIds, capabilities, references, bound);
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
                 constantTypes, integerWidths, specializationConstantIds, capabilities);
@@ -1966,7 +1966,8 @@ final class SpirvIdReferences {
 
     private static void validateMemoryAccessCapabilities(ByteBuffer code, int start,
             int words, Map<Integer, Integer> resultTypes, Map<Integer, Integer> typeOpcodes,
-            Map<Integer, Integer> pointerPointeeTypes, Set<Integer> constantInstructionIds,
+            Map<Integer, Integer> pointerPointeeTypes, Map<Integer, List<Integer>> structMembers,
+            Set<Integer> constantInstructionIds,
             Map<Integer, BigInteger> integerConstants,
             Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
             Set<Integer> specializationConstantIds, Set<Integer> capabilities,
