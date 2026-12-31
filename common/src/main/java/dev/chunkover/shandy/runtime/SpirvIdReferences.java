@@ -2132,12 +2132,12 @@ final class SpirvIdReferences {
             }
             cursor += count;
         }
-        return pointerTraversesArray(code, start, pointerId, definitionOffsets,
+        return pointerTraversesArray(code, start, words, pointerId, definitionOffsets,
                 resultTypes, pointerPointeeTypes, typeOpcodes, structMembers,
                 integerConstants, new HashSet<>());
     }
 
-    private static boolean pointerTraversesArray(ByteBuffer code, int start, int pointerId,
+    private static boolean pointerTraversesArray(ByteBuffer code, int start, int words, int pointerId,
             Map<Integer, Integer> definitionOffsets, Map<Integer, Integer> resultTypes,
             Map<Integer, Integer> pointerPointeeTypes, Map<Integer, Integer> typeOpcodes,
             Map<Integer, List<Integer>> structMembers, Map<Integer, BigInteger> integerConstants,
@@ -2160,7 +2160,7 @@ final class SpirvIdReferences {
         Integer basePointerType = resultTypes.get(baseId);
         Integer currentType = basePointerType == null ? null : pointerPointeeTypes.get(basePointerType);
         if (currentType == null) return false;
-        boolean traversedArray = pointerTraversesArray(code, start, baseId, definitionOffsets,
+        boolean traversedArray = pointerTraversesArray(code, start, words, baseId, definitionOffsets,
                 resultTypes, pointerPointeeTypes, typeOpcodes, structMembers,
                 integerConstants, visited);
 
