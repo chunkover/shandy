@@ -877,8 +877,10 @@ class SpirvIdReferencesTest {
                         instruction(3, 30), 6, 5,
                         instruction(4, 32), 2, 12, 6,
                         instruction(4, 59), 2, 3, 12,
+                        instruction(4, 32), 21, 12, 5,
+                        instruction(5, 65), 21, 22, 3, 20,
                         instruction(4, 32), 7, 12, 1,
-                        instruction(6, 65), 7, 8, 3, 20, 19,
+                        instruction(5, 65), 7, 8, 22, 19,
                         instruction(6, 4457), 10, 11, 8, 16, 17
                 }));
         assertDoesNotThrow(() -> SpirvIdReferences.validate(nestedStructArrayElement));
