@@ -506,6 +506,30 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void restrictsCooperativeMatrixVariableStorageClasses() {
+        ByteBuffer workgroupStorage = module(10,
+                instruction(2, 17), 6022,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 2,
+                instruction(7, 4456), 5, 1, 8, 9, 9, 9,
+                instruction(4, 32), 6, 4, 5,
+                instruction(4, 59), 6, 7, 4);
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(workgroupStorage));
+
+        ByteBuffer privateStorage = module(10,
+                instruction(2, 17), 6022,
+                instruction(4, 21), 1, 32, 0,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 2,
+                instruction(7, 4456), 5, 1, 8, 9, 9, 9,
+                instruction(4, 32), 6, 6, 5,
+                instruction(4, 59), 6, 7, 6);
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(privateStorage));
+    }
+
+    @Test
     void requiresCooperativeMatrixExtensionDeclaration() {
         ByteBuffer missingExtension = rawModuleWithVersion(0x00010600, 10,
                 instruction(2, 17), 6022,
