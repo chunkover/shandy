@@ -571,6 +571,32 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesCooperativeMatrixPhiIncomingTypes() {
+        int[] declarations = {
+                instruction(2, 17), 6022,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 8,
+                instruction(4, 43), 1, 10, 8,
+                instruction(4, 43), 1, 11, 2,
+                instruction(7, 4456), 20, 1, 8, 9, 10, 11,
+                instruction(1, 45), 20, 23,
+                instruction(1, 45), 1, 24,
+                instruction(2, 248), 31
+        };
+        int[] valid = prepend(declarations, new int[] {
+                instruction(5, 245), 20, 30, 23, 31
+        });
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(module(40, valid)));
+
+        int[] mismatchedIncoming = prepend(declarations, new int[] {
+                instruction(5, 245), 20, 30, 24, 31
+        });
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(module(40, mismatchedIncoming)));
+    }
+
+    @Test
     void validatesCooperativeMatrixCompositeConstruction() {
         ByteBuffer valid = module(32,
                 instruction(2, 17), 6022,
