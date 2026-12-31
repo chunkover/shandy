@@ -831,6 +831,77 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesShaderCooperativeMatrixArrayPointerProvenance() {
+        int[] shaderCapabilities = {
+                instruction(2, 17), 1, // Shader
+                instruction(2, 17), 6022, // CooperativeMatrixKHR
+                instruction(2, 17), 5345, // VulkanMemoryModel
+                instruction(3, 14), 0, 3 // Logical, Vulkan
+        };
+
+        ByteBuffer directArrayElement = module(22,
+                prepend(shaderCapabilities, new int[] {
+                        instruction(4, 21), 1, 32, 0,
+                        instruction(4, 43), 1, 12, 2, // Workgroup scope
+                        instruction(4, 43), 1, 13, 8,
+                        instruction(4, 43), 1, 14, 8,
+                        instruction(4, 43), 1, 15, 2, // MatrixAccumulatorKHR
+                        instruction(4, 43), 1, 16, 0, // RowMajor
+                        instruction(4, 43), 1, 17, 8, // Stride
+                        instruction(4, 43), 1, 18, 4, // Array length
+                        instruction(4, 43), 1, 19, 0, // Array index
+                        instruction(7, 4456), 10, 1, 12, 13, 14, 15,
+                        instruction(4, 28), 5, 1, 18,
+                        instruction(4, 32), 2, 12, 5,
+                        instruction(4, 59), 2, 3, 12,
+                        instruction(4, 32), 6, 12, 1,
+                        instruction(5, 65), 6, 7, 3, 19,
+                        instruction(6, 4457), 10, 11, 7, 16, 17
+                }));
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(directArrayElement));
+
+        ByteBuffer nestedStructArrayElement = module(24,
+                prepend(shaderCapabilities, new int[] {
+                        instruction(4, 21), 1, 32, 0,
+                        instruction(4, 43), 1, 12, 2,
+                        instruction(4, 43), 1, 13, 8,
+                        instruction(4, 43), 1, 14, 8,
+                        instruction(4, 43), 1, 15, 2,
+                        instruction(4, 43), 1, 16, 0,
+                        instruction(4, 43), 1, 17, 8,
+                        instruction(4, 43), 1, 18, 4,
+                        instruction(4, 43), 1, 19, 0,
+                        instruction(4, 43), 1, 20, 0,
+                        instruction(7, 4456), 10, 1, 12, 13, 14, 15,
+                        instruction(4, 28), 5, 1, 18,
+                        instruction(3, 30), 6, 5,
+                        instruction(4, 32), 2, 12, 6,
+                        instruction(4, 59), 2, 3, 12,
+                        instruction(4, 32), 7, 12, 1,
+                        instruction(6, 65), 7, 8, 3, 20, 19,
+                        instruction(6, 4457), 10, 11, 8, 16, 17
+                }));
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(nestedStructArrayElement));
+
+        ByteBuffer scalarVariable = module(22,
+                prepend(shaderCapabilities, new int[] {
+                        instruction(4, 21), 1, 32, 0,
+                        instruction(4, 43), 1, 12, 2,
+                        instruction(4, 43), 1, 13, 8,
+                        instruction(4, 43), 1, 14, 8,
+                        instruction(4, 43), 1, 15, 2,
+                        instruction(4, 43), 1, 16, 0,
+                        instruction(4, 43), 1, 17, 8,
+                        instruction(7, 4456), 10, 1, 12, 13, 14, 15,
+                        instruction(4, 32), 2, 12, 1,
+                        instruction(4, 59), 2, 3, 12,
+                        instruction(6, 4457), 10, 11, 3, 16, 17
+                }));
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(scalarVariable));
+    }
+
+    @Test
     void rejectsMemorySemanticsWithoutRequiredCapability() {
         ByteBuffer code = module(4,
                 instruction(4, 21), 1, 32, 0,
