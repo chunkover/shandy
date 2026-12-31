@@ -543,6 +543,34 @@ class SpirvIdReferencesTest {
     }
 
     @Test
+    void validatesCooperativeMatrixSelectCondition() {
+        int[] declarations = {
+                instruction(2, 17), 6022,
+                instruction(2, 20), 3,
+                instruction(4, 21), 1, 32, 1,
+                instruction(4, 43), 1, 8, 3,
+                instruction(4, 43), 1, 9, 8,
+                instruction(4, 43), 1, 10, 8,
+                instruction(4, 43), 1, 11, 2,
+                instruction(7, 4456), 20, 1, 8, 9, 10, 11,
+                instruction(3, 1), 3, 22,
+                instruction(3, 1), 20, 23
+        };
+        int[] valid = prepend(declarations, new int[] {
+                instruction(6, 169), 20, 30, 22, 23, 23
+        });
+        assertDoesNotThrow(() -> SpirvIdReferences.validate(module(40, valid)));
+
+        int[] vectorCondition = prepend(declarations, new int[] {
+                instruction(4, 23), 4, 3, 2,
+                instruction(3, 1), 4, 24,
+                instruction(6, 169), 20, 30, 24, 23, 23
+        });
+        assertThrows(IllegalArgumentException.class,
+                () -> SpirvIdReferences.validate(module(40, vectorCondition)));
+    }
+
+    @Test
     void validatesCooperativeMatrixCompositeConstruction() {
         ByteBuffer valid = module(32,
                 instruction(2, 17), 6022,
