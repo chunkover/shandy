@@ -288,7 +288,7 @@ final class SpirvIdReferences {
         }
         validateMemoryAccessCapabilities(code, start, words, resultTypes, typeOpcodes,
                 pointerPointeeTypes, constantInstructionIds, integerConstants, constantTypes, integerWidths,
-                specializationConstantIds, capabilities, references, bound);
+                integerSignedness, specializationConstantIds, capabilities, references, bound);
         validateMemorySemanticsCapabilities(code, start, words, integerConstants,
                 constantTypes, integerWidths, specializationConstantIds, capabilities);
 
@@ -1647,7 +1647,8 @@ final class SpirvIdReferences {
             Map<Integer, Integer> pointerPointeeTypes, Set<Integer> constantInstructionIds,
             Map<Integer, BigInteger> integerConstants,
             Map<Integer, Integer> constantTypes, Map<Integer, Integer> integerWidths,
-            Set<Integer> specializationConstantIds, Set<Integer> capabilities,
+            Map<Integer, Integer> integerSignedness, Set<Integer> specializationConstantIds,
+            Set<Integer> capabilities,
             List<Integer> references, int bound) {
         for (int cursor = 5; cursor < words;) {
             int header = word(code, start, cursor);
@@ -1754,6 +1755,17 @@ final class SpirvIdReferences {
                             || !Integer.valueOf(32).equals(integerWidths.get(strideType))) {
                         throw new IllegalArgumentException(
                                 "SPIR-V Cooperative Matrix Stride must have a 32-bit integer scalar type");
+                    }
+                    BigInteger stride = integerConstants.get(strideId);
+                    if (stride != null && Integer.valueOf(1).equals(integerSignedness.get(strideType))
+                            && stride.testBit(31)) {
+                        stride = stride.subtract(BigInteger.ONE.shiftLeft(32));
+                    }
+                    if (stride != null && (opcode == 4458
+                            ? stride.signum() <= 0 : stride.signum() < 0)) {
+                        throw new IllegalArgumentException(opcode == 4458
+                                ? "SPIR-V Cooperative Matrix Store Stride must be greater than zero"
+                                : "SPIR-V Cooperative Matrix Load Stride must not be negative");
                     }
                 }
             }
